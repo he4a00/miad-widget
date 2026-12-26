@@ -1,0 +1,17 @@
+package app.miad.countdown.receiver
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import app.miad.countdown.data.MiadPreferences
+import app.miad.countdown.widget.MiadAlarmScheduler
+import app.miad.countdown.widget.MiadWidgetProvider
+
+class SystemEventReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val config = MiadPreferences.getInstance(context).readConfig()
+        MiadWidgetProvider.updateAllWidgets(context)
+        MiadAlarmScheduler.scheduleNextMinuteTick(context)
+        MiadAlarmScheduler.scheduleMilestones(context, config)
+    }
+}

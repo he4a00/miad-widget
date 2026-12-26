@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ميعاد</string>
+    <string name="widget_name">عدّاد ميعاد (1 فبراير)</string>
+    <string name="widget_description">ويدجت زجاجية أنيقة لحساب الوقت المتبقي على 1 فبراير بالأيام والساعات والدقائق</string>
+    <string name="refresh_widget">تحديث العدّاد</string>
+</resources>
