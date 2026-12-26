@@ -416,6 +416,17 @@ private fun CityWeatherPage(
             )
         }
 
+        // 2.5 Unique Signature Card: Sky Moments & Miad Target Date Weather Outlook
+        SkyMomentsAndOutlookCard(
+            countdownConfig = config,
+            report = report,
+            primaryText = primaryText,
+            secondaryText = secondaryText,
+            accent = accent,
+            cardBg = cardBg,
+            cardBorder = cardBorder
+        )
+
         // 3. 24-Hour Temperature Curve + Scrollable Hourly Strip
         if (report.hourly.isNotEmpty()) {
             WeatherCard(cardBg, cardBorder) {
@@ -902,5 +913,81 @@ private fun LiveRadarCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SkyMomentsAndOutlookCard(
+    countdownConfig: MiadConfig,
+    report: FullWeatherReport,
+    primaryText: Color,
+    secondaryText: Color,
+    accent: Color,
+    cardBg: Color,
+    cardBorder: Color
+) {
+    val isArabic = countdownConfig.isArabic
+    val (skyLabel, skyDur) = WeatherAdvisor.nextSkyEventCountdown(
+        report, isArabic, countdownConfig.numeralStyle
+    )
+    val stargazing = WeatherAdvisor.stargazingLabel(report, isArabic, countdownConfig.numeralStyle)
+    val (outlookTitle, outlookDetail) = WeatherAdvisor.targetDateOutlook(countdownConfig, report)
+
+    WeatherCard(cardBg, cardBorder) {
+        Text(
+            text = if (isArabic) "لحظات السماء وميعاد" else "Sky Moments & Miad",
+            style = MaterialTheme.typography.labelLarge,
+            color = secondaryText
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = skyLabel, style = MaterialTheme.typography.labelMedium, color = secondaryText)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = skyDur,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = accent
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isArabic) "صفاء السماء للنجوم" else "Stargazing Clarity",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = secondaryText
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stargazing,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = primaryText
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(cardBorder)
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = outlookTitle,
+            style = MaterialTheme.typography.labelMedium,
+            color = accent
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = outlookDetail,
+            style = MaterialTheme.typography.bodyMedium,
+            color = primaryText
+        )
     }
 }

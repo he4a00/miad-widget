@@ -3,7 +3,6 @@ package app.miad.countdown.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -37,9 +36,9 @@ enum class WeatherWidgetSizeMode {
 
     companion object {
         fun fromDp(widthDp: Int, heightDp: Int): WeatherWidgetSizeMode = when {
-            heightDp < 88 -> WIDE_4X1
-            widthDp < 230 -> COMPACT_2X2
-            heightDp >= 210 -> LARGE_4X3
+            heightDp < 126 -> WIDE_4X1
+            widthDp < 220 -> COMPACT_2X2
+            heightDp >= 215 -> LARGE_4X3
             else -> MEDIUM_4X2
         }
     }
@@ -83,7 +82,7 @@ object WeatherWidgetRenderer {
     ): Bitmap {
         ensureFonts(context)
         val w = widthPx.coerceAtLeast(240)
-        val h = heightPx.coerceAtLeast(110)
+        val h = heightPx.coerceAtLeast(100)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -93,8 +92,6 @@ object WeatherWidgetRenderer {
         val cornerRadius = (effective.cornerRadiusDp * d).coerceAtMost(min(w, h) * 0.44f)
         val palette = effective.theme.resolvePalette(context)
         val accent = effective.customAccentArgb ?: palette.defaultAccent
-        val alphaInt = (effective.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
-        val phase = ThemeArtworkRenderer.currentDayPhase()
 
         val clipPath = Path().apply {
             addRoundRect(rect, cornerRadius, cornerRadius, Path.Direction.CW)
@@ -102,39 +99,47 @@ object WeatherWidgetRenderer {
         canvas.save()
         canvas.clipPath(clipPath)
 
-        val topColor = ThemeArtworkRenderer.applyDaylightTint(
-            palette.bgTop, palette.isLight, effective.daylightAdaptive, phase
-        )
-        canvas.drawRect(
-            rect,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    0f, 0f, 0f, rect.height(),
-                    ThemeArtworkRenderer.withAlpha(topColor, alphaInt),
-                    ThemeArtworkRenderer.withAlpha(palette.bgBottom, alphaInt),
-                    Shader.TileMode.CLAMP
-                )
-            }
-        )
-
-        ThemeArtworkRenderer.drawSurfaceFinish(
-            canvas, rect, effective.surfaceFinish, palette, accent, d
-        )
-        ThemeArtworkRenderer.drawLivingMotif(
-            context,
-            canvas,
-            rect,
-            effective.copy(showWeather = true),
-            palette,
-            accent,
-            progress = report?.sunProgress() ?: 0.5f,
-            d = d,
-            weather = report?.toSnapshot()
-        )
+        // Alternating Gallery Diptych: Weather places the unobstructed painting on the LEFT (artOnLeft = true)
+        // melting seamlessly into a calm matte typography panel on the RIGHT!
+        val useSplit = sizeMode == WeatherWidgetSizeMode.WIDE_4X1 || sizeMode == WeatherWidgetSizeMode.MEDIUM_4X2
+        if (useSplit) {
+            ThemeArtworkRenderer.drawGallerySplitSurface(
+                context = context,
+                canvas = canvas,
+                rect = rect,
+                config = effective,
+                palette = palette,
+                accent = accent,
+                artOnLeft = true,
+                d = d,
+                weather = report?.toSnapshot()
+            )
+        } else {
+            val alphaInt = (effective.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
+            val topColor = ThemeArtworkRenderer.applyDaylightTint(
+                palette.bgTop, palette.isLight, effective.daylightAdaptive,
+                ThemeArtworkRenderer.currentDayPhase()
+            )
+            canvas.drawRect(
+                rect,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, 0f, rect.height(),
+                        ThemeArtworkRenderer.withAlpha(topColor, alphaInt),
+                        ThemeArtworkRenderer.withAlpha(palette.bgBottom, alphaInt),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+            ThemeArtworkRenderer.drawLivingMotif(
+                context, canvas, rect, effective.copy(showWeather = true), palette, accent,
+                report?.sunProgress() ?: 0.5f, d, weather = report?.toSnapshot()
+            )
+        }
         canvas.restore()
 
         // Crisp 1dp hairline border
-        val strokeWidth = 1.05f * d
+        val strokeWidth = 1f * d
         val borderRect = RectF(
             rect.left + strokeWidth / 2f,
             rect.top + strokeWidth / 2f,
@@ -163,14 +168,17 @@ object WeatherWidgetRenderer {
         }
 
         when (sizeMode) {
+            WeatherWidgetSizeMode.WIDE_4X1 -> drawGalleryWide4x1(
+                context, canvas, rect, effective, palette, accent, report, d
+            )
             WeatherWidgetSizeMode.MEDIUM_4X2 -> when (weatherConfig.layoutStyle) {
-                WeatherLayoutStyle.HOURLY_CURVE -> drawHourlyCurve4x2(
+                WeatherLayoutStyle.HOURLY_CURVE -> drawGalleryWeather4x2(
                     context, canvas, rect, effective, palette, accent, report, d
                 )
-                WeatherLayoutStyle.SUN_MOON_ARC -> drawSunMoonArc4x2(
+                WeatherLayoutStyle.SUN_MOON_ARC -> drawGallerySunArc4x2(
                     context, canvas, rect, effective, palette, accent, report, d
                 )
-                WeatherLayoutStyle.METRIC_BENTO -> drawMetricBento4x2(
+                WeatherLayoutStyle.METRIC_BENTO -> drawGalleryMetrics4x2(
                     context, canvas, rect, effective, palette, accent, report, d
                 )
             }
@@ -178,9 +186,6 @@ object WeatherWidgetRenderer {
                 context, canvas, rect, effective, palette, accent, report, d
             )
             WeatherWidgetSizeMode.COMPACT_2X2 -> drawCompact2x2(
-                context, canvas, rect, effective, palette, accent, report, d
-            )
-            WeatherWidgetSizeMode.WIDE_4X1 -> drawWide4x1(
                 context, canvas, rect, effective, palette, accent, report, d
             )
         }
@@ -210,9 +215,14 @@ object WeatherWidgetRenderer {
     }
 
     /**
-     * 4×2 Layout 1 (Default): Oversized temp + city + H/L + smooth 6-hour sparkline curve.
+     * Signature v7.0 Gallery Split Weather (4×2 Default):
+     * - LEFT 44%: Pure unobstructed Nano Banana painting (zero clutter!)
+     * - RIGHT 56%: Calm matte editorial typography — strictly 3 clean elements:
+     *   1. City name + crisp 3D Weather Icon
+     *   2. Oversized Temperature
+     *   3. One clean editorial line (Condition · H/L + subtle Sky Event countdown)
      */
-    private fun drawHourlyCurve4x2(
+    private fun drawGalleryWeather4x2(
         context: Context,
         canvas: Canvas,
         rect: RectF,
@@ -223,74 +233,54 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
-        val padH = 20f * d
-        val padTop = 15f * d
-        val padBottom = 14f * d
+        val padRight = 22f * d
+        val padV = 18f * d
+        val panelLeft = rect.width() * 0.40f
+        val panelW = (rect.width() - padRight - panelLeft).coerceAtLeast(110f * d)
+        val anchorX = rect.width() - padRight
         val iconSize = 36f * d
 
-        // Top row: 3D Weather Icon + Big temp on start edge, city + condition + H/L on end edge
+        // Element 1: City name (quiet editorial header)
+        val cityPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedMedium
+            textSize = 13f * d
+            color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 235)
+            textAlign = Paint.Align.RIGHT
+        }
+        val cityEllipsized = TextUtils.ellipsize(report.cityName, cityPaint, panelW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(cityEllipsized, anchorX, padV + 11f * d, cityPaint)
+
+        // Element 2: Oversized Temperature + bespoke 3D Weather Icon right beside it
         val tempStr = report.displayTemp(config.tempUnit, config.numeralStyle)
+        val tempSize = (rect.height() * 0.36f).coerceIn(40f * d, 56f * d)
         val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = if (config.heroBold) cachedBold else cachedMedium
-            textSize = 40f * d
+            textSize = tempSize
             color = palette.primaryText
             letterSpacing = -0.04f
-            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+            textAlign = Paint.Align.RIGHT
         }
-        val cityPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
-            textSize = 14f * d
-            color = palette.primaryText
-            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
-        }
-        val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val heroY = rect.height() * 0.58f
+        val iconRect = RectF(anchorX - iconSize, heroY - iconSize + 4f * d, anchorX, heroY + 4f * d)
+        ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
+        canvas.drawText(tempStr, iconRect.left - 8f * d, heroY, tempPaint)
+
+        // Element 3: One calm editorial line (Condition + High/Low)
+        val line1 = "${report.conditionLabel(isArabic)}  ·  ${report.displayHighLow(config.tempUnit, config.numeralStyle, isArabic)}"
+        val linePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = cachedMedium
-            textSize = 11.5f * d
-            color = palette.secondaryText
-            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+            textSize = 12f * d
+            color = accent
+            textAlign = Paint.Align.RIGHT
         }
-
-        val tempY = padTop + 34f * d
-        val cityY = padTop + 15f * d
-        val metaY = cityY + 18f * d
-        val condLine = "${report.conditionLabel(isArabic)} · ${report.displayHighLow(config.tempUnit, config.numeralStyle, isArabic)}"
-
-        if (isArabic) {
-            val iconRect = RectF(rect.width() - padH - iconSize, padTop + 2f * d, rect.width() - padH, padTop + 2f * d + iconSize)
-            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
-            canvas.drawText(tempStr, iconRect.left - 8f * d, tempY, tempPaint)
-            canvas.drawText(report.cityName, padH, cityY, cityPaint)
-            canvas.drawText(condLine, padH, metaY, metaPaint)
-        } else {
-            val iconRect = RectF(padH, padTop + 2f * d, padH + iconSize, padTop + 2f * d + iconSize)
-            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
-            canvas.drawText(tempStr, iconRect.right + 8f * d, tempY, tempPaint)
-            canvas.drawText(report.cityName, rect.width() - padH, cityY, cityPaint)
-            canvas.drawText(condLine, rect.width() - padH, metaY, metaPaint)
-        }
-
-        // Bottom half: Smooth 6-hour sparkline curve
-        val chartTop = padTop + 56f * d
-        val chartBottom = rect.height() - padBottom
-        drawHourlySparkline(
-            canvas = canvas,
-            left = padH,
-            right = rect.width() - padH,
-            top = chartTop,
-            bottom = chartBottom,
-            config = config,
-            palette = palette,
-            accent = accent,
-            report = report,
-            pointCount = 6,
-            d = d
-        )
+        val ellipsizedLine = TextUtils.ellipsize(line1, linePaint, panelW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(ellipsizedLine, anchorX, rect.height() - padV - 2f * d, linePaint)
     }
 
     /**
-     * 4×2 Layout 2: Live Sun/Moon Trajectory Arc + Moon Phase + Sunrise/Sunset times.
+     * Compact One UI 4×1 / Short 4×2 Gallery Split — ZERO SQUISHING!
      */
-    private fun drawSunMoonArc4x2(
+    private fun drawGalleryWide4x1(
         context: Context,
         canvas: Canvas,
         rect: RectF,
@@ -301,115 +291,61 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
-        val padH = 20f * d
-        val padTop = 16f * d
+        val padRight = 20f * d
+        val anchorX = rect.width() - padRight
+        val panelW = rect.width() * 0.56f - padRight
         val iconSize = 34f * d
+
+        // 3D Weather Icon + Big Temp on far right, City + Condition right beside/above cleanly
+        val iconRect = RectF(
+            anchorX - iconSize,
+            rect.centerY() - iconSize / 2f,
+            anchorX,
+            rect.centerY() + iconSize / 2f
+        )
+        ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
 
         val tempStr = report.displayTemp(config.tempUnit, config.numeralStyle)
         val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = if (config.heroBold) cachedBold else cachedMedium
-            textSize = 38f * d
+            typeface = if (config.heroBold) cachedBold else cachedSemiBold
+            textSize = 30f * d
             color = palette.primaryText
-            letterSpacing = -0.04f
-            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+            textAlign = Paint.Align.RIGHT
         }
+        val tempW = tempPaint.measureText(tempStr)
+        val tempBaseline = rect.centerY() - (tempPaint.fontMetrics.ascent + tempPaint.fontMetrics.descent) / 2f
+        val tempRight = iconRect.left - 8f * d
+        canvas.drawText(tempStr, tempRight, tempBaseline, tempPaint)
+
+        // Quiet stacked City + Condition to the left of the temp
+        val textRight = tempRight - tempW - 14f * d
+        val maxTextW = (panelW - iconSize - tempW - 22f * d).coerceAtLeast(60f * d)
         val cityPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = cachedSemiBold
             textSize = 13.5f * d
             color = palette.primaryText
-            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+            textAlign = Paint.Align.RIGHT
         }
-        val moonPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = cachedMedium
             textSize = 11.5f * d
             color = accent
-            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+            textAlign = Paint.Align.RIGHT
         }
-
-        val moonLabel = WeatherAdvisor.moonPhaseLabel(System.currentTimeMillis(), isArabic)
-        if (isArabic) {
-            val iconRect = RectF(rect.width() - padH - iconSize, padTop + 2f * d, rect.width() - padH, padTop + 2f * d + iconSize)
-            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
-            canvas.drawText(tempStr, iconRect.left - 8f * d, padTop + 33f * d, tempPaint)
-            canvas.drawText("${report.cityName} · ${report.conditionLabel(true)}", padH, padTop + 15f * d, cityPaint)
-            canvas.drawText(moonLabel, padH, padTop + 33f * d, moonPaint)
-        } else {
-            val iconRect = RectF(padH, padTop + 2f * d, padH + iconSize, padTop + 2f * d + iconSize)
-            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
-            canvas.drawText(tempStr, iconRect.right + 8f * d, padTop + 33f * d, tempPaint)
-            canvas.drawText("${report.cityName} · ${report.conditionLabel(false)}", rect.width() - padH, padTop + 15f * d, cityPaint)
-            canvas.drawText(moonLabel, rect.width() - padH, padTop + 33f * d, moonPaint)
-        }
-
-        // Semicircular Sun/Moon Arc across bottom half
-        val horizonY = rect.height() - 28f * d
-        val arcLeft = padH + 22f * d
-        val arcRight = rect.width() - padH - 22f * d
-        val arcW = (arcRight - arcLeft).coerceAtLeast(80f * d)
-        val arcH = (horizonY - (padTop + 52f * d)).coerceAtLeast(24f * d)
-
-        // Horizon baseline
-        canvas.drawLine(
-            padH, horizonY, rect.width() - padH, horizonY,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 64)
-                strokeWidth = 1f * d
-            }
+        canvas.drawText(
+            TextUtils.ellipsize(report.cityName, cityPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
+            textRight, rect.centerY() - 4f * d, cityPaint
         )
-
-        // Dashed full trajectory
-        val arcRect = RectF(arcLeft, horizonY - arcH, arcRight, horizonY + arcH)
-        canvas.drawArc(
-            arcRect, 180f, 180f, false,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 1.6f * d
-                color = palette.trackColor
-                pathEffect = DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
-            }
+        canvas.drawText(
+            TextUtils.ellipsize(report.conditionLabel(isArabic), subPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
+            textRight, rect.centerY() + 13f * d, subPaint
         )
-
-        // Active elapsed arc
-        val progress = report.sunProgress()
-        canvas.drawArc(
-            arcRect, 180f, 180f * progress, false,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 2.4f * d
-                strokeCap = Paint.Cap.ROUND
-                color = accent
-            }
-        )
-
-        // Glowing orb at current sun/moon position
-        val angleRad = PI * (1.0 - progress)
-        val orbX = arcRect.centerX() + (arcW / 2f) * cos(angleRad).toFloat()
-        val orbY = horizonY - arcH * sin(angleRad).toFloat()
-        canvas.drawCircle(orbX, orbY, 9f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ThemeArtworkRenderer.withAlpha(accent, 75)
-        })
-        canvas.drawCircle(orbX, orbY, 4.5f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accent
-        })
-
-        // Sunrise / Sunset labels
-        val sr = WeatherAdvisor.formatClockTime(report.sunriseEpochMillis, config.numeralStyle)
-        val ss = WeatherAdvisor.formatClockTime(report.sunsetEpochMillis, config.numeralStyle)
-        val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedMedium
-            textSize = 11f * d
-            color = palette.secondaryText
-        }
-        timePaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(if (isArabic) "☀ $sr" else "☀ $sr", padH, rect.height() - 10f * d, timePaint)
-        timePaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(if (isArabic) "☾ $ss" else "☾ $ss", rect.width() - padH, rect.height() - 10f * d, timePaint)
     }
 
     /**
-     * 4×2 Layout 3: Hero Temp + 4 crisp editorial metrics (Feels Like, Humidity, Wind, AQI).
+     * 4×2 Sun & Moon Gallery Split: Painting Left + Temp & Live Sun/Moon Arc Right.
      */
-    private fun drawMetricBento4x2(
+    private fun drawGallerySunArc4x2(
         context: Context,
         canvas: Canvas,
         rect: RectF,
@@ -420,61 +356,145 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
-        val padH = 20f * d
-        val padTop = 16f * d
-        val padBottom = 16f * d
-        val iconSize = 36f * d
+        val padRight = 20f * d
+        val padV = 16f * d
+        val panelLeft = rect.width() * 0.42f
+        val anchorX = rect.width() - padRight
+        val iconSize = 28f * d
 
-        val tempStr = report.displayTemp(config.tempUnit, config.numeralStyle)
+        // Top: Temp + 3D Icon + City
+        val iconRect = RectF(anchorX - iconSize, padV, anchorX, padV + iconSize)
+        ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
+
         val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = if (config.heroBold) cachedBold else cachedMedium
-            textSize = 40f * d
+            typeface = if (config.heroBold) cachedBold else cachedSemiBold
+            textSize = 28f * d
             color = palette.primaryText
-            letterSpacing = -0.04f
-            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+            textAlign = Paint.Align.RIGHT
         }
+        canvas.drawText(report.displayTemp(config.tempUnit, config.numeralStyle), iconRect.left - 6f * d, padV + 24f * d, tempPaint)
+
+        val (skyLabel, skyDur) = WeatherAdvisor.nextSkyEventCountdown(report, isArabic, config.numeralStyle)
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedMedium
+            textSize = 11.5f * d
+            color = accent
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("$skyLabel $skyDur", anchorX, padV + 44f * d, subPaint)
+
+        // Clean compact Sun/Moon Arc in bottom half of right panel
+        val horizonY = rect.height() - 24f * d
+        val arcLeft = panelLeft + 10f * d
+        val arcRight = anchorX
+        val arcW = (arcRight - arcLeft).coerceAtLeast(60f * d)
+        val arcH = (horizonY - (padV + 56f * d)).coerceAtLeast(22f * d)
+        val arcRect = RectF(arcLeft, horizonY - arcH, arcRight, horizonY + arcH)
+
+        canvas.drawLine(arcLeft, horizonY, arcRight, horizonY, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 55)
+            strokeWidth = 1f * d
+        })
+        canvas.drawArc(arcRect, 180f, 180f, false, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f * d
+            color = palette.trackColor
+            pathEffect = DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
+        })
+        val progress = report.sunProgress()
+        canvas.drawArc(arcRect, 180f, 180f * progress, false, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.2f * d
+            strokeCap = Paint.Cap.ROUND
+            color = accent
+        })
+        val rad = PI * (1.0 - progress)
+        val orbX = arcRect.centerX() + (arcW / 2f) * cos(rad).toFloat()
+        val orbY = horizonY - arcH * sin(rad).toFloat()
+        canvas.drawCircle(orbX, orbY, 4.2f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent })
+
+        val sr = WeatherAdvisor.formatClockTime(report.sunriseEpochMillis, config.numeralStyle)
+        val ss = WeatherAdvisor.formatClockTime(report.sunsetEpochMillis, config.numeralStyle)
+        val tPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedRegular
+            textSize = 10f * d
+            color = palette.secondaryText
+        }
+        tPaint.textAlign = Paint.Align.LEFT
+        canvas.drawText(sr, arcLeft, rect.height() - 9f * d, tPaint)
+        tPaint.textAlign = Paint.Align.RIGHT
+        canvas.drawText(ss, arcRight, rect.height() - 9f * d, tPaint)
+    }
+
+    /**
+     * 4×2 Metric Bento Gallery Split: Painting Left + Temp & 3 Clean Metrics Right.
+     */
+    private fun drawGalleryMetrics4x2(
+        context: Context,
+        canvas: Canvas,
+        rect: RectF,
+        config: MiadConfig,
+        palette: ResolvedThemePalette,
+        accent: Int,
+        report: FullWeatherReport,
+        d: Float
+    ) {
+        val isArabic = config.isArabic
+        val padRight = 20f * d
+        val padV = 16f * d
+        val panelLeft = rect.width() * 0.42f
+        val anchorX = rect.width() - padRight
+        val iconSize = 32f * d
+
+        val iconRect = RectF(anchorX - iconSize, padV, anchorX, padV + iconSize)
+        ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
+
+        val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (config.heroBold) cachedBold else cachedSemiBold
+            textSize = 34f * d
+            color = palette.primaryText
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText(report.displayTemp(config.tempUnit, config.numeralStyle), iconRect.left - 8f * d, padV + 28f * d, tempPaint)
+
         val cityPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedMedium
+            textSize = 11.5f * d
+            color = palette.secondaryText
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("${report.cityName} · ${report.conditionLabel(isArabic)}", anchorX, padV + 48f * d, cityPaint)
+
+        // 3 clean metrics on bottom of right panel
+        val metrics = listOf(
+            (if (isArabic) "الرطوبة" else "HUMID") to CountdownCalculator.applyNumeralStyle("${report.humidity}%", config.numeralStyle),
+            (if (isArabic) "الرياح" else "WIND") to CountdownCalculator.applyNumeralStyle("${report.windKmh.roundToInt()}", config.numeralStyle),
+            "AQI" to CountdownCalculator.applyNumeralStyle("${report.aqiUs}", config.numeralStyle)
+        )
+        val colW = (anchorX - panelLeft) / metrics.size
+        val valPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = cachedSemiBold
             textSize = 14f * d
             color = palette.primaryText
-            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+            textAlign = Paint.Align.CENTER
         }
-        val condPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedMedium
-            textSize = 12f * d
-            color = accent
-            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+        val lblPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedRegular
+            textSize = 10f * d
+            color = palette.secondaryText
+            textAlign = Paint.Align.CENTER
         }
-
-        if (isArabic) {
-            val iconRect = RectF(rect.width() - padH - iconSize, padTop + 2f * d, rect.width() - padH, padTop + 2f * d + iconSize)
-            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
-            canvas.drawText(tempStr, iconRect.left - 8f * d, padTop + 34f * d, tempPaint)
-            canvas.drawText(report.cityName, padH, padTop + 16f * d, cityPaint)
-            canvas.drawText(report.conditionLabel(true), padH, padTop + 34f * d, condPaint)
-        } else {
-            val iconRect = RectF(padH, padTop + 2f * d, padH + iconSize, padTop + 2f * d + iconSize)
-            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
-            canvas.drawText(tempStr, iconRect.right + 8f * d, padTop + 34f * d, tempPaint)
-            canvas.drawText(report.cityName, rect.width() - padH, padTop + 16f * d, cityPaint)
-            canvas.drawText(report.conditionLabel(false), rect.width() - padH, padTop + 34f * d, condPaint)
+        val baseValY = rect.height() - padV - 14f * d
+        metrics.forEachIndexed { idx, (lbl, v) ->
+            val cx = panelLeft + colW * idx + colW / 2f
+            canvas.drawText(v, cx, baseValY, valPaint)
+            canvas.drawText(lbl, cx, baseValY + 13f * d, lblPaint)
         }
-
-        val sepY = padTop + 52f * d
-        canvas.drawLine(
-            padH, sepY, rect.width() - padH, sepY,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 55)
-                strokeWidth = 1f * d
-            }
-        )
-
-        drawFourMetricStrip(
-            canvas, padH, rect.width() - padH, sepY + 12f * d, rect.height() - padBottom,
-            config, palette, report, d
-        )
     }
 
+    /**
+     * 4×3 Large Expanded Weather Widget (generous height — zero squishing!).
+     */
     private fun drawLarge4x3(
         context: Context,
         canvas: Canvas,
@@ -489,7 +509,7 @@ object WeatherWidgetRenderer {
         val padH = 20f * d
         val padTop = 16f * d
         val padBottom = 14f * d
-        val iconSize = 36f * d
+        val iconSize = 38f * d
 
         val tempStr = report.displayTemp(config.tempUnit, config.numeralStyle)
         val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -527,18 +547,17 @@ object WeatherWidgetRenderer {
             canvas.drawText(condLine, rect.width() - padH, padTop + 33f * d, condPaint)
         }
 
-        val sparkTop = padTop + 50f * d
-        val sparkBottom = sparkTop + 58f * d
-        drawHourlySparkline(
-            canvas, padH, rect.width() - padH, sparkTop, sparkBottom,
-            config, palette, accent, report, 6, d
-        )
+        // Airy 6-hour sparkline
+        val sparkTop = padTop + 52f * d
+        val sparkBottom = sparkTop + 56f * d
+        drawHourlySparkline(canvas, padH, rect.width() - padH, sparkTop, sparkBottom, config, palette, accent, report, 6, d)
 
+        // 4-Day Mini Forecast
         val dailyDays = report.daily.take(4)
-        val daysTop = sparkBottom + 12f * d
-        val metricsTop = rect.height() - padBottom - 40f * d
-        if (dailyDays.isNotEmpty() && metricsTop - daysTop > 40f * d) {
-            val rowH = (metricsTop - daysTop - 8f * d) / dailyDays.size
+        val daysTop = sparkBottom + 14f * d
+        val daysBottom = rect.height() - padBottom
+        if (dailyDays.isNotEmpty() && daysBottom - daysTop > 48f * d) {
+            val rowH = (daysBottom - daysTop) / dailyDays.size
             val weekMin = dailyDays.minOf { it.minTempC }
             val weekMax = dailyDays.maxOf { it.maxTempC }.coerceAtLeast(weekMin + 1.0)
             val dayPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -570,8 +589,8 @@ object WeatherWidgetRenderer {
                     canvas.drawText(name, ir.right + 6f * d, cy + 4f * d, dayPaint)
                     canvas.drawText("$loStr / $hiStr", rect.width() - padH, cy + 4f * d, loHiPaint)
                 }
-                val barLeft = rect.width() * 0.36f
-                val barRight = rect.width() * 0.64f
+                val barLeft = rect.width() * 0.37f
+                val barRight = rect.width() * 0.63f
                 val barH = 3.5f * d
                 canvas.drawRoundRect(
                     RectF(barLeft, cy - barH / 2f, barRight, cy + barH / 2f),
@@ -588,18 +607,6 @@ object WeatherWidgetRenderer {
                 )
             }
         }
-
-        canvas.drawLine(
-            padH, metricsTop - 4f * d, rect.width() - padH, metricsTop - 4f * d,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 48)
-                strokeWidth = 1f * d
-            }
-        )
-        drawFourMetricStrip(
-            canvas, padH, rect.width() - padH, metricsTop + 2f * d, rect.height() - padBottom,
-            config, palette, report, d
-        )
     }
 
     private fun drawCompact2x2(
@@ -618,7 +625,6 @@ object WeatherWidgetRenderer {
         val align = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         val anchorX = if (isArabic) rect.width() - padH else padH
 
-        // Top row: city + 3D icon in opposite corner
         val iconSize = 30f * d
         val iconRect = if (isArabic) {
             RectF(padH, padV - 2f * d, padH + iconSize, padV - 2f * d + iconSize)
@@ -646,76 +652,28 @@ object WeatherWidgetRenderer {
         val tempY = rect.height() * 0.57f
         canvas.drawText(report.displayTemp(config.tempUnit, config.numeralStyle), anchorX, tempY, tempPaint)
 
-        val condPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
-            textSize = 12.5f * d
-            color = accent
-            textAlign = align
-        }
-        canvas.drawText(report.conditionLabel(isArabic), anchorX, tempY + 21f * d, condPaint)
-
-        val hlPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedMedium
-            textSize = 11f * d
-            color = palette.secondaryText
-            textAlign = align
-        }
+        canvas.drawText(
+            report.conditionLabel(isArabic),
+            anchorX,
+            tempY + 21f * d,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = cachedSemiBold
+                textSize = 12.5f * d
+                color = accent
+                textAlign = align
+            }
+        )
         canvas.drawText(
             report.displayHighLow(config.tempUnit, config.numeralStyle, isArabic),
             anchorX,
             rect.height() - padV,
-            hlPaint
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = cachedMedium
+                textSize = 11f * d
+                color = palette.secondaryText
+                textAlign = align
+            }
         )
-    }
-
-    private fun drawWide4x1(
-        context: Context,
-        canvas: Canvas,
-        rect: RectF,
-        config: MiadConfig,
-        palette: ResolvedThemePalette,
-        accent: Int,
-        report: FullWeatherReport,
-        d: Float
-    ) {
-        val isArabic = config.isArabic
-        val padH = 20f * d
-        val iconSize = 32f * d
-        val tempStr = report.displayTemp(config.tempUnit, config.numeralStyle)
-        val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = if (config.heroBold) cachedBold else cachedSemiBold
-            textSize = 26f * d
-            color = palette.primaryText
-            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
-        }
-        val cityPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
-            textSize = 13f * d
-            color = palette.primaryText
-            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
-        }
-        val condPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedMedium
-            textSize = 11.5f * d
-            color = accent
-            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
-        }
-        val baseline = rect.centerY() - (tempPaint.fontMetrics.ascent + tempPaint.fontMetrics.descent) / 2f
-        val condLine = "${report.conditionLabel(isArabic)} · ${report.displayHighLow(config.tempUnit, config.numeralStyle, isArabic)}"
-
-        if (isArabic) {
-            val iconRect = RectF(rect.width() - padH - iconSize, rect.centerY() - iconSize / 2f, rect.width() - padH, rect.centerY() + iconSize / 2f)
-            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
-            canvas.drawText(tempStr, iconRect.left - 8f * d, baseline, tempPaint)
-            canvas.drawText(report.cityName, padH, rect.centerY() - 4f * d, cityPaint)
-            canvas.drawText(condLine, padH, rect.centerY() + 13f * d, condPaint)
-        } else {
-            val iconRect = RectF(padH, rect.centerY() - iconSize / 2f, padH + iconSize, rect.centerY() + iconSize / 2f)
-            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
-            canvas.drawText(tempStr, iconRect.right + 8f * d, baseline, tempPaint)
-            canvas.drawText(report.cityName, rect.width() - padH, rect.centerY() - 4f * d, cityPaint)
-            canvas.drawText(condLine, rect.width() - padH, rect.centerY() + 13f * d, condPaint)
-        }
     }
 
     private fun drawHourlySparkline(
@@ -733,9 +691,7 @@ object WeatherWidgetRenderer {
     ) {
         val points = report.hourly.take(pointCount)
         if (points.size < 2) return
-        val isArabic = config.isArabic
-        val ordered = if (isArabic) points.reversed() else points
-
+        val ordered = if (config.isArabic) points.reversed() else points
         val minT = ordered.minOf { it.tempC }
         val maxT = ordered.maxOf { it.tempC }.coerceAtLeast(minT + 1.5)
         val curveTop = top + 16f * d
@@ -752,7 +708,6 @@ object WeatherWidgetRenderer {
             Triple(x, y, pt)
         }
 
-        // Smooth cubic Bezier path
         val linePath = Path().apply {
             moveTo(coords[0].first, coords[0].second)
             for (i in 0 until coords.lastIndex) {
@@ -762,31 +717,11 @@ object WeatherWidgetRenderer {
                 cubicTo(cx, y1, cx, y2, x2, y2)
             }
         }
-
-        // Soft vertical area fill underneath curve
-        val fillPath = Path(linePath).apply {
-            lineTo(coords.last().first, curveBottom + 6f * d)
-            lineTo(coords.first().first, curveBottom + 6f * d)
-            close()
-        }
-        canvas.drawPath(
-            fillPath,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    0f, curveTop, 0f, curveBottom + 6f * d,
-                    ThemeArtworkRenderer.withAlpha(accent, 52),
-                    ThemeArtworkRenderer.withAlpha(accent, 0),
-                    Shader.TileMode.CLAMP
-                )
-            }
-        )
-
-        // Stroke curve
         canvas.drawPath(
             linePath,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 2.1f * d
+                strokeWidth = 2f * d
                 strokeCap = Paint.Cap.ROUND
                 color = accent
             }
@@ -807,58 +742,9 @@ object WeatherWidgetRenderer {
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
 
         coords.forEach { (x, y, pt) ->
-            canvas.drawCircle(x, y, 2.8f * d, dotPaint)
-            canvas.drawText(
-                formatTempValue(pt.tempC, config.tempUnit, config.numeralStyle),
-                x, y - 6f * d, tempPaint
-            )
-            val hourTxt = if (pt.precipProb >= 30) {
-                "${pt.hourLabel(config.language, config.numeralStyle)}·💧"
-            } else {
-                pt.hourLabel(config.language, config.numeralStyle)
-            }
-            canvas.drawText(hourTxt, x, bottom - 2f * d, hourPaint)
-        }
-    }
-
-    private fun drawFourMetricStrip(
-        canvas: Canvas,
-        left: Float,
-        right: Float,
-        top: Float,
-        bottom: Float,
-        config: MiadConfig,
-        palette: ResolvedThemePalette,
-        report: FullWeatherReport,
-        d: Float
-    ) {
-        val isArabic = config.isArabic
-        val metrics = listOf(
-            (if (isArabic) "المحسوسة" else "FEELS") to report.displayFeelsLike(config.tempUnit, config.numeralStyle),
-            (if (isArabic) "الرطوبة" else "HUMID") to CountdownCalculator.applyNumeralStyle("${report.humidity}%", config.numeralStyle),
-            (if (isArabic) "الرياح" else "WIND") to CountdownCalculator.applyNumeralStyle("${report.windKmh.roundToInt()}", config.numeralStyle) + if (isArabic) " كم" else " km",
-            (if (isArabic) "الهواء" else "AQI") to CountdownCalculator.applyNumeralStyle("${report.aqiUs}", config.numeralStyle)
-        )
-        val ordered = if (isArabic) metrics.reversed() else metrics
-        val colW = (right - left) / ordered.size
-        val midY = (top + bottom) / 2f
-
-        val valPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
-            textSize = 14f * d
-            color = palette.primaryText
-            textAlign = Paint.Align.CENTER
-        }
-        val lblPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedMedium
-            textSize = 10f * d
-            color = palette.secondaryText
-            textAlign = Paint.Align.CENTER
-        }
-        ordered.forEachIndexed { idx, (label, value) ->
-            val cx = left + colW * idx + colW / 2f
-            canvas.drawText(value, cx, midY - 1f * d, valPaint)
-            canvas.drawText(label, cx, midY + 13f * d, lblPaint)
+            canvas.drawCircle(x, y, 2.6f * d, dotPaint)
+            canvas.drawText(formatTempValue(pt.tempC, config.tempUnit, config.numeralStyle), x, y - 6f * d, tempPaint)
+            canvas.drawText(pt.hourLabel(config.language, config.numeralStyle), x, bottom - 2f * d, hourPaint)
         }
     }
 }

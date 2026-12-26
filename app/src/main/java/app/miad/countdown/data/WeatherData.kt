@@ -338,4 +338,116 @@ object WeatherAdvisor {
         val raw = SimpleDateFormat("HH:mm", Locale.ENGLISH).format(Date(epochMillis))
         return CountdownCalculator.applyNumeralStyle(raw, numeralStyle)
     }
+
+    /**
+     * Computes live countdown to the next poetic sky event: Sunrise, Golden Hour, or Sunset.
+     */
+    fun nextSkyEventCountdown(
+        report: FullWeatherReport,
+        isArabic: Boolean,
+        numeralStyle: NumeralStyle,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Pair<String, String> {
+        val oneHourMs = 3600_000L
+        val dayMs = 24L * oneHourMs
+        val sunrise = report.sunriseEpochMillis
+        val sunset = report.sunsetEpochMillis
+        val goldenHour = if (sunset > oneHourMs) sunset - oneHourMs else 0L
+
+        val (label, targetMs) = when {
+            sunrise > nowMillis -> (if (isArabic) "الشروق بعد" else "Sunrise in") to sunrise
+            goldenHour > nowMillis -> (if (isArabic) "الساعة الذهبية بعد" else "Golden Hour in") to goldenHour
+            sunset > nowMillis -> (if (isArabic) "الغروب بعد" else "Sunset in") to sunset
+            sunrise > 0L -> (if (isArabic) "الشروق بعد" else "Sunrise in") to (sunrise + dayMs)
+            else -> return (if (isArabic) "السماء" else "Sky") to (if (isArabic) "هادئة" else "Calm")
+        }
+
+        val diffMin = ((targetMs - nowMillis) / 60_000L).coerceAtLeast(1L)
+        val hrs = diffMin / 60L
+        val mins = diffMin % 60L
+        val hStr = CountdownCalculator.applyNumeralStyle(hrs.toString(), numeralStyle)
+        val mStr = CountdownCalculator.applyNumeralStyle(mins.toString(), numeralStyle)
+        val duration = when {
+            hrs > 0L && mins > 0L -> if (isArabic) "$hStr س $mStr د" else "${hStr}h ${mStr}m"
+            hrs > 0L -> if (isArabic) "$hStr ساعة" else "${hStr}h"
+            else -> if (isArabic) "$mStr دقيقة" else "${mStr}m"
+        }
+        return label to duration
+    }
+
+    /**
+     * Computes a Stargazing / Sky Clarity score (0..100) from sky condition & visibility.
+     */
+    fun stargazingLabel(report: FullWeatherReport, isArabic: Boolean, numeralStyle: NumeralStyle): String {
+        val base = when (report.condition) {
+            WeatherCondition.CLEAR -> 94
+            WeatherCondition.PARTLY_CLOUDY -> 72
+            WeatherCondition.CLOUDY -> 38
+            WeatherCondition.FOG -> 24
+            else -> 12
+        }
+        val visBonus = if (report.visibilityKm >= 10.0) 4 else -8
+        val score = (base + visBonus).coerceIn(10, 98)
+        val scoreStr = CountdownCalculator.applyNumeralStyle("$score%", numeralStyle)
+        val word = when {
+            score >= 80 -> if (isArabic) "ممتازة" else "Excellent"
+            score >= 60 -> if (isArabic) "جيدة" else "Good"
+            else -> if (isArabic) "غائمة" else "Cloudy"
+        }
+        return "$word ($scoreStr)"
+    }
+
+    /**
+     * Weather-Countdown Synergy: checks if the target date (e.g. Feb 1) falls inside
+     * the live 7-day forecast, or gives a calm seasonal winter/month outlook + countdown bridge!
+     */
+    fun targetDateOutlook(
+        countdownConfig: MiadConfig,
+        report: FullWeatherReport,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Pair<String, String> {
+        val isArabic = countdownConfig.isArabic
+        val targetDateStr = CountdownCalculator.formatDateShort(
+            countdownConfig.targetEpochMillis,
+            countdownConfig.language,
+            countdownConfig.numeralStyle
+        )
+        val title = if (isArabic) "توقعات يوم $targetDateStr" else "$targetDateStr Outlook"
+
+        // Check if target date matches one of the 7-day live forecast entries
+        val dayMs = 24L * 3600_000L
+        val matched = report.daily.firstOrNull {
+            kotlin.math.abs(it.dateEpochMillis - countdownConfig.targetEpochMillis) < dayMs
+        }
+        if (matched != null) {
+            val hi = formatTempValue(matched.maxTempC, countdownConfig.tempUnit, countdownConfig.numeralStyle)
+            val lo = formatTempValue(matched.minTempC, countdownConfig.tempUnit, countdownConfig.numeralStyle)
+            val detail = if (isArabic) {
+                "${matched.condition.labelAr} · ع $hi / ص $lo (توقعات مباشرة)"
+            } else {
+                "${matched.condition.labelEn} · H $hi / L $lo (Live forecast)"
+            }
+            return title to detail
+        }
+
+        val snapshot = CountdownCalculator.compute(countdownConfig, nowMillis)
+        val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, countdownConfig.numeralStyle)
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = countdownConfig.targetEpochMillis }
+        val month = cal.get(java.util.Calendar.MONTH)
+        val seasonal = when (month) {
+            java.util.Calendar.DECEMBER, java.util.Calendar.JANUARY, java.util.Calendar.FEBRUARY ->
+                if (isArabic) "أجواء شتوية لطيفة وهادئة متوقعة — باقي $daysStr يوم على التوقعات المباشرة."
+                else "Crisp winter skies expected — $daysStr days away from arrival."
+            java.util.Calendar.MARCH, java.util.Calendar.APRIL, java.util.Calendar.MAY ->
+                if (isArabic) "أجواء ربيعية معتدلة متوقعة — باقي $daysStr يوم."
+                else "Mild spring weather ahead — $daysStr days to go."
+            java.util.Calendar.JUNE, java.util.Calendar.JULY, java.util.Calendar.AUGUST ->
+                if (isArabic) "أجواء صيفية دافئة ومشمسة متوقعة — باقي $daysStr يوم."
+                else "Warm sunny summer ahead — $daysStr days to go."
+            else ->
+                if (isArabic) "أجواء خريفية معتدلة متوقعة — باقي $daysStr يوم."
+                else "Calm autumn skies expected — $daysStr days to go."
+        }
+        return title to seasonal
+    }
 }

@@ -234,6 +234,104 @@ object ThemeArtworkRenderer {
         }
     }
 
+    /**
+     * Signature v7.0 Gallery / Magazine Split surface for Home Screen widgets:
+     * - Clean matte base across the card
+     * - Nano Banana Day/Night painting occupies ~52% on one side completely unobstructed
+     * - Silky multi-stop horizontal gradient dissolve melts the painting seamlessly into
+     *   the pure matte editorial typography panel (zero text colliding with busy art!)
+     */
+    fun drawGallerySplitSurface(
+        context: Context,
+        canvas: Canvas,
+        rect: RectF,
+        config: MiadConfig,
+        palette: ResolvedThemePalette,
+        accent: Int,
+        artOnLeft: Boolean,
+        d: Float,
+        weather: WeatherSnapshot? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val alphaInt = (config.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
+        val phase = currentDayPhase(nowMillis)
+        val topColor = applyDaylightTint(palette.bgTop, palette.isLight, config.daylightAdaptive, phase)
+        val matteBase = palette.bgBottom
+
+        // 1. Clean matte editorial base
+        canvas.drawRect(
+            rect,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, rect.height(),
+                    withAlpha(topColor, alphaInt),
+                    withAlpha(matteBase, alphaInt),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        // 2. Unobstructed Nano Banana Painting on one side
+        val isDayNow = if (config.daylightAdaptive) isCurrentlyDay(nowMillis, weather) else palette.isLight
+        val artRes = paintingResFor(config.theme, isDayNow)
+
+        if (artRes != null && config.artVisibility > 0.02f) {
+            val bmp = loadCachedBitmap(context, artRes)
+            if (bmp != null) {
+                val artAlpha = (config.artVisibility.coerceIn(0f, 1f) * (alphaInt / 255f) * 255).toInt()
+                val artWidth = rect.width() * 0.56f
+                val artRect = if (artOnLeft) {
+                    RectF(rect.left, rect.top, rect.left + artWidth, rect.bottom)
+                } else {
+                    RectF(rect.right - artWidth, rect.top, rect.right, rect.bottom)
+                }
+                drawCenterCrop(canvas, bmp, artRect, artAlpha)
+
+                // 3. Soft-edge horizontal gradient dissolve into matte typography panel
+                val solidMatte = withAlpha(matteBase, alphaInt)
+                val clearMatte = withAlpha(matteBase, 0)
+                val midMatte = withAlpha(matteBase, (alphaInt * 0.68f).toInt())
+                val dissolveShader = if (artOnLeft) {
+                    LinearGradient(
+                        rect.left + rect.width() * 0.24f, 0f,
+                        rect.left + rect.width() * 0.57f, 0f,
+                        intArrayOf(clearMatte, midMatte, solidMatte),
+                        floatArrayOf(0f, 0.58f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                } else {
+                    LinearGradient(
+                        rect.right - rect.width() * 0.24f, 0f,
+                        rect.right - rect.width() * 0.57f, 0f,
+                        intArrayOf(clearMatte, midMatte, solidMatte),
+                        floatArrayOf(0f, 0.58f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = dissolveShader })
+            }
+        } else {
+            // Subtle atmospheric aura on the art side for non-painting matte themes
+            val cx = if (artOnLeft) rect.width() * 0.16f else rect.width() * 0.84f
+            canvas.drawRect(
+                rect,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        cx, rect.centerY(), rect.width() * 0.45f,
+                        intArrayOf(withAlpha(accent, if (palette.isLight) 32 else 40), withAlpha(accent, 0)),
+                        floatArrayOf(0f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+        }
+
+        // 4. Optional subtle finish sheen (excluding noisy dots over art)
+        if (config.surfaceFinish == SurfaceFinish.FROSTED_GLASS) {
+            drawSurfaceFinish(canvas, rect, SurfaceFinish.FROSTED_GLASS, palette, accent, d)
+        }
+    }
+
     private fun drawCenterCrop(canvas: Canvas, bmp: Bitmap, dest: RectF, alpha: Int) {
         val bw = bmp.width.toFloat()
         val bh = bmp.height.toFloat()
@@ -299,58 +397,50 @@ object ThemeArtworkRenderer {
                 val dropPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = withAlpha(
                         if (palette.isLight) Color.parseColor("#3B5B82") else Color.parseColor("#CFE2FF"),
-                        if (weather.condition == WeatherCondition.STORM) 100 else 74
+                        if (weather.condition == WeatherCondition.STORM) 95 else 68
                     )
-                    strokeWidth = 1.2f * d
+                    strokeWidth = 1.15f * d
                     strokeCap = Paint.Cap.ROUND
                 }
-                val count = if (weather.condition == WeatherCondition.STORM) 24 else 16
+                val count = if (weather.condition == WeatherCondition.STORM) 22 else 14
                 for (i in 0 until count) {
                     val baseX = ((i * 0.173f) % 1f) * w
                     val fallOffset = ((animPhase * 2.1f + i * 0.21f) % 1f)
                     val y1 = fallOffset * (h + 24f * d) - 12f * d
                     val x1 = baseX - fallOffset * 16f * d
-                    canvas.drawLine(x1, y1, x1 - 4.5f * d, y1 + 13f * d, dropPaint)
+                    canvas.drawLine(x1, y1, x1 - 4f * d, y1 + 12f * d, dropPaint)
                 }
             }
             WeatherCondition.SNOW -> {
                 val flakePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = withAlpha(Color.WHITE, 145)
+                    color = withAlpha(Color.WHITE, 140)
                 }
-                for (i in 0 until 18) {
+                for (i in 0 until 16) {
                     val fall = ((animPhase + i * 0.137f) % 1f)
                     val x = ((i * 0.193f) % 1f) * w + sin(fall * 2f * PI + i).toFloat() * 7f * d
                     val y = fall * h
-                    canvas.drawCircle(x, y, (1.2f + (i % 3) * 0.55f) * d, flakePaint)
+                    canvas.drawCircle(x, y, (1.1f + (i % 3) * 0.5f) * d, flakePaint)
                 }
-            }
-            WeatherCondition.PARTLY_CLOUDY, WeatherCondition.CLOUDY -> {
-                val cloudAlpha = if (weather.condition == WeatherCondition.CLOUDY) 28 else 18
-                val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = withAlpha(Color.WHITE, cloudAlpha)
-                }
-                val drift = sin(animPhase * 2f * PI).toFloat() * 12f * d
-                canvas.drawOval(RectF(w * 0.05f + drift, h * 0.08f, w * 0.45f + drift, h * 0.26f), cloudPaint)
-                canvas.drawOval(RectF(w * 0.50f - drift, h * 0.12f, w * 0.92f - drift, h * 0.30f), cloudPaint)
             }
             WeatherCondition.FOG -> {
                 val fogPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                for (i in 0..2) {
-                    val y = h * (0.34f + i * 0.22f)
+                for (i in 0..1) {
+                    val y = h * (0.42f + i * 0.28f)
                     fogPaint.shader = LinearGradient(
-                        0f, y - 18f * d, 0f, y + 18f * d,
+                        0f, y - 16f * d, 0f, y + 16f * d,
                         intArrayOf(
                             withAlpha(Color.WHITE, 0),
-                            withAlpha(Color.WHITE, 26),
+                            withAlpha(Color.WHITE, 20),
                             withAlpha(Color.WHITE, 0)
                         ),
                         floatArrayOf(0f, 0.5f, 1f),
                         Shader.TileMode.CLAMP
                     )
-                    canvas.drawRect(0f, y - 18f * d, w, y + 18f * d, fogPaint)
+                    canvas.drawRect(0f, y - 16f * d, w, y + 16f * d, fogPaint)
                 }
             }
-            WeatherCondition.CLEAR -> Unit
+            // Never draw flat cloud ovals over the Nano Banana paintings!
+            WeatherCondition.PARTLY_CLOUDY, WeatherCondition.CLOUDY, WeatherCondition.CLEAR -> Unit
         }
     }
 
