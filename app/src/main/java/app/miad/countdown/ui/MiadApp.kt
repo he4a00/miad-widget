@@ -1611,7 +1611,7 @@ private fun LiveWeatherWidgetBitmapPreview(
         WeatherWidgetSizeMode.MEDIUM_4X2 -> 312.dp to 154.dp
         WeatherWidgetSizeMode.LARGE_4X3 -> 304.dp to 224.dp
         WeatherWidgetSizeMode.COMPACT_2X2 -> 168.dp to 168.dp
-        WeatherWidgetSizeMode.WIDE_4X1 -> 312.dp to 70.dp
+        WeatherWidgetSizeMode.WIDE_4X1 -> 312.dp to 98.dp
     }
     val bitmap = remember(countdownConfig, weatherConfig, report, sizeMode, density) {
         WeatherWidgetRenderer.render(
