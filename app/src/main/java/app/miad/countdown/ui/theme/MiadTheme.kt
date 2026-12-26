@@ -29,63 +29,59 @@ val MiadTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = IbmPlexSansFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 30.sp
+        fontSize = 21.sp,
+        lineHeight = 28.sp
     ),
     titleMedium = TextStyle(
         fontFamily = IbmPlexSansFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 24.sp
+        fontSize = 15.sp,
+        lineHeight = 22.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = IbmPlexSansFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
+        fontSize = 14.5.sp,
+        lineHeight = 21.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = IbmPlexSansFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp
     ),
     labelLarge = TextStyle(
         fontFamily = IbmPlexSansFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
         fontFamily = IbmPlexSansFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp
     )
 )
 
-private val MiadColorScheme = darkColorScheme(
-    primary = Color(0xFF7C9BFF),
-    onPrimary = Color(0xFF0A1024),
-    secondary = Color(0xFF3BE3B9),
-    background = Color(0xFF090D1A),
-    surface = Color(0xFF11182D),
-    onBackground = Color(0xFFF4F7FF),
-    onSurface = Color(0xFFF4F7FF),
-    onSurfaceVariant = Color(0xFFB1BDD9),
-    outline = Color(0x33FFFFFF)
+private val ObsidianColorScheme = darkColorScheme(
+    primary = Color(0xFFFAFAFA),
+    onPrimary = Color(0xFF09090B),
+    secondary = Color(0xFFA1A1AA),
+    background = Color(0xFF09090B),
+    surface = Color(0xFF111114),
+    onBackground = Color(0xFFFAFAFA),
+    onSurface = Color(0xFFFAFAFA),
+    onSurfaceVariant = Color(0xFFA1A1AA),
+    outline = Color(0x14FFFFFF)
 )
 
 @Composable
 fun MiadTheme(
-    accentColor: Color = Color(0xFF7C9BFF),
     content: @Composable () -> Unit
 ) {
-    val scheme = MiadColorScheme.copy(
-        primary = accentColor
-    )
     MaterialTheme(
-        colorScheme = scheme,
+        colorScheme = ObsidianColorScheme,
         typography = MiadTypography,
         content = content
     )

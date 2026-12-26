@@ -81,15 +81,14 @@ class MiadWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280)
+            val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 290)
                 .coerceAtLeast(110)
-            val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120)
+            val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130)
                 .coerceAtLeast(56)
 
             val sizeMode = WidgetSizeMode.fromDp(minWidthDp, minHeightDp)
             val density = context.resources.displayMetrics.density
-            // Cap rendered bitmap dimensions cleanly to avoid RemoteViews IPC TransactionTooLargeException
-            val maxDim = 900f
+            val maxDim = 960f
             var widthPx = minWidthDp * density
             var heightPx = minHeightDp * density
             val scale = minOf(1f, maxDim / maxOf(widthPx, heightPx))
@@ -112,7 +111,6 @@ class MiadWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_miad)
             views.setImageViewBitmap(R.id.widget_canvas, bitmap)
 
-            // Open app intent
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -122,20 +120,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_open_area, openPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_open_top, openPendingIntent)
-
-            // Refresh widget intent
-            val refreshIntent = Intent(context, MiadWidgetProvider::class.java).apply {
-                action = ACTION_REFRESH
-            }
-            val refreshPendingIntent = PendingIntent.getBroadcast(
-                context,
-                3000 + appWidgetId,
-                refreshIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

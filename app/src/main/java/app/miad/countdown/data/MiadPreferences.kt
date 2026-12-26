@@ -46,9 +46,9 @@ class MiadPreferences(context: Context) {
                 ?: defaultCelebration,
             targetEpochMillis = targetMillis,
             startEpochMillis = startMillis,
-            theme = WidgetTheme.fromId(prefs.getString(KEY_THEME, WidgetTheme.DARK_FROST.id)),
+            theme = WidgetTheme.fromId(prefs.getString(KEY_THEME, WidgetTheme.OBSIDIAN.id)),
             customAccentArgb = customAccent,
-            glassOpacity = prefs.getFloat(KEY_OPACITY, 0.78f).coerceIn(0.35f, 0.96f),
+            glassOpacity = prefs.getFloat(KEY_OPACITY, 0.90f).coerceIn(0.45f, 1.0f),
             language = lang,
             numeralStyle = NumeralStyle.fromId(
                 prefs.getString(KEY_NUMERAL_STYLE, NumeralStyle.WESTERN.id)

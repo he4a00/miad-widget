@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -18,9 +17,8 @@ import app.miad.countdown.R
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.CountdownSnapshot
 import app.miad.countdown.data.MiadConfig
-import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.sin
+import kotlin.math.roundToInt
 
 enum class WidgetSizeMode {
     COMPACT_2X2,
@@ -75,29 +73,26 @@ object WidgetBitmapRenderer {
     ): Bitmap {
         ensureFonts(context)
         val w = widthPx.coerceAtLeast(240)
-        val h = heightPx.coerceAtLeast(120)
+        val h = heightPx.coerceAtLeast(110)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
         val d = density.coerceIn(1.5f, 3.5f)
         val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
-        val cornerRadius = (24f * d).coerceAtMost(min(w, h) * 0.28f)
+        val cornerRadius = (26f * d).coerceAtMost(min(w, h) * 0.30f)
 
-        drawGlassBackground(canvas, rect, cornerRadius, config, snapshot, d)
+        drawSurface(canvas, rect, cornerRadius, config, snapshot, d)
 
         when (sizeMode) {
-            WidgetSizeMode.MEDIUM_4X2 -> drawMediumLayout(canvas, rect, config, snapshot, d)
-            WidgetSizeMode.COMPACT_2X2 -> drawCompactLayout(canvas, rect, config, snapshot, d)
-            WidgetSizeMode.WIDE_4X1 -> drawWideLayout(canvas, rect, config, snapshot, d)
+            WidgetSizeMode.MEDIUM_4X2 -> drawMediumEditorial(canvas, rect, config, snapshot, d)
+            WidgetSizeMode.COMPACT_2X2 -> drawCompactEditorial(canvas, rect, config, snapshot, d)
+            WidgetSizeMode.WIDE_4X1 -> drawWideEditorial(canvas, rect, config, snapshot, d)
         }
-
-        // Draw subtle refresh icon in top-right (end) corner matching RemoteViews button
-        drawRefreshIcon(canvas, w - 22f * d, 22f * d, 11f * d, config, d)
 
         return bitmap
     }
 
-    private fun drawGlassBackground(
+    private fun drawSurface(
         canvas: Canvas,
         rect: RectF,
         cornerRadius: Float,
@@ -106,8 +101,7 @@ object WidgetBitmapRenderer {
         d: Float
     ) {
         val theme = config.theme
-        val accent = config.effectiveAccent
-        val alphaInt = (config.glassOpacity.coerceIn(0.35f, 0.96f) * 255).toInt()
+        val alphaInt = (config.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
 
         val clipPath = Path().apply {
             addRoundRect(rect, cornerRadius, cornerRadius, Path.Direction.CW)
@@ -115,70 +109,39 @@ object WidgetBitmapRenderer {
         canvas.save()
         canvas.clipPath(clipPath)
 
-        // Base vertical gradient
+        // Clean editorial vertical gradient
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
-                0f, 0f, rect.width(), rect.height(),
+                0f, 0f, 0f, rect.height(),
                 withAlpha(theme.bgTop, alphaInt),
-                withAlpha(theme.bgBottom, (alphaInt * 1.06f).toInt().coerceAtMost(255)),
+                withAlpha(theme.bgBottom, alphaInt),
                 Shader.TileMode.CLAMP
             )
         }
         canvas.drawRect(rect, basePaint)
 
-        // Ambient glowing orbs behind glass
-        val orbOnePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            val cx = rect.width() * 0.16f
-            val cy = rect.height() * 0.15f
-            val r = rect.width().coerceAtLeast(rect.height()) * 0.58f
-            shader = RadialGradient(
-                cx, cy, r,
-                intArrayOf(
-                    withAlpha(accent, if (theme.isLight) 95 else 115),
-                    withAlpha(theme.orbOne, 0)
-                ),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP
-            )
+        // Subtle frosted glass sheen only on Frost theme
+        if (theme.isGlass) {
+            val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, rect.width() * 0.55f, rect.height() * 0.7f,
+                    Color.argb(30, 255, 255, 255),
+                    Color.argb(0, 255, 255, 255),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(rect, sheenPaint)
         }
-        canvas.drawRect(rect, orbOnePaint)
 
-        val orbTwoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            val cx = rect.width() * 0.88f
-            val cy = rect.height() * 0.88f
-            val r = rect.width().coerceAtLeast(rect.height()) * 0.52f
-            shader = RadialGradient(
-                cx, cy, r,
-                intArrayOf(
-                    withAlpha(theme.orbTwo, if (theme.isLight) 85 else 92),
-                    withAlpha(theme.orbTwo, 0)
-                ),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(rect, orbTwoPaint)
-
-        // Frosted diagonal sheen overlay
-        val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, rect.width() * 0.5f, rect.height() * 0.65f,
-                Color.argb(if (theme.isLight) 88 else 36, 255, 255, 255),
-                Color.argb(0, 255, 255, 255),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(rect, sheenPaint)
-
-        // Celebratory confetti sparkles when target reached
+        // Restrained celebratory sparkles when target date is reached
         if (snapshot.isCelebrationActive) {
-            drawConfetti(canvas, rect, accent, d)
+            drawSubtleCelebration(canvas, rect, config.effectiveAccent, d)
         }
 
         canvas.restore()
 
-        // Inner crisp glass border
-        val strokeWidth = 1.35f * d
+        // Crisp 1dp hairline border
+        val strokeWidth = 1f * d
         val borderRect = RectF(
             rect.left + strokeWidth / 2f,
             rect.top + strokeWidth / 2f,
@@ -190,47 +153,240 @@ object WidgetBitmapRenderer {
             this.strokeWidth = strokeWidth
             shader = LinearGradient(
                 0f, 0f, 0f, rect.height(),
-                theme.glassBorderTop,
-                theme.glassBorderBottom,
+                theme.borderTop,
+                theme.borderBottom,
                 Shader.TileMode.CLAMP
             )
         }
         canvas.drawRoundRect(borderRect, cornerRadius, cornerRadius, borderPaint)
     }
 
-    private fun drawConfetti(canvas: Canvas, rect: RectF, accent: Int, d: Float) {
+    private fun drawSubtleCelebration(canvas: Canvas, rect: RectF, accent: Int, d: Float) {
         val colors = listOf(
             accent,
-            Color.parseColor("#FFD166"),
-            Color.parseColor("#FF6B9E"),
-            Color.parseColor("#4ADE80"),
-            Color.parseColor("#38BDF8")
+            Color.parseColor("#E0A96D"),
+            Color.parseColor("#9BC0FF"),
+            Color.parseColor("#6EE7B7")
         )
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val positions = listOf(
-            0.06f to 0.14f, 0.12f to 0.28f, 0.08f to 0.78f, 0.18f to 0.88f,
-            0.84f to 0.16f, 0.92f to 0.30f, 0.90f to 0.74f, 0.78f to 0.90f,
-            0.46f to 0.10f, 0.56f to 0.14f, 0.32f to 0.12f, 0.68f to 0.88f
+        val spots = listOf(
+            0.06f to 0.14f, 0.11f to 0.24f, 0.89f to 0.16f, 0.94f to 0.29f,
+            0.07f to 0.76f, 0.92f to 0.73f, 0.24f to 0.10f, 0.74f to 0.11f
         )
-        positions.forEachIndexed { idx, (px, py) ->
-            paint.color = withAlpha(colors[idx % colors.size], 205)
+        spots.forEachIndexed { idx, (px, py) ->
+            paint.color = withAlpha(colors[idx % colors.size], 185)
             val x = rect.width() * px
             val y = rect.height() * py
-            if (idx % 2 == 0) {
-                canvas.drawCircle(x, y, (2.2f + (idx % 3) * 0.7f) * d, paint)
-            } else {
-                canvas.save()
-                canvas.rotate((idx * 37f) % 180f, x, y)
-                canvas.drawRoundRect(
-                    x - 4f * d, y - 1.4f * d, x + 4f * d, y + 1.4f * d,
-                    1f * d, 1f * d, paint
+            canvas.drawCircle(x, y, (1.6f + (idx % 2) * 1.1f) * d, paint)
+        }
+    }
+
+    /**
+     * 4×2 Editorial Hero Layout:
+     * - True RTL mirroring for Arabic vs LTR for English
+     * - One unmistakable focal hero number (Days)
+     * - Quiet stacked Hours & Minutes on the opposite side with hairline divider
+     * - Creative dotted/tick editorial timeline along the bottom
+     */
+    private fun drawMediumEditorial(
+        canvas: Canvas,
+        rect: RectF,
+        config: MiadConfig,
+        snapshot: CountdownSnapshot,
+        d: Float
+    ) {
+        val theme = config.theme
+        val accent = config.effectiveAccent
+        val isArabic = config.isArabic
+        val padH = 20f * d
+        val padTop = 16f * d
+        val padBottom = 16f * d
+
+        // 1. Header row: Title (start edge) + Subtle state/date dot (end edge)
+        val titleText = if (snapshot.isCelebrationActive) config.celebrationMessage else config.title
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedMedium
+            textSize = 12.5f * d
+            color = theme.secondaryText
+            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+        }
+        val stateLabel = when {
+            snapshot.isCelebrationActive -> if (isArabic) "اليوم" else "TODAY"
+            snapshot.isReached -> if (isArabic) "عدّى منذ" else "ELAPSED"
+            else -> CountdownCalculator.formatDate(
+                config.targetEpochMillis,
+                config.language,
+                config.numeralStyle
+            )
+        }
+        val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedMedium
+            textSize = 11f * d
+            color = withAlpha(theme.secondaryText, 195)
+            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+        }
+        val headerY = padTop + 11f * d
+        val stateWidth = datePaint.measureText(stateLabel) + 14f * d
+        val maxTitleW = (rect.width() - padH * 2f - stateWidth).coerceAtLeast(80f * d)
+        val ellipsizedTitle = TextUtils.ellipsize(
+            titleText,
+            titlePaint,
+            maxTitleW,
+            TextUtils.TruncateAt.END
+        ).toString()
+
+        if (isArabic) {
+            canvas.drawText(ellipsizedTitle, rect.width() - padH, headerY, titlePaint)
+            canvas.drawText(stateLabel, padH, headerY, datePaint)
+        } else {
+            canvas.drawText(ellipsizedTitle, padH, headerY, titlePaint)
+            canvas.drawText(stateLabel, rect.width() - padH, headerY, datePaint)
+        }
+
+        // 2. Hero Middle Area
+        val timelineReserve = if (config.showProgressBar) 30f * d else 8f * d
+        val centerTop = headerY + 12f * d
+        val centerBottom = rect.height() - padBottom - timelineReserve
+        val centerY = (centerTop + centerBottom) / 2f
+
+        val daysStr = CountdownCalculator.formatDigits(snapshot.days, minWidth = 1, config.numeralStyle)
+        val dayUnit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
+        val hoursStr = CountdownCalculator.formatDigits(snapshot.hours, minWidth = 2, config.numeralStyle)
+        val hourUnit = CountdownCalculator.hourUnitLabel(snapshot.hours, isArabic)
+        val minsStr = CountdownCalculator.formatDigits(snapshot.minutes, minWidth = 2, config.numeralStyle)
+        val minUnit = CountdownCalculator.minuteUnitLabel(snapshot.minutes, isArabic)
+
+        val heroSize = ((centerBottom - centerTop) * 0.90f).coerceIn(42f * d, 62f * d)
+        val heroPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedBold
+            textSize = heroSize
+            color = theme.primaryText
+            letterSpacing = -0.04f
+            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+        }
+        val heroUnitPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedMedium
+            textSize = 13.5f * d
+            color = accent
+            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+        }
+
+        val heroBaseline = centerY - (heroPaint.fontMetrics.ascent + heroPaint.fontMetrics.descent) / 2f - 2f * d
+        val heroW = heroPaint.measureText(daysStr)
+
+        if (isArabic) {
+            val heroX = rect.width() - padH
+            canvas.drawText(daysStr, heroX, heroBaseline, heroPaint)
+            canvas.drawText(dayUnit, heroX - heroW - 8f * d, heroBaseline, heroUnitPaint)
+        } else {
+            val heroX = padH
+            canvas.drawText(daysStr, heroX, heroBaseline, heroPaint)
+            canvas.drawText(dayUnit, heroX + heroW + 8f * d, heroBaseline, heroUnitPaint)
+        }
+
+        // Secondary Hours & Minutes cleanly stacked on the opposite side
+        val subNumPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedSemiBold
+            textSize = 20f * d
+            color = theme.primaryText
+            letterSpacing = -0.02f
+            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+        }
+        val subUnitPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedRegular
+            textSize = 11f * d
+            color = theme.secondaryText
+            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+        }
+
+        val rowGap = 15f * d
+        val dividerH = 38f * d
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = withAlpha(theme.secondaryText, 48)
+            strokeWidth = 1f * d
+        }
+
+        if (isArabic) {
+            val subX = padH
+            val dividerX = padH + 74f * d
+            canvas.drawLine(dividerX, centerY - dividerH / 2f, dividerX, centerY + dividerH / 2f, dividerPaint)
+
+            // Hours top row
+            val hW = subNumPaint.measureText(hoursStr)
+            canvas.drawText(hoursStr, subX, centerY - rowGap * 0.25f, subNumPaint)
+            canvas.drawText(hourUnit, subX + hW + 6f * d, centerY - rowGap * 0.25f, subUnitPaint)
+
+            // Minutes bottom row
+            val mW = subNumPaint.measureText(minsStr)
+            canvas.drawText(minsStr, subX, centerY + rowGap * 1.35f, subNumPaint)
+            canvas.drawText(minUnit, subX + mW + 6f * d, centerY + rowGap * 1.35f, subUnitPaint)
+        } else {
+            val subX = rect.width() - padH
+            val dividerX = rect.width() - padH - 74f * d
+            canvas.drawLine(dividerX, centerY - dividerH / 2f, dividerX, centerY + dividerH / 2f, dividerPaint)
+
+            val hW = subNumPaint.measureText(hoursStr)
+            canvas.drawText(hoursStr, subX, centerY - rowGap * 0.25f, subNumPaint)
+            canvas.drawText(hourUnit, subX - hW - 6f * d, centerY - rowGap * 0.25f, subUnitPaint)
+
+            val mW = subNumPaint.measureText(minsStr)
+            canvas.drawText(minsStr, subX, centerY + rowGap * 1.35f, subNumPaint)
+            canvas.drawText(minUnit, subX - mW - 6f * d, centerY + rowGap * 1.35f, subUnitPaint)
+        }
+
+        // 3. Creative Editorial Tick Timeline along bottom
+        if (config.showProgressBar) {
+            val timelineY = rect.height() - padBottom - 4f * d
+            val pctStr = CountdownCalculator.applyNumeralStyle(
+                "${snapshot.percentInt}%",
+                config.numeralStyle
+            )
+            val pctPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = cachedMedium
+                textSize = 10f * d
+                color = theme.secondaryText
+                textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+            }
+            val pctW = pctPaint.measureText(pctStr) + 12f * d
+            if (isArabic) {
+                canvas.drawText(pctStr, padH, timelineY + 3.5f * d, pctPaint)
+                drawTickTimeline(
+                    canvas = canvas,
+                    left = padH + pctW,
+                    right = rect.width() - padH,
+                    centerY = timelineY,
+                    progress = snapshot.progress,
+                    rtl = true,
+                    accent = accent,
+                    trackColor = theme.trackColor,
+                    tickCount = 26,
+                    d = d
                 )
-                canvas.restore()
+            } else {
+                canvas.drawText(pctStr, rect.width() - padH, timelineY + 3.5f * d, pctPaint)
+                drawTickTimeline(
+                    canvas = canvas,
+                    left = padH,
+                    right = rect.width() - padH - pctW,
+                    centerY = timelineY,
+                    progress = snapshot.progress,
+                    rtl = false,
+                    accent = accent,
+                    trackColor = theme.trackColor,
+                    tickCount = 26,
+                    d = d
+                )
             }
         }
     }
 
-    private fun drawMediumLayout(
+    /**
+     * 2×2 Editorial Compact Layout:
+     * - No cramped ring, no pill background
+     * - Large hero Days dominating center-left/right
+     * - Clean H:M caption underneath + hairline tick timeline
+     */
+    private fun drawCompactEditorial(
         canvas: Canvas,
         rect: RectF,
         config: MiadConfig,
@@ -241,296 +397,78 @@ object WidgetBitmapRenderer {
         val accent = config.effectiveAccent
         val isArabic = config.isArabic
         val padH = 18f * d
-        val padV = 14f * d
-        val contentW = rect.width() - padH * 2f
+        val padV = 16f * d
+        val align = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+        val anchorX = if (isArabic) rect.width() - padH else padH
 
-        // Status pill text
-        val statusText = when {
-            snapshot.isCelebrationActive -> if (isArabic) "🎉 وصلنا للموعد!" else "🎉 Reached!"
-            snapshot.isReached -> if (isArabic) "عدّى منذ" else "ELAPSED"
-            else -> if (isArabic) "الوقت المتبقي" else "REMAINING"
-        }
-
-        // Top row: status pill + title (leaving room for refresh icon on top-right)
-        val headerRightReserve = 34f * d
-        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(accent, if (theme.isLight) 42 else 64)
-        }
-        val pillTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
-            textSize = 10.5f * d
-            color = if (theme.isLight) darkenColor(accent, 0.2f) else accent
-        }
-        val pillTextW = pillTextPaint.measureText(statusText)
-        val pillH = 20f * d
-        val pillW = pillTextW + 16f * d
-        val pillRect = RectF(padH, padV, padH + pillW, padV + pillH)
-        canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, pillPaint)
-        drawCenteredText(
-            canvas,
-            statusText,
-            pillRect.centerX(),
-            pillRect.centerY(),
-            pillTextPaint
-        )
-
-        val titleText = if (snapshot.isCelebrationActive) {
-            config.celebrationMessage
-        } else {
-            config.title
-        }
+        // Top quiet title
+        val titleText = if (snapshot.isCelebrationActive) config.celebrationMessage else config.title
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
-            textSize = 14f * d
-            color = theme.primaryText
-        }
-        val availableTitleW = (rect.width() - padH * 2f - headerRightReserve).coerceAtLeast(60f * d)
-        val ellipsizedTitle = TextUtils.ellipsize(
-            titleText,
-            titlePaint,
-            availableTitleW,
-            TextUtils.TruncateAt.END
-        ).toString()
-
-        val titleY = padV + pillH + 17f * d
-        canvas.drawText(ellipsizedTitle, padH, titleY, titlePaint)
-
-        // Middle 3 frosted glass unit tiles: Days | Hours | Minutes
-        val tilesTop = titleY + 12f * d
-        val bottomReserve = if (config.showProgressBar) 34f * d else 16f * d
-        val tilesBottom = (rect.height() - bottomReserve).coerceAtLeast(tilesTop + 44f * d)
-        val tileGap = 10f * d
-        val tileW = (contentW - tileGap * 2f) / 3f
-
-        val units = listOf(
-            Triple(
-                CountdownCalculator.formatDigits(snapshot.days, minWidth = 1, config.numeralStyle),
-                CountdownCalculator.dayUnitLabel(snapshot.days, isArabic),
-                true
-            ),
-            Triple(
-                CountdownCalculator.formatDigits(snapshot.hours, minWidth = 2, config.numeralStyle),
-                CountdownCalculator.hourUnitLabel(snapshot.hours, isArabic),
-                false
-            ),
-            Triple(
-                CountdownCalculator.formatDigits(snapshot.minutes, minWidth = 2, config.numeralStyle),
-                CountdownCalculator.minuteUnitLabel(snapshot.minutes, isArabic),
-                false
-            )
-        )
-
-        val orderedUnits = if (isArabic) units else units
-
-        orderedUnits.forEachIndexed { index, (numberStr, unitLabel, isPrimary) ->
-            val left = padH + index * (tileW + tileGap)
-            val tileRect = RectF(left, tilesTop, left + tileW, tilesBottom)
-            val tileRadius = 16f * d
-
-            val tileFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (isPrimary) {
-                    withAlpha(accent, if (theme.isLight) 40 else 52)
-                } else {
-                    theme.chipFill
-                }
-            }
-            canvas.drawRoundRect(tileRect, tileRadius, tileRadius, tileFill)
-
-            val tileStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 1f * d
-                color = if (isPrimary) {
-                    withAlpha(accent, 140)
-                } else {
-                    withAlpha(Color.WHITE, if (theme.isLight) 160 else 45)
-                }
-            }
-            canvas.drawRoundRect(tileRect, tileRadius, tileRadius, tileStroke)
-
-            val numberSize = (tileRect.height() * 0.44f).coerceIn(20f * d, 36f * d)
-            val numPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = cachedBold
-                textSize = numberSize
-                color = theme.primaryText
-                textAlign = Paint.Align.CENTER
-            }
-            val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = cachedMedium
-                textSize = 10.5f * d
-                color = if (isPrimary && !theme.isLight) {
-                    blendColor(theme.primaryText, accent, 0.35f)
-                } else {
-                    theme.secondaryText
-                }
-                textAlign = Paint.Align.CENTER
-            }
-
-            val numY = tileRect.centerY() - 2f * d
-            drawBaselineAdjustedCenteredText(canvas, numberStr, tileRect.centerX(), numY, numPaint)
-            drawBaselineAdjustedCenteredText(
-                canvas,
-                unitLabel,
-                tileRect.centerX(),
-                tileRect.bottom - 13f * d,
-                labelPaint
-            )
-        }
-
-        // Bottom progress bar + target date + percent
-        if (config.showProgressBar) {
-            val barY = rect.height() - 16f * d
-            val barH = 5.5f * d
-            val barRect = RectF(padH, barY - barH / 2f, rect.width() - padH, barY + barH / 2f)
-
-            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.trackColor
-            }
-            canvas.drawRoundRect(barRect, barH / 2f, barH / 2f, trackPaint)
-
-            val fillW = (barRect.width() * snapshot.progress.coerceIn(0.03f, 1f))
-            val fillRect = RectF(barRect.left, barRect.top, barRect.left + fillW, barRect.bottom)
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    fillRect.left, 0f, fillRect.right, 0f,
-                    accent,
-                    theme.orbTwo,
-                    Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRoundRect(fillRect, barH / 2f, barH / 2f, fillPaint)
-
-            val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = cachedMedium
-                textSize = 9.5f * d
-                color = theme.secondaryText
-            }
-            val dateStr = CountdownCalculator.formatDate(
-                config.targetEpochMillis,
-                config.language,
-                config.numeralStyle
-            )
-            val pctStr = CountdownCalculator.applyNumeralStyle(
-                "${snapshot.percentInt}%",
-                config.numeralStyle
-            )
-            val pctPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = cachedSemiBold
-                textSize = 9.5f * d
-                color = accent
-                textAlign = Paint.Align.RIGHT
-            }
-            canvas.drawText(dateStr, padH, barY - 8f * d, metaPaint)
-            canvas.drawText(pctStr, rect.width() - padH, barY - 8f * d, pctPaint)
-        }
-    }
-
-    private fun drawCompactLayout(
-        canvas: Canvas,
-        rect: RectF,
-        config: MiadConfig,
-        snapshot: CountdownSnapshot,
-        d: Float
-    ) {
-        val theme = config.theme
-        val accent = config.effectiveAccent
-        val isArabic = config.isArabic
-        val cx = rect.centerX()
-
-        // Progress ring centered in upper area
-        val ringRadius = (min(rect.width(), rect.height()) * 0.28f).coerceIn(28f * d, 52f * d)
-        val ringCy = rect.height() * 0.42f
-        val ringStroke = 5.5f * d
-        val ringRect = RectF(
-            cx - ringRadius,
-            ringCy - ringRadius,
-            cx + ringRadius,
-            ringCy + ringRadius
-        )
-
-        if (config.showProgressBar) {
-            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = ringStroke
-                color = theme.trackColor
-            }
-            canvas.drawCircle(cx, ringCy, ringRadius, trackPaint)
-
-            val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = ringStroke
-                strokeCap = Paint.Cap.ROUND
-                shader = LinearGradient(
-                    ringRect.left, ringRect.top, ringRect.right, ringRect.bottom,
-                    accent, theme.orbTwo, Shader.TileMode.CLAMP
-                )
-            }
-            val sweep = 360f * snapshot.progress.coerceIn(0.02f, 1f)
-            canvas.drawArc(ringRect, -90f, sweep, false, arcPaint)
-        }
-
-        // Big days inside the ring
-        val daysStr = CountdownCalculator.formatDigits(snapshot.days, minWidth = 1, config.numeralStyle)
-        val daysPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedBold
-            textSize = (ringRadius * 0.72f).coerceIn(20f * d, 34f * d)
-            color = theme.primaryText
-            textAlign = Paint.Align.CENTER
-        }
-        val dayLabelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = cachedMedium
-            textSize = 9.5f * d
-            color = theme.secondaryText
-            textAlign = Paint.Align.CENTER
-        }
-        drawBaselineAdjustedCenteredText(canvas, daysStr, cx, ringCy - 3f * d, daysPaint)
-        drawBaselineAdjustedCenteredText(
-            canvas,
-            CountdownCalculator.dayUnitLabel(snapshot.days, isArabic),
-            cx,
-            ringCy + 14f * d,
-            dayLabelPaint
-        )
-
-        // Hours & Minutes pill below ring
-        val hStr = CountdownCalculator.formatDigits(snapshot.hours, 2, config.numeralStyle)
-        val mStr = CountdownCalculator.formatDigits(snapshot.minutes, 2, config.numeralStyle)
-        val hmText = if (isArabic) "$hStr س • $mStr د" else "${hStr}h • ${mStr}m"
-        val hmPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
             textSize = 11.5f * d
-            color = theme.primaryText
-            textAlign = Paint.Align.CENTER
-        }
-        val pillY = ringCy + ringRadius + 16f * d
-        val pillW = hmPaint.measureText(hmText) + 22f * d
-        val pillH = 22f * d
-        val pillRect = RectF(cx - pillW / 2f, pillY - pillH / 2f, cx + pillW / 2f, pillY + pillH / 2f)
-        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.chipFill }
-        canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, pillPaint)
-        drawCenteredText(canvas, hmText, cx, pillRect.centerY(), hmPaint)
-
-        // Bottom caption title
-        val titleText = if (snapshot.isCelebrationActive) {
-            config.celebrationMessage
-        } else {
-            config.title
-        }
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedMedium
-            textSize = 10f * d
             color = theme.secondaryText
-            textAlign = Paint.Align.CENTER
+            textAlign = align
         }
         val ellipsized = TextUtils.ellipsize(
             titleText,
             titlePaint,
-            rect.width() - 24f * d,
+            rect.width() - padH * 2f,
             TextUtils.TruncateAt.END
         ).toString()
-        canvas.drawText(ellipsized, cx, rect.bottom - 10f * d, titlePaint)
+        canvas.drawText(ellipsized, anchorX, padV + 10f * d, titlePaint)
+
+        // Hero Days number
+        val daysStr = CountdownCalculator.formatDigits(snapshot.days, minWidth = 1, config.numeralStyle)
+        val dayUnit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
+        val heroPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedBold
+            textSize = (rect.height() * 0.34f).coerceIn(40f * d, 56f * d)
+            color = theme.primaryText
+            letterSpacing = -0.04f
+            textAlign = align
+        }
+        val heroY = rect.height() * 0.54f
+        canvas.drawText(daysStr, anchorX, heroY, heroPaint)
+
+        // Quiet H:M line beneath hero number
+        val hStr = CountdownCalculator.formatDigits(snapshot.hours, 2, config.numeralStyle)
+        val mStr = CountdownCalculator.formatDigits(snapshot.minutes, 2, config.numeralStyle)
+        val subText = if (isArabic) {
+            "$dayUnit  ·  $hStr س $mStr د"
+        } else {
+            "$dayUnit  ·  ${hStr}h ${mStr}m"
+        }
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedMedium
+            textSize = 11.5f * d
+            color = withAlpha(theme.secondaryText, 230)
+            textAlign = align
+        }
+        canvas.drawText(subText, anchorX, heroY + 22f * d, subPaint)
+
+        // Delicate tick timeline along bottom
+        if (config.showProgressBar) {
+            drawTickTimeline(
+                canvas = canvas,
+                left = padH,
+                right = rect.width() - padH,
+                centerY = rect.height() - padV - 2f * d,
+                progress = snapshot.progress,
+                rtl = isArabic,
+                accent = accent,
+                trackColor = theme.trackColor,
+                tickCount = 16,
+                d = d
+            )
+        }
     }
 
-    private fun drawWideLayout(
+    /**
+     * 4×1 Slim Editorial Strip:
+     * - Single clean horizontal row, zero clutter
+     * - Hairline tick timeline along the bottom edge
+     */
+    private fun drawWideEditorial(
         canvas: Canvas,
         rect: RectF,
         config: MiadConfig,
@@ -540,137 +478,107 @@ object WidgetBitmapRenderer {
         val theme = config.theme
         val accent = config.effectiveAccent
         val isArabic = config.isArabic
-        val padH = 16f * d
+        val padH = 18f * d
+        val rowY = rect.centerY() + (if (config.showProgressBar) -2f * d else 2f * d)
 
-        // Left side: status + title (leaving space on right for countdown & refresh)
-        val statusText = when {
-            snapshot.isCelebrationActive -> if (isArabic) "🎉 وصلنا!" else "🎉 Reached!"
-            snapshot.isReached -> if (isArabic) "عدّى منذ" else "ELAPSED"
-            else -> if (isArabic) "باقي على" else "COUNTDOWN"
-        }
-        val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
-            textSize = 9.5f * d
-            color = accent
-        }
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
-            textSize = 12.5f * d
-            color = theme.primaryText
-        }
-        val leftMaxW = rect.width() * 0.42f
-        val title = TextUtils.ellipsize(
-            if (snapshot.isCelebrationActive) config.celebrationMessage else config.title,
-            titlePaint,
-            leftMaxW,
-            TextUtils.TruncateAt.END
-        ).toString()
-        canvas.drawText(statusText, padH, rect.centerY() - 8f * d, statusPaint)
-        canvas.drawText(title, padH, rect.centerY() + 10f * d, titlePaint)
-
-        // Right-center: inline D : H : M pills
         val dStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
         val hStr = CountdownCalculator.formatDigits(snapshot.hours, 2, config.numeralStyle)
         val mStr = CountdownCalculator.formatDigits(snapshot.minutes, 2, config.numeralStyle)
         val unitText = if (isArabic) {
-            "$dStr ي  ·  $hStr س  ·  $mStr د"
+            "$dStr ي   $hStr س   $mStr د"
         } else {
-            "${dStr}d  ·  ${hStr}h  ·  ${mStr}m"
+            "${dStr}d   ${hStr}h   ${mStr}m"
         }
-        val unitPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedBold
-            textSize = 16.5f * d
-            color = theme.primaryText
-            textAlign = Paint.Align.RIGHT
-        }
-        canvas.drawText(unitText, rect.width() - 40f * d, rect.centerY() + 5f * d, unitPaint)
 
-        // Slim bottom progress bar
+        val numPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedBold
+            textSize = 18f * d
+            color = theme.primaryText
+            letterSpacing = -0.02f
+            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+        }
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedMedium
+            textSize = 12.5f * d
+            color = theme.secondaryText
+            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+        }
+        val maxTitleW = (rect.width() - padH * 2f - numPaint.measureText(unitText) - 18f * d)
+            .coerceAtLeast(60f * d)
+        val title = TextUtils.ellipsize(
+            if (snapshot.isCelebrationActive) config.celebrationMessage else config.title,
+            titlePaint,
+            maxTitleW,
+            TextUtils.TruncateAt.END
+        ).toString()
+
+        val textBaseline = rowY - (numPaint.fontMetrics.ascent + numPaint.fontMetrics.descent) / 2f
+        if (isArabic) {
+            canvas.drawText(title, rect.width() - padH, textBaseline, titlePaint)
+            canvas.drawText(unitText, padH, textBaseline, numPaint)
+        } else {
+            canvas.drawText(title, padH, textBaseline, titlePaint)
+            canvas.drawText(unitText, rect.width() - padH, textBaseline, numPaint)
+        }
+
         if (config.showProgressBar) {
-            val barH = 3.5f * d
-            val barY = rect.bottom - 9f * d
-            val barRect = RectF(padH, barY - barH / 2f, rect.width() - padH, barY + barH / 2f)
-            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.trackColor }
-            canvas.drawRoundRect(barRect, barH / 2f, barH / 2f, trackPaint)
-            val fillW = barRect.width() * snapshot.progress.coerceIn(0.03f, 1f)
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    barRect.left, 0f, barRect.left + fillW, 0f,
-                    accent, theme.orbTwo, Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRoundRect(
-                RectF(barRect.left, barRect.top, barRect.left + fillW, barRect.bottom),
-                barH / 2f, barH / 2f, fillPaint
+            drawTickTimeline(
+                canvas = canvas,
+                left = padH,
+                right = rect.width() - padH,
+                centerY = rect.height() - 10f * d,
+                progress = snapshot.progress,
+                rtl = isArabic,
+                accent = accent,
+                trackColor = theme.trackColor,
+                tickCount = 30,
+                d = d
             )
         }
     }
 
-    private fun drawRefreshIcon(
+    /**
+     * Draws a crisp, editorial dotted/tick progress timeline with an elevated active marker.
+     */
+    private fun drawTickTimeline(
         canvas: Canvas,
-        cx: Float,
-        cy: Float,
-        radius: Float,
-        config: MiadConfig,
+        left: Float,
+        right: Float,
+        centerY: Float,
+        progress: Float,
+        rtl: Boolean,
+        accent: Int,
+        trackColor: Int,
+        tickCount: Int,
         d: Float
     ) {
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = config.theme.chipFill
-        }
-        canvas.drawCircle(cx, cy, radius, bgPaint)
+        val totalW = (right - left).coerceAtLeast(20f)
+        val clamped = progress.coerceIn(0f, 1f)
+        val activeCount = (clamped * tickCount).roundToInt().coerceIn(if (clamped > 0f) 1 else 0, tickCount)
+        val step = if (tickCount > 1) totalW / (tickCount - 1) else totalW
+        val tickW = (2.1f * d).coerceAtMost(step * 0.45f)
 
-        val iconRadius = radius * 0.48f
-        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.4f * d
-            strokeCap = Paint.Cap.ROUND
-            color = config.theme.secondaryText
-        }
-        val oval = RectF(cx - iconRadius, cy - iconRadius, cx + iconRadius, cy + iconRadius)
-        canvas.drawArc(oval, -40f, 290f, false, strokePaint)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until tickCount) {
+            val logicalIndex = if (rtl) (tickCount - 1 - i) else i
+            val cx = left + i * step
+            val isActive = logicalIndex < activeCount
+            val isTip = logicalIndex == (activeCount - 1).coerceAtLeast(0) && clamped > 0f
 
-        // Small arrowhead
-        val endRad = Math.toRadians(-40.0)
-        val ax = (cx + iconRadius * cos(endRad)).toFloat()
-        val ay = (cy + iconRadius * sin(endRad)).toFloat()
-        val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = config.theme.secondaryText
-            style = Paint.Style.FILL
+            val tickH = when {
+                isTip -> 10f * d
+                isActive -> 6f * d
+                else -> 4.2f * d
+            }
+            paint.color = when {
+                isTip -> accent
+                isActive -> withAlpha(accent, 210)
+                else -> trackColor
+            }
+            val halfW = if (isTip) tickW * 0.7f else tickW * 0.5f
+            val r = RectF(cx - halfW, centerY - tickH / 2f, cx + halfW, centerY + tickH / 2f)
+            canvas.drawRoundRect(r, halfW, halfW, paint)
         }
-        val path = Path().apply {
-            moveTo(ax + 2.5f * d, ay + 1.5f * d)
-            lineTo(ax - 2.2f * d, ay + 2.2f * d)
-            lineTo(ax + 0.5f * d, ay - 2.5f * d)
-            close()
-        }
-        canvas.drawPath(path, arrowPaint)
-    }
-
-    private fun drawCenteredText(
-        canvas: Canvas,
-        text: String,
-        cx: Float,
-        cy: Float,
-        paint: Paint
-    ) {
-        val savedAlign = paint.textAlign
-        paint.textAlign = Paint.Align.CENTER
-        val metrics = paint.fontMetrics
-        val baseline = cy - (metrics.ascent + metrics.descent) / 2f
-        canvas.drawText(text, cx, baseline, paint)
-        paint.textAlign = savedAlign
-    }
-
-    private fun drawBaselineAdjustedCenteredText(
-        canvas: Canvas,
-        text: String,
-        cx: Float,
-        cy: Float,
-        paint: Paint
-    ) {
-        val metrics = paint.fontMetrics
-        val baseline = cy - (metrics.ascent + metrics.descent) / 2f
-        canvas.drawText(text, cx, baseline, paint)
     }
 
     private fun withAlpha(color: Int, alpha: Int): Int {
@@ -680,20 +588,5 @@ object WidgetBitmapRenderer {
             Color.green(color),
             Color.blue(color)
         )
-    }
-
-    private fun darkenColor(color: Int, factor: Float): Int {
-        val r = (Color.red(color) * (1f - factor)).toInt().coerceIn(0, 255)
-        val g = (Color.green(color) * (1f - factor)).toInt().coerceIn(0, 255)
-        val b = (Color.blue(color) * (1f - factor)).toInt().coerceIn(0, 255)
-        return Color.rgb(r, g, b)
-    }
-
-    private fun blendColor(c1: Int, c2: Int, ratio: Float): Int {
-        val inv = 1f - ratio
-        val r = (Color.red(c1) * inv + Color.red(c2) * ratio).toInt().coerceIn(0, 255)
-        val g = (Color.green(c1) * inv + Color.green(c2) * ratio).toInt().coerceIn(0, 255)
-        val b = (Color.blue(c1) * inv + Color.blue(c2) * ratio).toInt().coerceIn(0, 255)
-        return Color.rgb(r, g, b)
     }
 }

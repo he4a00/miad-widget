@@ -11,7 +11,10 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,27 +40,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -104,17 +105,34 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
+private enum class StudioTab(
+    val icon: ImageVector,
+    val labelAr: String,
+    val labelEn: String
+) {
+    STYLE(Icons.Rounded.Palette, "المظهر", "Style"),
+    DATE(Icons.Rounded.CalendarMonth, "التاريخ", "Date"),
+    TEXT(Icons.Rounded.TextFields, "النص", "Text"),
+    ALERTS(Icons.Rounded.NotificationsNone, "التنبيهات", "Alerts")
+}
+
+private val StudioBg = Color(0xFF09090B)
+private val StudioSurface = Color(0xFF121215)
+private val StudioBorder = Color(0x14FFFFFF)
+private val StudioMuted = Color(0xFF9C9CA6)
+private val StudioInk = Color(0xFFFAFAFA)
+
 @Composable
 fun MiadApp() {
     val context = LocalContext.current
     val prefs = remember { MiadPreferences.getInstance(context) }
     var draft by remember { mutableStateOf(prefs.readConfig()) }
     var previewSize by remember { mutableStateOf(WidgetSizeMode.MEDIUM_4X2) }
+    var activeTab by remember { mutableStateOf(StudioTab.STYLE) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    // Tick every second inside the app so live preview & progress feel alive
     LaunchedEffect(Unit) {
         while (true) {
             nowMillis = System.currentTimeMillis()
@@ -134,556 +152,632 @@ fun MiadApp() {
         }
     }
 
-    val accentColor by animateColorAsState(
-        targetValue = Color(draft.effectiveAccent),
-        label = "accent"
-    )
     val isArabic = draft.isArabic
     val layoutDirection = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
     val snapshot = remember(draft, nowMillis) { CountdownCalculator.compute(draft, nowMillis) }
 
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-        MiadTheme(accentColor = accentColor) {
+        MiadTheme {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF0A0F1F),
-                                Color(0xFF0D142B),
-                                Color(0xFF080C18)
-                            )
-                        )
-                    )
+                    .background(StudioBg)
             ) {
-                // Soft ambient background orbs for the app canvas
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(accentColor.copy(alpha = 0.24f), Color.Transparent),
-                            center = Offset(size.width * 0.15f, size.height * 0.08f),
-                            radius = size.width * 0.72f
-                        ),
-                        radius = size.width * 0.72f,
-                        center = Offset(size.width * 0.15f, size.height * 0.08f)
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color(draft.theme.orbTwo).copy(alpha = 0.18f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.88f, size.height * 0.36f),
-                            radius = size.width * 0.65f
-                        ),
-                        radius = size.width * 0.65f,
-                        center = Offset(size.width * 0.88f, size.height * 0.36f)
-                    )
-                }
-
-                Scaffold(
-                    containerColor = Color.Transparent,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    bottomBar = {
-                        SaveBottomBar(
-                            isArabic = isArabic,
-                            accentColor = accentColor,
-                            onSave = {
-                                prefs.saveConfig(draft)
-                                MiadWidgetProvider.updateAllWidgets(context)
-                                MiadAlarmScheduler.scheduleMilestones(context, draft)
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        if (isArabic) {
-                                            "تم حفظ الإعدادات وتحديث الويدجت ✨"
-                                        } else {
-                                            "Saved & updated widget ✨"
-                                        }
-                                    )
-                                }
-                            }
-                        )
-                    }
-                ) { innerPadding ->
-                    Column(
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                ) {
+                    // 1. Clean Single-Line Studio Header (zero overlap, zero wrapping)
+                    Row(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .statusBarsPadding()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Top Brand Bar
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column {
-                                Text(
-                                    text = if (isArabic) "ميعاد" else "Miad",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = Color(0xFFF6F8FF)
-                                )
-                                Text(
-                                    text = if (isArabic) {
-                                        "خصّص ويدجت الشاشة الرئيسية وشاهدها مباشرة"
-                                    } else {
-                                        "Customize your glassmorphic home widget live"
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFAAB8D6)
-                                )
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = accentColor.copy(alpha = 0.16f),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(
-                                        1.dp,
-                                        accentColor.copy(alpha = 0.45f),
-                                        RoundedCornerShape(14.dp)
-                                    )
-                                    .clickable {
-                                        requestPinWidget(context, isArabic)
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AddToHomeScreen,
-                                        contentDescription = null,
-                                        tint = accentColor,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = if (isArabic) "أضف للشاشة" else "Add Widget",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                        color = accentColor
-                                    )
-                                }
-                            }
-                        }
-
-                        // Live Widget Preview Card
-                        GlassSectionCard(
-                            title = if (isArabic) "معاينة حية للويدجت" else "Live Widget Preview",
-                            icon = null,
-                            accentColor = accentColor
-                        ) {
-                            SizeModeSelector(
-                                selected = previewSize,
-                                isArabic = isArabic,
-                                accentColor = accentColor,
-                                onSelect = { previewSize = it }
+                            Text(
+                                text = if (isArabic) "ميعاد" else "Miad",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = StudioInk,
+                                maxLines = 1
                             )
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            // Simulated wallpaper backdrop so Glassmorphism transparency shines
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = listOf(
-                                                Color(0xFF1F2A56),
-                                                Color(0xFF3E2B6B),
-                                                Color(0xFF154E63)
-                                            )
-                                        )
-                                    )
-                                    .padding(horizontal = 16.dp, vertical = 20.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                LiveWidgetBitmapPreview(
-                                    config = draft,
-                                    snapshot = snapshot,
-                                    sizeMode = previewSize
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
                             val secText = CountdownCalculator.formatDigits(
                                 snapshot.seconds,
                                 2,
                                 draft.numeralStyle
                             )
                             Text(
-                                text = if (isArabic) {
-                                    "تتحدث الويدجت كل دقيقة بدقة • الثواني الآن: $secText"
-                                } else {
-                                    "Widget updates every minute • Seconds now: $secText"
-                                },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                                color = Color(0xFFAAB8D6)
+                                text = "• $secText",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = StudioMuted,
+                                maxLines = 1
                             )
                         }
 
-                        // Section 1: Title & Celebration Message
-                        GlassSectionCard(
-                            title = if (isArabic) "العنوان والرسالة" else "Title & Message",
-                            icon = Icons.Rounded.TextFields,
-                            accentColor = accentColor
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(StudioSurface)
+                                .border(1.dp, StudioBorder, RoundedCornerShape(100.dp))
+                                .clickable { requestPinWidget(context, isArabic) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            OutlinedTextField(
-                                value = draft.title,
-                                onValueChange = { draft = draft.copy(title = it) },
-                                label = {
-                                    Text(if (isArabic) "عنوان العدّاد" else "Countdown Title")
-                                },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = miadTextFieldColors(accentColor),
-                                shape = RoundedCornerShape(14.dp)
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = StudioInk,
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = draft.celebrationMessage,
-                                onValueChange = { draft = draft.copy(celebrationMessage = it) },
-                                label = {
-                                    Text(
-                                        if (isArabic) {
-                                            "رسالة الاحتفال عند الوصول"
-                                        } else {
-                                            "Celebration Message on Arrival"
-                                        }
-                                    )
-                                },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = miadTextFieldColors(accentColor),
-                                shape = RoundedCornerShape(14.dp)
+                            Text(
+                                text = if (isArabic) "إضافة" else "Add",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = StudioInk,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
+                    }
 
-                        // Section 2: Dates
-                        GlassSectionCard(
-                            title = if (isArabic) "التاريخ والوقت" else "Date & Time",
-                            icon = Icons.Rounded.CalendarMonth,
-                            accentColor = accentColor
+                    // 2. Sticky Live Preview Stage
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(214.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color(0xFF101014))
+                                .border(1.dp, StudioBorder, RoundedCornerShape(24.dp)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            DateActionRow(
-                                label = if (isArabic) "الموعد المستهدف" else "Target Date & Time",
-                                value = CountdownCalculator.formatDateTime(
-                                    draft.targetEpochMillis,
-                                    draft.language,
-                                    draft.numeralStyle
-                                ),
-                                icon = Icons.Rounded.Schedule,
-                                accentColor = accentColor,
-                                onClick = {
-                                    showDateTimePicker(context, draft.targetEpochMillis) { picked ->
-                                        draft = draft.copy(targetEpochMillis = picked)
-                                    }
-                                }
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            DateActionRow(
-                                label = if (isArabic) "بداية شريط التقدم" else "Progress Start Date",
-                                value = CountdownCalculator.formatDate(
-                                    draft.startEpochMillis,
-                                    draft.language,
-                                    draft.numeralStyle
-                                ),
-                                icon = Icons.Rounded.CalendarMonth,
-                                accentColor = accentColor,
-                                onClick = {
-                                    showDateOnlyPicker(context, draft.startEpochMillis) { picked ->
-                                        draft = draft.copy(startEpochMillis = picked)
-                                    }
-                                }
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.05f))
-                                    .clickable {
-                                        draft = draft.copy(
-                                            targetEpochMillis = MiadConfig.defaultFebFirst2027Millis(),
-                                            title = if (isArabic) {
-                                                MiadConfig.DEFAULT_TITLE_AR
-                                            } else {
-                                                MiadConfig.DEFAULT_TITLE_EN
-                                            }
+                            // Subtle architectural dot grid behind the preview widget
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val step = 20.dp.toPx()
+                                val dotColor = Color.White.copy(alpha = 0.045f)
+                                var y = step
+                                while (y < size.height) {
+                                    var x = step
+                                    while (x < size.width) {
+                                        drawCircle(
+                                            color = dotColor,
+                                            radius = 1.dp.toPx(),
+                                            center = Offset(x, y)
                                         )
+                                        x += step
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                                    y += step
+                                }
+                            }
+
+                            LiveWidgetBitmapPreview(
+                                config = draft,
+                                snapshot = snapshot,
+                                sizeMode = previewSize
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Minimal Size Mode Segmented Bar
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(StudioSurface)
+                                .border(1.dp, StudioBorder, RoundedCornerShape(100.dp))
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            val items = listOf(
+                                WidgetSizeMode.MEDIUM_4X2 to "4×2",
+                                WidgetSizeMode.COMPACT_2X2 to "2×2",
+                                WidgetSizeMode.WIDE_4X1 to "4×1"
+                            )
+                            items.forEach { (mode, label) ->
+                                val selected = mode == previewSize
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(
+                                            if (selected) Color(0xFF27272C) else Color.Transparent
+                                        )
+                                        .clickable { previewSize = mode }
+                                        .padding(horizontal = 18.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) StudioInk else StudioMuted,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = StudioBorder)
+
+                    // 3. Focused Active Tab Panel (scrollable if needed on small screens)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        AnimatedContent(
+                            targetState = activeTab,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "studio_tab"
+                        ) { tab ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                when (tab) {
+                                    StudioTab.STYLE -> StylePanel(
+                                        draft = draft,
+                                        isArabic = isArabic,
+                                        onChange = { draft = it }
+                                    )
+                                    StudioTab.DATE -> DatePanel(
+                                        context = context,
+                                        draft = draft,
+                                        isArabic = isArabic,
+                                        onChange = { draft = it }
+                                    )
+                                    StudioTab.TEXT -> TextPanel(
+                                        draft = draft,
+                                        isArabic = isArabic,
+                                        onChange = { draft = it }
+                                    )
+                                    StudioTab.ALERTS -> AlertsPanel(
+                                        context = context,
+                                        draft = draft,
+                                        isArabic = isArabic,
+                                        onRequestPermission = {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                notificationPermissionLauncher.launch(
+                                                    Manifest.permission.POST_NOTIFICATIONS
+                                                )
+                                            }
+                                        },
+                                        onChange = { draft = it }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. Primary Save Action Button (crisp high contrast)
+                    Button(
+                        onClick = {
+                            prefs.saveConfig(draft)
+                            MiadWidgetProvider.updateAllWidgets(context)
+                            MiadAlarmScheduler.scheduleMilestones(context, draft)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (isArabic) "تم الحفظ وتحديث الويدجت" else "Saved & updated widget"
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioInk,
+                            contentColor = StudioBg
+                        )
+                    ) {
+                        Text(
+                            text = if (isArabic) "حفظ وتطبيق" else "Save & Apply",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                    }
+
+                    // 5. Compact Studio Bottom Tab Bar
+                    HorizontalDivider(color = StudioBorder)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(StudioBg)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        StudioTab.entries.forEach { tab ->
+                            val selected = tab == activeTab
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { activeTab = tab }
+                                    .padding(vertical = 6.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Refresh,
+                                    imageVector = tab.icon,
                                     contentDescription = null,
-                                    tint = accentColor,
-                                    modifier = Modifier.size(16.dp)
+                                    tint = if (selected) StudioInk else Color(0xFF686873),
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = if (isArabic) {
-                                        "إعادة ضبط إلى 1 فبراير 2027"
-                                    } else {
-                                        "Reset to Feb 1, 2027"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
-                                    color = accentColor
-                                )
-                            }
-                        }
-
-                        // Section 3: Glass Themes & Colors
-                        GlassSectionCard(
-                            title = if (isArabic) "الثيمات والألوان الزجاجية" else "Themes & Glass Style",
-                            icon = Icons.Rounded.Palette,
-                            accentColor = accentColor
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                WidgetTheme.entries.forEach { theme ->
-                                    ThemeSwatchCard(
-                                        theme = theme,
-                                        selected = draft.theme == theme,
-                                        isArabic = isArabic,
-                                        onClick = {
-                                            draft = draft.copy(
-                                                theme = theme,
-                                                customAccentArgb = null
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = if (isArabic) "لون التمييز (Accent)" else "Accent Color",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFC4CEE6)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                MiadConfig.ACCENT_PRESETS.forEach { argb ->
-                                    val isSelected = draft.effectiveAccent == argb
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(argb))
-                                            .border(
-                                                width = if (isSelected) 2.5.dp else 1.dp,
-                                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.2f),
-                                                shape = CircleShape
-                                            )
-                                            .clickable {
-                                                draft = draft.copy(customAccentArgb = argb)
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = Color(0xFF0A0F1F),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-                            val pctOpacity = (draft.glassOpacity * 100).toInt()
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = if (isArabic) "شفافية الزجاج" else "Glass Opacity",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFC4CEE6)
-                                )
-                                Text(
-                                    text = CountdownCalculator.applyNumeralStyle(
-                                        "$pctOpacity%",
-                                        draft.numeralStyle
+                                    text = if (isArabic) tab.labelAr else tab.labelEn,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontSize = 11.sp
                                     ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = accentColor
-                                )
-                            }
-                            Slider(
-                                value = draft.glassOpacity,
-                                onValueChange = { draft = draft.copy(glassOpacity = it) },
-                                valueRange = 0.35f..0.95f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = accentColor,
-                                    activeTrackColor = accentColor,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.14f)
-                                )
-                            )
-
-                            ToggleRow(
-                                title = if (isArabic) "إظهار شريط/حلقة التقدم" else "Show Progress Indicator",
-                                checked = draft.showProgressBar,
-                                accentColor = accentColor,
-                                onCheckedChange = { draft = draft.copy(showProgressBar = it) }
-                            )
-                        }
-
-                        // Section 4: Language & Numerals
-                        GlassSectionCard(
-                            title = if (isArabic) "اللغة وشكل الأرقام" else "Language & Numerals",
-                            icon = Icons.Rounded.Translate,
-                            accentColor = accentColor
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                PillOption(
-                                    label = "العربية",
-                                    selected = draft.language == AppLanguage.ARABIC,
-                                    accentColor = accentColor,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        val newTitle = if (draft.title == MiadConfig.DEFAULT_TITLE_EN) {
-                                            MiadConfig.DEFAULT_TITLE_AR
-                                        } else {
-                                            draft.title
-                                        }
-                                        val newMsg = if (draft.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_EN) {
-                                            MiadConfig.DEFAULT_CELEBRATION_AR
-                                        } else {
-                                            draft.celebrationMessage
-                                        }
-                                        draft = draft.copy(
-                                            language = AppLanguage.ARABIC,
-                                            title = newTitle,
-                                            celebrationMessage = newMsg
-                                        )
-                                    }
-                                )
-                                PillOption(
-                                    label = "English",
-                                    selected = draft.language == AppLanguage.ENGLISH,
-                                    accentColor = accentColor,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        val newTitle = if (draft.title == MiadConfig.DEFAULT_TITLE_AR) {
-                                            MiadConfig.DEFAULT_TITLE_EN
-                                        } else {
-                                            draft.title
-                                        }
-                                        val newMsg = if (draft.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_AR) {
-                                            MiadConfig.DEFAULT_CELEBRATION_EN
-                                        } else {
-                                            draft.celebrationMessage
-                                        }
-                                        draft = draft.copy(
-                                            language = AppLanguage.ENGLISH,
-                                            title = newTitle,
-                                            celebrationMessage = newMsg
-                                        )
-                                    }
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                PillOption(
-                                    label = if (isArabic) "أرقام 123" else "Western 123",
-                                    selected = draft.numeralStyle == NumeralStyle.WESTERN,
-                                    accentColor = accentColor,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { draft = draft.copy(numeralStyle = NumeralStyle.WESTERN) }
-                                )
-                                PillOption(
-                                    label = if (isArabic) "أرقام ١٢٣" else "Arabic ١٢٣",
-                                    selected = draft.numeralStyle == NumeralStyle.ARABIC_INDIC,
-                                    accentColor = accentColor,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        draft = draft.copy(numeralStyle = NumeralStyle.ARABIC_INDIC)
-                                    }
+                                    color = if (selected) StudioInk else Color(0xFF686873),
+                                    maxLines = 1
                                 )
                             }
                         }
-
-                        // Section 5: Optional Milestone Alerts
-                        GlassSectionCard(
-                            title = if (isArabic) "تنبيهات اختيارية" else "Optional Alerts",
-                            icon = Icons.Rounded.NotificationsActive,
-                            accentColor = accentColor
-                        ) {
-                            val ensureNotifPermission = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (!granted) {
-                                        notificationPermissionLauncher.launch(
-                                            Manifest.permission.POST_NOTIFICATIONS
-                                        )
-                                    }
-                                }
-                            }
-                            ToggleRow(
-                                title = if (isArabic) "تنبيه قبل الموعد بـ 7 أيام" else "Alert 7 days before",
-                                checked = draft.alertWeekBefore,
-                                accentColor = accentColor,
-                                onCheckedChange = {
-                                    if (it) ensureNotifPermission()
-                                    draft = draft.copy(alertWeekBefore = it)
-                                }
-                            )
-                            ToggleRow(
-                                title = if (isArabic) "تنبيه قبل الموعد بيوم واحد" else "Alert 1 day before",
-                                checked = draft.alertDayBefore,
-                                accentColor = accentColor,
-                                onCheckedChange = {
-                                    if (it) ensureNotifPermission()
-                                    draft = draft.copy(alertDayBefore = it)
-                                }
-                            )
-                            ToggleRow(
-                                title = if (isArabic) "تنبيه عند وصول 1 فبراير" else "Alert on arrival",
-                                checked = draft.alertOnArrival,
-                                accentColor = accentColor,
-                                onCheckedChange = {
-                                    if (it) ensureNotifPermission()
-                                    draft = draft.copy(alertOnArrival = it)
-                                }
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
                     }
+                }
+
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 128.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StylePanel(
+    draft: MiadConfig,
+    isArabic: Boolean,
+    onChange: (MiadConfig) -> Unit
+) {
+    SectionLabel(if (isArabic) "الثيم" else "Theme")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        WidgetTheme.entries.forEach { theme ->
+            val selected = draft.theme == theme
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(82.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) Color(0xFF1C1C21) else StudioSurface)
+                    .border(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) StudioInk else StudioBorder,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .clickable {
+                        onChange(draft.copy(theme = theme, customAccentArgb = null))
+                    }
+                    .padding(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color(theme.bgTop), Color(theme.bgBottom))
+                            )
+                        )
+                        .border(1.dp, Color(theme.borderTop), RoundedCornerShape(9.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "36",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color(theme.primaryText)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (isArabic) theme.labelAr else theme.labelEn,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                    color = if (selected) StudioInk else StudioMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    SectionLabel(if (isArabic) "اللون المميّز" else "Accent Color")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MiadConfig.ACCENT_PRESETS.forEach { argb ->
+            val selected = draft.effectiveAccent == argb
+            val swatchColor = Color(argb)
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor)
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) Color(0xFF8A8A96) else StudioBorder,
+                        shape = CircleShape
+                    )
+                    .clickable { onChange(draft.copy(customAccentArgb = argb)) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    val isDarkSwatch = argb == android.graphics.Color.parseColor("#18181B")
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = if (isDarkSwatch) Color.White else Color(0xFF09090B),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
     }
+
+    val pctOpacity = (draft.glassOpacity * 100).toInt()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SectionLabel(if (isArabic) "الشفافية" else "Opacity")
+        Text(
+            text = CountdownCalculator.applyNumeralStyle("$pctOpacity%", draft.numeralStyle),
+            style = MaterialTheme.typography.labelMedium,
+            color = StudioMuted
+        )
+    }
+    Slider(
+        value = draft.glassOpacity,
+        onValueChange = { onChange(draft.copy(glassOpacity = it)) },
+        valueRange = 0.45f..1.0f,
+        colors = SliderDefaults.colors(
+            thumbColor = StudioInk,
+            activeTrackColor = StudioInk,
+            inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+        )
+    )
+
+    ToggleRow(
+        title = if (isArabic) "إظهار شريط الخط الزمني" else "Show Timeline Progress",
+        checked = draft.showProgressBar,
+        onCheckedChange = { onChange(draft.copy(showProgressBar = it)) }
+    )
+}
+
+@Composable
+private fun DatePanel(
+    context: Context,
+    draft: MiadConfig,
+    isArabic: Boolean,
+    onChange: (MiadConfig) -> Unit
+) {
+    DateActionRow(
+        label = if (isArabic) "الموعد المستهدف" else "Target Date & Time",
+        value = CountdownCalculator.formatDateTime(
+            draft.targetEpochMillis,
+            draft.language,
+            draft.numeralStyle
+        ),
+        icon = Icons.Rounded.Schedule,
+        onClick = {
+            showDateTimePicker(context, draft.targetEpochMillis) { picked ->
+                onChange(draft.copy(targetEpochMillis = picked))
+            }
+        }
+    )
+    DateActionRow(
+        label = if (isArabic) "بداية حساب التقدم" else "Progress Start Date",
+        value = CountdownCalculator.formatDate(
+            draft.startEpochMillis,
+            draft.language,
+            draft.numeralStyle
+        ),
+        icon = Icons.Rounded.CalendarMonth,
+        onClick = {
+            showDateOnlyPicker(context, draft.startEpochMillis) { picked ->
+                onChange(draft.copy(startEpochMillis = picked))
+            }
+        }
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(StudioSurface)
+            .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+            .clickable {
+                onChange(
+                    draft.copy(
+                        targetEpochMillis = MiadConfig.defaultFebFirst2027Millis(),
+                        title = if (isArabic) MiadConfig.DEFAULT_TITLE_AR else MiadConfig.DEFAULT_TITLE_EN
+                    )
+                )
+            }
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = null,
+            tint = StudioMuted,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = if (isArabic) "إعادة ضبط إلى 1 فبراير 2027" else "Reset to Feb 1, 2027",
+            style = MaterialTheme.typography.labelLarge,
+            color = StudioInk
+        )
+    }
+}
+
+@Composable
+private fun TextPanel(
+    draft: MiadConfig,
+    isArabic: Boolean,
+    onChange: (MiadConfig) -> Unit
+) {
+    OutlinedTextField(
+        value = draft.title,
+        onValueChange = { onChange(draft.copy(title = it)) },
+        label = { Text(if (isArabic) "عنوان العدّاد" else "Countdown Title") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        colors = studioTextFieldColors(),
+        shape = RoundedCornerShape(12.dp)
+    )
+    OutlinedTextField(
+        value = draft.celebrationMessage,
+        onValueChange = { onChange(draft.copy(celebrationMessage = it)) },
+        label = { Text(if (isArabic) "رسالة يوم الوصول" else "Arrival Message") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        colors = studioTextFieldColors(),
+        shape = RoundedCornerShape(12.dp)
+    )
+    SectionLabel(if (isArabic) "اللغة" else "Language")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        PillOption(
+            label = "العربية",
+            selected = draft.language == AppLanguage.ARABIC,
+            modifier = Modifier.weight(1f),
+            onClick = {
+                val newTitle = if (draft.title == MiadConfig.DEFAULT_TITLE_EN) {
+                    MiadConfig.DEFAULT_TITLE_AR
+                } else draft.title
+                val newMsg = if (draft.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_EN) {
+                    MiadConfig.DEFAULT_CELEBRATION_AR
+                } else draft.celebrationMessage
+                onChange(
+                    draft.copy(
+                        language = AppLanguage.ARABIC,
+                        title = newTitle,
+                        celebrationMessage = newMsg
+                    )
+                )
+            }
+        )
+        PillOption(
+            label = "English",
+            selected = draft.language == AppLanguage.ENGLISH,
+            modifier = Modifier.weight(1f),
+            onClick = {
+                val newTitle = if (draft.title == MiadConfig.DEFAULT_TITLE_AR) {
+                    MiadConfig.DEFAULT_TITLE_EN
+                } else draft.title
+                val newMsg = if (draft.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_AR) {
+                    MiadConfig.DEFAULT_CELEBRATION_EN
+                } else draft.celebrationMessage
+                onChange(
+                    draft.copy(
+                        language = AppLanguage.ENGLISH,
+                        title = newTitle,
+                        celebrationMessage = newMsg
+                    )
+                )
+            }
+        )
+    }
+
+    SectionLabel(if (isArabic) "شكل الأرقام" else "Numerals")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        PillOption(
+            label = if (isArabic) "123" else "Western 123",
+            selected = draft.numeralStyle == NumeralStyle.WESTERN,
+            modifier = Modifier.weight(1f),
+            onClick = { onChange(draft.copy(numeralStyle = NumeralStyle.WESTERN)) }
+        )
+        PillOption(
+            label = if (isArabic) "١٢٣" else "Arabic ١٢٣",
+            selected = draft.numeralStyle == NumeralStyle.ARABIC_INDIC,
+            modifier = Modifier.weight(1f),
+            onClick = { onChange(draft.copy(numeralStyle = NumeralStyle.ARABIC_INDIC)) }
+        )
+    }
+}
+
+@Composable
+private fun AlertsPanel(
+    context: Context,
+    draft: MiadConfig,
+    isArabic: Boolean,
+    onRequestPermission: () -> Unit,
+    onChange: (MiadConfig) -> Unit
+) {
+    val ensurePermission = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) onRequestPermission()
+        }
+    }
+    ToggleRow(
+        title = if (isArabic) "قبل الموعد بـ 7 أيام" else "7 days before",
+        checked = draft.alertWeekBefore,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            onChange(draft.copy(alertWeekBefore = it))
+        }
+    )
+    HorizontalDivider(color = StudioBorder)
+    ToggleRow(
+        title = if (isArabic) "قبل الموعد بيوم واحد" else "1 day before",
+        checked = draft.alertDayBefore,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            onChange(draft.copy(alertDayBefore = it))
+        }
+    )
+    HorizontalDivider(color = StudioBorder)
+    ToggleRow(
+        title = if (isArabic) "عند وصول 1 فبراير" else "On arrival (Feb 1)",
+        checked = draft.alertOnArrival,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            onChange(draft.copy(alertOnArrival = it))
+        }
+    )
 }
 
 @Composable
@@ -695,9 +789,9 @@ private fun LiveWidgetBitmapPreview(
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val (widthDp: Dp, heightDp: Dp) = when (sizeMode) {
-        WidgetSizeMode.MEDIUM_4X2 -> 312.dp to 166.dp
-        WidgetSizeMode.COMPACT_2X2 -> 170.dp to 170.dp
-        WidgetSizeMode.WIDE_4X1 -> 312.dp to 74.dp
+        WidgetSizeMode.MEDIUM_4X2 -> 304.dp to 156.dp
+        WidgetSizeMode.COMPACT_2X2 -> 166.dp to 166.dp
+        WidgetSizeMode.WIDE_4X1 -> 304.dp to 68.dp
     }
     val bitmap = remember(config, snapshot, sizeMode, density) {
         WidgetBitmapRenderer.render(
@@ -718,160 +812,17 @@ private fun LiveWidgetBitmapPreview(
         modifier = Modifier
             .width(widthDp)
             .height(heightDp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(26.dp))
     )
 }
 
 @Composable
-private fun SizeModeSelector(
-    selected: WidgetSizeMode,
-    isArabic: Boolean,
-    accentColor: Color,
-    onSelect: (WidgetSizeMode) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        val items = listOf(
-            WidgetSizeMode.MEDIUM_4X2 to if (isArabic) "4×2 متوسط" else "4×2 Medium",
-            WidgetSizeMode.COMPACT_2X2 to if (isArabic) "2×2 صغير" else "2×2 Small",
-            WidgetSizeMode.WIDE_4X1 to if (isArabic) "4×1 عريض" else "4×1 Wide"
-        )
-        items.forEach { (mode, label) ->
-            val isSel = mode == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSel) accentColor.copy(alpha = 0.24f) else Color.Transparent)
-                    .border(
-                        width = if (isSel) 1.dp else 0.dp,
-                        color = if (isSel) accentColor.copy(alpha = 0.55f) else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .clickable { onSelect(mode) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                    color = if (isSel) Color.White else Color(0xFFAAB8D6),
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassSectionCard(
-    title: String,
-    icon: ImageVector?,
-    accentColor: Color,
-    content: @Composable () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xFF131B33).copy(alpha = 0.78f))
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.18f),
-                        Color.White.copy(alpha = 0.05f)
-                    )
-                ),
-                shape = RoundedCornerShape(22.dp)
-            )
-            .padding(16.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = Color(0xFFF4F7FF)
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        content()
-    }
-}
-
-@Composable
-private fun ThemeSwatchCard(
-    theme: WidgetTheme,
-    selected: Boolean,
-    isArabic: Boolean,
-    onClick: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(86.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = if (selected) 0.12f else 0.04f))
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) Color(theme.defaultAccent) else Color.White.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clickable(onClick = onClick)
-            .padding(8.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(theme.bgTop),
-                            Color(theme.orbOne).copy(alpha = 0.72f),
-                            Color(theme.orbTwo).copy(alpha = 0.6f)
-                        )
-                    )
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = if (theme.isLight) Color(0xFF111A36) else Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = if (isArabic) theme.labelAr else theme.labelEn,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-            color = if (selected) Color.White else Color(0xFFB1BDD9),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = StudioMuted
+    )
 }
 
 @Composable
@@ -879,15 +830,14 @@ private fun DateActionRow(
     label: String,
     value: String,
     icon: ImageVector,
-    accentColor: Color,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(StudioSurface)
+            .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -897,20 +847,20 @@ private fun DateActionRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color(0xFFAAB8D6)
+                color = StudioMuted
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = Color(0xFFF6F8FF)
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = StudioInk
             )
         }
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = accentColor,
-            modifier = Modifier.size(20.dp)
+            tint = StudioMuted,
+            modifier = Modifier.size(19.dp)
         )
     }
 }
@@ -919,19 +869,16 @@ private fun DateActionRow(
 private fun PillOption(
     label: String,
     selected: Boolean,
-    accentColor: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (selected) accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f)
-            )
+            .background(if (selected) Color(0xFF232329) else StudioSurface)
             .border(
                 width = 1.dp,
-                color = if (selected) accentColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f),
+                color = if (selected) StudioInk else StudioBorder,
                 shape = RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onClick)
@@ -941,7 +888,8 @@ private fun PillOption(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) Color.White else Color(0xFFB1BDD9)
+            color = if (selected) StudioInk else StudioMuted,
+            maxLines = 1
         )
     }
 }
@@ -950,29 +898,28 @@ private fun PillOption(
 private fun ToggleRow(
     title: String,
     checked: Boolean,
-    accentColor: Color,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
-            color = Color(0xFFE6ECFA),
+            color = StudioInk,
             modifier = Modifier.weight(1f)
         )
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF0A0F1F),
-                checkedTrackColor = accentColor,
-                uncheckedThumbColor = Color(0xFFB1BDD9),
+                checkedThumbColor = StudioBg,
+                checkedTrackColor = StudioInk,
+                uncheckedThumbColor = StudioMuted,
                 uncheckedTrackColor = Color.White.copy(alpha = 0.12f)
             )
         )
@@ -980,57 +927,14 @@ private fun ToggleRow(
 }
 
 @Composable
-private fun SaveBottomBar(
-    isArabic: Boolean,
-    accentColor: Color,
-    onSave: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color(0xE6080C18))
-                )
-            )
-            .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 12.dp)
-    ) {
-        Button(
-            onClick = onSave,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = accentColor,
-                contentColor = Color(0xFF090D1A)
-            )
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = if (isArabic) "حفظ وتحديث الويدجت" else "Save & Update Widget",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-        }
-    }
-}
-
-@Composable
-private fun miadTextFieldColors(accentColor: Color) = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = accentColor,
-    unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
-    focusedLabelColor = accentColor,
-    unfocusedLabelColor = Color(0xFFAAB8D6),
-    focusedTextColor = Color(0xFFF6F8FF),
-    unfocusedTextColor = Color(0xFFF6F8FF),
-    cursorColor = accentColor
+private fun studioTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = StudioInk,
+    unfocusedBorderColor = StudioBorder,
+    focusedLabelColor = StudioInk,
+    unfocusedLabelColor = StudioMuted,
+    focusedTextColor = StudioInk,
+    unfocusedTextColor = StudioInk,
+    cursorColor = StudioInk
 )
 
 private fun showDateTimePicker(

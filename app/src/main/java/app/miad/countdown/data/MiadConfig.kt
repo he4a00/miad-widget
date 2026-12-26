@@ -9,94 +9,85 @@ enum class WidgetTheme(
     val labelEn: String,
     val bgTop: Int,
     val bgBottom: Int,
-    val orbOne: Int,
-    val orbTwo: Int,
-    val glassFillBase: Int,
-    val glassBorderTop: Int,
-    val glassBorderBottom: Int,
+    val borderTop: Int,
+    val borderBottom: Int,
     val primaryText: Int,
     val secondaryText: Int,
     val defaultAccent: Int,
-    val chipFill: Int,
     val trackColor: Int,
-    val isLight: Boolean
+    val isLight: Boolean,
+    val isGlass: Boolean
 ) {
-    DARK_FROST(
-        id = "dark_frost",
-        labelAr = "ليلي فلكي",
-        labelEn = "Dark Frost",
-        bgTop = Color.parseColor("#0D1530"),
-        bgBottom = Color.parseColor("#0A0F21"),
-        orbOne = Color.parseColor("#6D5BFF"),
-        orbTwo = Color.parseColor("#2EC5FF"),
-        glassFillBase = Color.parseColor("#182240"),
-        glassBorderTop = Color.parseColor("#66FFFFFF"),
-        glassBorderBottom = Color.parseColor("#1AFFFFFF"),
-        primaryText = Color.parseColor("#F7F9FF"),
-        secondaryText = Color.parseColor("#B6C2E2"),
-        defaultAccent = Color.parseColor("#7C9BFF"),
-        chipFill = Color.parseColor("#28FFFFFF"),
-        trackColor = Color.parseColor("#33FFFFFF"),
-        isLight = false
+    OBSIDIAN(
+        id = "obsidian",
+        labelAr = "أوبسيديان",
+        labelEn = "Obsidian",
+        bgTop = Color.parseColor("#141417"),
+        bgBottom = Color.parseColor("#0E0E10"),
+        borderTop = Color.parseColor("#2EFFFFFF"),
+        borderBottom = Color.parseColor("#12FFFFFF"),
+        primaryText = Color.parseColor("#FAFAFA"),
+        secondaryText = Color.parseColor("#9C9CA6"),
+        defaultAccent = Color.parseColor("#FFFFFF"),
+        trackColor = Color.parseColor("#29FFFFFF"),
+        isLight = false,
+        isGlass = false
     ),
-    LIGHT_FROST(
-        id = "light_frost",
-        labelAr = "ثلجي فاتح",
-        labelEn = "Light Frost",
-        bgTop = Color.parseColor("#EBF1FF"),
-        bgBottom = Color.parseColor("#DFE8FF"),
-        orbOne = Color.parseColor("#8FA8FF"),
-        orbTwo = Color.parseColor("#72E4DF"),
-        glassFillBase = Color.parseColor("#F5F8FF"),
-        glassBorderTop = Color.parseColor("#CCFFFFFF"),
-        glassBorderBottom = Color.parseColor("#55A8B8E0"),
-        primaryText = Color.parseColor("#111A36"),
-        secondaryText = Color.parseColor("#47567D"),
-        defaultAccent = Color.parseColor("#4C6BFF"),
-        chipFill = Color.parseColor("#55FFFFFF"),
-        trackColor = Color.parseColor("#29111A36"),
-        isLight = true
+    PORCELAIN(
+        id = "porcelain",
+        labelAr = "بورسلين",
+        labelEn = "Porcelain",
+        bgTop = Color.parseColor("#F8F7F4"),
+        bgBottom = Color.parseColor("#F0EEE8"),
+        borderTop = Color.parseColor("#FFFFFFFF"),
+        borderBottom = Color.parseColor("#1A141413"),
+        primaryText = Color.parseColor("#141413"),
+        secondaryText = Color.parseColor("#716E66"),
+        defaultAccent = Color.parseColor("#18181B"),
+        trackColor = Color.parseColor("#24141413"),
+        isLight = true,
+        isGlass = false
     ),
-    SUNSET_GLOW(
-        id = "sunset_glow",
-        labelAr = "غروب دافئ",
-        labelEn = "Sunset Glow",
-        bgTop = Color.parseColor("#29142B"),
-        bgBottom = Color.parseColor("#1A0F24"),
-        orbOne = Color.parseColor("#FF6B6B"),
-        orbTwo = Color.parseColor("#FFB86C"),
-        glassFillBase = Color.parseColor("#331B36"),
-        glassBorderTop = Color.parseColor("#66FFD8C2"),
-        glassBorderBottom = Color.parseColor("#1AFFA686"),
-        primaryText = Color.parseColor("#FFF7F2"),
-        secondaryText = Color.parseColor("#E8C4C4"),
-        defaultAccent = Color.parseColor("#FF8F6B"),
-        chipFill = Color.parseColor("#2AFFE6D9"),
-        trackColor = Color.parseColor("#33FFE6D9"),
-        isLight = false
+    FROST(
+        id = "frost",
+        labelAr = "زجاج هادئ",
+        labelEn = "Frost",
+        bgTop = Color.parseColor("#202632"),
+        bgBottom = Color.parseColor("#151A24"),
+        borderTop = Color.parseColor("#52FFFFFF"),
+        borderBottom = Color.parseColor("#1AFFFFFF"),
+        primaryText = Color.parseColor("#F8FAFC"),
+        secondaryText = Color.parseColor("#A3B1C6"),
+        defaultAccent = Color.parseColor("#9BC0FF"),
+        trackColor = Color.parseColor("#2EFFFFFF"),
+        isLight = false,
+        isGlass = true
     ),
-    EMERALD_MIST(
-        id = "emerald_mist",
-        labelAr = "زمردي",
-        labelEn = "Emerald Mist",
-        bgTop = Color.parseColor("#0B2427"),
-        bgBottom = Color.parseColor("#07181B"),
-        orbOne = Color.parseColor("#1ED1A5"),
-        orbTwo = Color.parseColor("#38BDF8"),
-        glassFillBase = Color.parseColor("#113136"),
-        glassBorderTop = Color.parseColor("#66B8FFEE"),
-        glassBorderBottom = Color.parseColor("#1A9BF6E4"),
-        primaryText = Color.parseColor("#F1FFFC"),
-        secondaryText = Color.parseColor("#A9DBD3"),
-        defaultAccent = Color.parseColor("#3BE3B9"),
-        chipFill = Color.parseColor("#24B8FFEE"),
-        trackColor = Color.parseColor("#33B8FFEE"),
-        isLight = false
+    WARM_SAND(
+        id = "warm_sand",
+        labelAr = "رمال دافئة",
+        labelEn = "Warm Sand",
+        bgTop = Color.parseColor("#EFE9DF"),
+        bgBottom = Color.parseColor("#E3DACD"),
+        borderTop = Color.parseColor("#99FFFFFF"),
+        borderBottom = Color.parseColor("#222A2118"),
+        primaryText = Color.parseColor("#2A2118"),
+        secondaryText = Color.parseColor("#776757"),
+        defaultAccent = Color.parseColor("#A05B37"),
+        trackColor = Color.parseColor("#262A2118"),
+        isLight = true,
+        isGlass = false
     );
 
     companion object {
         fun fromId(id: String?): WidgetTheme {
-            return entries.firstOrNull { it.id == id } ?: DARK_FROST
+            return when (id) {
+                "obsidian", "dark_frost" -> OBSIDIAN
+                "porcelain", "light_frost" -> PORCELAIN
+                "frost" -> FROST
+                "warm_sand", "sunset_glow" -> WARM_SAND
+                else -> OBSIDIAN
+            }
         }
     }
 }
@@ -126,9 +117,9 @@ data class MiadConfig(
     val celebrationMessage: String = DEFAULT_CELEBRATION_AR,
     val targetEpochMillis: Long = defaultFebFirst2027Millis(),
     val startEpochMillis: Long = System.currentTimeMillis(),
-    val theme: WidgetTheme = WidgetTheme.DARK_FROST,
+    val theme: WidgetTheme = WidgetTheme.OBSIDIAN,
     val customAccentArgb: Int? = null,
-    val glassOpacity: Float = 0.78f,
+    val glassOpacity: Float = 0.90f,
     val language: AppLanguage = AppLanguage.ARABIC,
     val numeralStyle: NumeralStyle = NumeralStyle.WESTERN,
     val showProgressBar: Boolean = true,
@@ -145,18 +136,19 @@ data class MiadConfig(
     companion object {
         const val DEFAULT_TITLE_AR = "العد التنازلي لـ 1 فبراير"
         const val DEFAULT_TITLE_EN = "Countdown to Feb 1"
-        const val DEFAULT_CELEBRATION_AR = "وصلنا إلى الموعد! 🎉"
-        const val DEFAULT_CELEBRATION_EN = "The day is here! 🎉"
+        const val DEFAULT_CELEBRATION_AR = "وصلنا إلى الموعد!"
+        const val DEFAULT_CELEBRATION_EN = "The day is here!"
 
+        // Curated editorial accent palette
         val ACCENT_PRESETS: List<Int> = listOf(
-            Color.parseColor("#7C9BFF"),
-            Color.parseColor("#38BDF8"),
-            Color.parseColor("#3BE3B9"),
-            Color.parseColor("#FF8F6B"),
-            Color.parseColor("#F472B6"),
-            Color.parseColor("#A78BFA"),
-            Color.parseColor("#FBBF24"),
-            Color.parseColor("#4C6BFF")
+            Color.parseColor("#FFFFFF"), // Pure White
+            Color.parseColor("#9BC0FF"), // Soft Sky
+            Color.parseColor("#6EE7B7"), // Calm Sage
+            Color.parseColor("#E0A96D"), // Muted Gold
+            Color.parseColor("#D97A5B"), // Terracotta
+            Color.parseColor("#C4B5FD"), // Soft Lavender
+            Color.parseColor("#F87171"), // Editorial Coral
+            Color.parseColor("#18181B")  // Deep Ink
         )
 
         fun defaultFebFirst2027Millis(): Long {
@@ -170,8 +162,6 @@ data class MiadConfig(
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
-            // Keep Feb 1, 2027 as default even if opened slightly after,
-            // so the user immediately sees count-up or countdown as requested.
             return if (now.get(Calendar.YEAR) <= 2027) {
                 target.timeInMillis
             } else {

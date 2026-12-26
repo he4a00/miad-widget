@@ -4,26 +4,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer glass arc -->
     <path
-        android:strokeColor="#FFFFFF"
+        android:strokeColor="#FAFAFA"
         android:strokeAlpha="0.22"
-        android:strokeWidth="5"
+        android:strokeWidth="4.5"
         android:strokeLineCap="round"
         android:fillColor="@android:color/transparent"
-        android:pathData="M54,28 A26,26 0 1,1 53.9,28" />
-    <!-- Active progress arc -->
+        android:pathData="M34,64 L74,64" />
     <path
-        android:strokeColor="#7C9BFF"
-        android:strokeWidth="5.5"
+        android:strokeColor="#FAFAFA"
+        android:strokeWidth="4.5"
         android:strokeLineCap="round"
         android:fillColor="@android:color/transparent"
-        android:pathData="M54,28 A26,26 0 1,1 32,68" />
-    <!-- Center hourglass/diamond mark -->
+        android:pathData="M34,64 L56,64" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M45,42h18l-6,12 6,12h-18l6,-12z" />
-    <path
-        android:fillColor="#7C9BFF"
-        android:pathData="M48,62h12l-6,-8z" />
+        android:fillColor="#FAFAFA"
+        android:pathData="M54,44m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
 </vector>
