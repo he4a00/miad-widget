@@ -1,0 +1,177 @@
+package app.miad.countdown.widget
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import app.miad.countdown.MainActivity
+import app.miad.countdown.R
+import app.miad.countdown.data.FullWeatherReport
+import app.miad.countdown.data.MiadPreferences
+import app.miad.countdown.data.WeatherAdvisor
+import app.miad.countdown.data.WeatherCondition
+import app.miad.countdown.data.WeatherRepository
+import app.miad.countdown.receiver.WeatherAlertReceiver
+import java.util.Calendar
+
+object WeatherAlertScheduler {
+    private const val REFRESH_REQUEST_CODE = 6001
+    private const val MORNING_BRIEF_CODE = 6002
+    const val ACTION_MORNING_BRIEF = "app.miad.countdown.ACTION_MORNING_BRIEF"
+    private const val THIRTY_MINUTES_MS = 30L * 60L * 1000L
+    private const val ALERT_COOLDOWN_MS = 6L * 60L * 60L * 1000L
+
+    fun scheduleWeatherRefresh(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, MiadWeatherWidgetProvider::class.java).apply {
+            action = MiadWeatherWidgetProvider.ACTION_WEATHER_TICK
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            REFRESH_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val triggerAt = System.currentTimeMillis() + THIRTY_MINUTES_MS
+        try {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pi)
+        } catch (_: SecurityException) {
+            alarmManager.set(AlarmManager.RTC, triggerAt, pi)
+        }
+    }
+
+    fun cancelWeatherRefresh(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, MiadWeatherWidgetProvider::class.java).apply {
+            action = MiadWeatherWidgetProvider.ACTION_WEATHER_TICK
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            REFRESH_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pi)
+    }
+
+    fun scheduleMorningBrief(context: Context, enabled: Boolean) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, WeatherAlertReceiver::class.java).apply {
+            action = ACTION_MORNING_BRIEF
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            MORNING_BRIEF_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pi)
+        if (!enabled) return
+
+        val next = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 7)
+            set(Calendar.MINUTE, 30)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }.timeInMillis
+
+        try {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
+        } catch (_: SecurityException) {
+            alarmManager.set(AlarmManager.RTC_WAKEUP, next, pi)
+        }
+    }
+
+    fun evaluateLiveAlerts(context: Context, report: FullWeatherReport) {
+        val repo = WeatherRepository.getInstance(context)
+        val wCfg = repo.readWeatherWidgetConfig()
+        val mCfg = MiadPreferences.getInstance(context).readConfig()
+        val now = System.currentTimeMillis()
+
+        // 1. Rain Incoming Alert
+        if (wCfg.alertRain) {
+            val maxRain = report.hourly.take(4).maxOfOrNull { it.precipProb } ?: 0
+            val rainingSoon = report.condition == WeatherCondition.RAIN ||
+                report.condition == WeatherCondition.STORM ||
+                maxRain >= 65
+            if (rainingSoon && (now - repo.getLastAlertTimestamp("rain")) > ALERT_COOLDOWN_MS) {
+                repo.setLastAlertTimestamp("rain", now)
+                val title = if (mCfg.isArabic) "احتمال أمطار قريباً 🌧" else "Rain Incoming 🌧"
+                val body = if (mCfg.isArabic) {
+                    "${report.cityName}: احتمال المطر $maxRain% خلال الساعات القادمة."
+                } else {
+                    "${report.cityName}: $maxRain% rain chance in the next few hours."
+                }
+                postWeatherNotification(context, 7001, title, body, mCfg.isArabic)
+            }
+        }
+
+        // 2. Extreme Temperature Alert
+        if (wCfg.alertExtremeTemp) {
+            val extreme = report.temperatureC >= 38.0 || report.temperatureC <= 5.0
+            if (extreme && (now - repo.getLastAlertTimestamp("extreme")) > ALERT_COOLDOWN_MS) {
+                repo.setLastAlertTimestamp("extreme", now)
+                val tempStr = report.displayTemp(mCfg.tempUnit, mCfg.numeralStyle)
+                val title = if (report.temperatureC >= 38.0) {
+                    if (mCfg.isArabic) "تنبيه حرارة مرتفعة ☀" else "High Heat Alert ☀"
+                } else {
+                    if (mCfg.isArabic) "تنبيه برودة شديدة ❄" else "Cold Wave Alert ❄"
+                }
+                val body = "${report.cityName} ($tempStr) — ${WeatherAdvisor.outfitAndMoodLine(report, mCfg.isArabic)}"
+                postWeatherNotification(context, 7002, title, body, mCfg.isArabic)
+            }
+        }
+    }
+
+    fun postWeatherNotification(
+        context: Context,
+        notifId: Int,
+        title: String,
+        body: String,
+        isArabic: Boolean
+    ) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "miad_weather_alerts"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                if (isArabic) "تنبيهات الطقس" else "Weather Alerts",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            manager.createNotificationChannel(channel)
+        }
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_START_DESTINATION, MainActivity.DEST_WEATHER)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            notifId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+
+        try {
+            manager.notify(notifId, notification)
+        } catch (_: SecurityException) {
+            // Permission may not be granted on Android 13+.
+        }
+    }
+}

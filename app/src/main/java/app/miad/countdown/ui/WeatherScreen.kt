@@ -1,0 +1,790 @@
+package app.miad.countdown.ui
+
+import android.graphics.RectF
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.miad.countdown.data.CountdownCalculator
+import app.miad.countdown.data.FullWeatherReport
+import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.data.SavedCity
+import app.miad.countdown.data.WeatherAdvisor
+import app.miad.countdown.data.WeatherRepository
+import app.miad.countdown.data.WeatherWidgetConfig
+import app.miad.countdown.data.formatTempValue
+import app.miad.countdown.widget.MiadWeatherWidgetProvider
+import app.miad.countdown.widget.PosterCardExporter
+import app.miad.countdown.widget.ThemeArtworkRenderer
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+@Composable
+fun WeatherScreen(
+    countdownConfig: MiadConfig,
+    weatherConfig: WeatherWidgetConfig,
+    onSwitchToCountdown: () -> Unit,
+    onOpenStudio: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current.density
+    val scope = rememberCoroutineScope()
+    val repo = remember { WeatherRepository.getInstance(context) }
+
+    val cities = remember { repo.readSavedCities() }
+    val activeCityIdx = remember(cities, weatherConfig.activeCityId) {
+        cities.indexOfFirst { it.id == weatherConfig.activeCityId }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = activeCityIdx, pageCount = { cities.size.coerceAtLeast(1) })
+    val reports = remember { mutableStateMapOf<String, FullWeatherReport>() }
+    var refreshing by remember { mutableStateOf(false) }
+
+    // Seed cached reports & fetch fresh data for active page
+    LaunchedEffect(cities) {
+        cities.forEach { c ->
+            repo.readCachedReport(c.id)?.let { reports[c.id] = it }
+        }
+    }
+
+    val currentCity = cities.getOrNull(pagerState.currentPage) ?: cities.first()
+    LaunchedEffect(currentCity.id) {
+        refreshing = true
+        val fresh = repo.fetchFullReport(currentCity, force = false)
+        if (fresh != null) {
+            reports[currentCity.id] = fresh
+            MiadWeatherWidgetProvider.updateAllWidgets(context)
+        }
+        refreshing = false
+    }
+
+    val currentReport = reports[currentCity.id]
+    val effective = weatherConfig.effectiveConfig(countdownConfig)
+    val palette = remember(effective.theme) { effective.theme.resolvePalette(context) }
+    val accent = Color(effective.customAccentArgb ?: palette.defaultAccent)
+    val primaryText = Color(palette.primaryText)
+    val secondaryText = Color(palette.secondaryText)
+    val dayPhase = remember { ThemeArtworkRenderer.currentDayPhase() }
+    val topBg = Color(
+        ThemeArtworkRenderer.applyDaylightTint(
+            palette.bgTop, palette.isLight, effective.daylightAdaptive, dayPhase
+        )
+    )
+    val bottomBg = Color(palette.bgBottom)
+    val cardBg = if (palette.isLight) Color.Black.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.075f)
+    val cardBorder = if (palette.isLight) Color.Black.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.13f)
+    val isArabic = effective.isArabic
+
+    val transition = rememberInfiniteTransition(label = "weather_sky")
+    val animPhase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "phase"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(colors = listOf(topBg, bottomBg)))
+    ) {
+        // Full-screen living weather sky animation
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawIntoCanvas { canvas ->
+                val rect = RectF(0f, 0f, size.width, size.height)
+                ThemeArtworkRenderer.drawSurfaceFinish(
+                    canvas.nativeCanvas, rect, effective.surfaceFinish, palette,
+                    effective.customAccentArgb ?: palette.defaultAccent, density
+                )
+                ThemeArtworkRenderer.drawLivingMotif(
+                    canvas.nativeCanvas, rect, effective.copy(showWeather = true), palette,
+                    effective.customAccentArgb ?: palette.defaultAccent,
+                    currentReport?.sunProgress() ?: 0.5f, density, animPhase,
+                    weather = currentReport?.toSnapshot()
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            // Top bar: Countdown <-> Weather switcher + Refresh + Share + Edit
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSwitchToCountdown()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = primaryText, modifier = Modifier.size(15.dp))
+                    Text(
+                        text = if (isArabic) "العدّاد" else "Countdown",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = primaryText
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TopIconPill(
+                        icon = Icons.Rounded.Refresh,
+                        bg = cardBg,
+                        border = cardBorder,
+                        tint = if (refreshing) accent else primaryText,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch {
+                                refreshing = true
+                                val fresh = repo.fetchFullReport(currentCity, force = true)
+                                if (fresh != null) {
+                                    reports[currentCity.id] = fresh
+                                    MiadWeatherWidgetProvider.updateAllWidgets(context)
+                                }
+                                refreshing = false
+                            }
+                        }
+                    )
+                    if (currentReport != null) {
+                        TopIconPill(
+                            icon = Icons.Rounded.Share,
+                            bg = cardBg,
+                            border = cardBorder,
+                            tint = primaryText,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                PosterCardExporter.shareWeatherPosterCard(
+                                    context, countdownConfig, weatherConfig, currentReport
+                                )
+                            }
+                        )
+                    }
+                    TopIconPill(
+                        icon = Icons.Rounded.Edit,
+                        bg = cardBg,
+                        border = cardBorder,
+                        tint = primaryText,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenStudio()
+                        }
+                    )
+                }
+            }
+
+            // Multi-city dots if user saved more than 1 city
+            if (cities.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    cities.forEachIndexed { idx, _ ->
+                        val selected = pagerState.currentPage == idx
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .height(5.dp)
+                                .width(if (selected) 18.dp else 5.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) accent else primaryText.copy(alpha = 0.25f))
+                        )
+                    }
+                }
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) { pageIdx ->
+                val city = cities.getOrNull(pageIdx) ?: return@HorizontalPager
+                val report = reports[city.id]
+                CityWeatherPage(
+                    city = city,
+                    report = report,
+                    config = effective,
+                    primaryText = primaryText,
+                    secondaryText = secondaryText,
+                    accent = accent,
+                    cardBg = cardBg,
+                    cardBorder = cardBorder
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CityWeatherPage(
+    city: SavedCity,
+    report: FullWeatherReport?,
+    config: MiadConfig,
+    primaryText: Color,
+    secondaryText: Color,
+    accent: Color,
+    cardBg: Color,
+    cardBorder: Color
+) {
+    val isArabic = config.isArabic
+    if (report == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = if (isArabic) "جاري تحميل طقس ${city.name}..." else "Loading ${city.name} weather...",
+                style = MaterialTheme.typography.titleMedium,
+                color = secondaryText
+            )
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. Hero Temperature Block
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (city.isGps) {
+                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                }
+                Text(
+                    text = report.cityName,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = primaryText
+                )
+            }
+            Text(
+                text = report.displayTemp(config.tempUnit, config.numeralStyle),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 96.sp,
+                    lineHeight = 98.sp,
+                    fontWeight = if (config.heroBold) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = primaryText
+            )
+            Text(
+                text = "${report.condition.glyph(report.isDay)}  ${report.conditionLabel(isArabic)}",
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                color = accent
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${report.displayHighLow(config.tempUnit, config.numeralStyle, isArabic)}  ·  " +
+                    (if (isArabic) "المحسوسة " else "Feels ") + report.displayFeelsLike(config.tempUnit, config.numeralStyle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = secondaryText
+            )
+        }
+
+        // 2. Smart Outfit & Mood Advice Banner
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(cardBg)
+                .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            Text(
+                text = WeatherAdvisor.outfitAndMoodLine(report, isArabic),
+                style = MaterialTheme.typography.bodyLarge,
+                color = primaryText,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // 3. 24-Hour Temperature Curve + Scrollable Hourly Strip
+        if (report.hourly.isNotEmpty()) {
+            WeatherCard(cardBg, cardBorder) {
+                Text(
+                    text = if (isArabic) "التوقعات خلال 24 ساعة" else "24-Hour Forecast",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = secondaryText
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                HourlyCurveCanvas(
+                    report = report,
+                    accent = accent,
+                    track = cardBorder,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    report.hourly.take(18).forEachIndexed { idx, pt ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (idx == 0) (if (isArabic) "الآن" else "Now")
+                                else pt.hourLabel(config.language, config.numeralStyle),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (idx == 0) accent else secondaryText
+                            )
+                            Text(text = pt.condition.glyph(pt.isDay), fontSize = 16.sp)
+                            Text(
+                                text = formatTempValue(pt.tempC, config.tempUnit, config.numeralStyle),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = primaryText
+                            )
+                            if (pt.precipProb >= 15) {
+                                Text(
+                                    text = CountdownCalculator.applyNumeralStyle("${pt.precipProb}%", config.numeralStyle),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                                    color = Color(0xFF60A5FA)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. 7-Day Forecast with Gradient Range Bars
+        if (report.daily.isNotEmpty()) {
+            val weekMin = report.daily.minOf { it.minTempC }
+            val weekMax = report.daily.maxOf { it.maxTempC }.coerceAtLeast(weekMin + 1.0)
+            WeatherCard(cardBg, cardBorder) {
+                Text(
+                    text = if (isArabic) "توقعات 7 أيام" else "7-Day Forecast",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = secondaryText
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    report.daily.forEachIndexed { idx, day ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = day.dayName(idx, isArabic),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = primaryText,
+                                modifier = Modifier.width(64.dp)
+                            )
+                            Text(text = day.condition.glyph(true), fontSize = 16.sp)
+                            Text(
+                                text = formatTempValue(day.minTempC, config.tempUnit, config.numeralStyle),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = secondaryText,
+                                modifier = Modifier.width(34.dp),
+                                textAlign = TextAlign.End
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(cardBorder)
+                            ) {
+                                val startFrac = ((day.minTempC - weekMin) / (weekMax - weekMin)).toFloat().coerceIn(0f, 0.9f)
+                                val endFrac = ((day.maxTempC - weekMin) / (weekMax - weekMin)).toFloat().coerceIn(startFrac + 0.1f, 1f)
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val x1 = size.width * startFrac
+                                    val x2 = size.width * endFrac
+                                    drawLine(
+                                        brush = Brush.horizontalGradient(listOf(accent.copy(alpha = 0.55f), accent)),
+                                        start = Offset(x1, size.height / 2f),
+                                        end = Offset(x2, size.height / 2f),
+                                        strokeWidth = size.height,
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                            }
+                            Text(
+                                text = formatTempValue(day.maxTempC, config.tempUnit, config.numeralStyle),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = primaryText,
+                                modifier = Modifier.width(34.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Live Sun & Moon Trajectory Arc Card
+        WeatherCard(cardBg, cardBorder) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) "الشمس والقمر" else "Sun & Moon",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = secondaryText
+                )
+                Text(
+                    text = WeatherAdvisor.moonPhaseLabel(System.currentTimeMillis(), isArabic),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            SunArcCanvas(
+                progress = report.sunProgress(),
+                accent = accent,
+                track = cardBorder,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(82.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = (if (isArabic) "الشروق " else "Sunrise ") +
+                        WeatherAdvisor.formatClockTime(report.sunriseEpochMillis, config.numeralStyle),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = secondaryText
+                )
+                Text(
+                    text = (if (isArabic) "الغروب " else "Sunset ") +
+                        WeatherAdvisor.formatClockTime(report.sunsetEpochMillis, config.numeralStyle),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = secondaryText
+                )
+            }
+        }
+
+        // 6. Full 2×3 Metric Bento Grid
+        val num = { s: String -> CountdownCalculator.applyNumeralStyle(s, config.numeralStyle) }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricTile(
+                icon = Icons.Rounded.WaterDrop,
+                label = if (isArabic) "الرطوبة" else "Humidity",
+                value = num("${report.humidity}%"),
+                sub = if (report.humidity > 70) (if (isArabic) "رطب" else "Humid") else (if (isArabic) "مريح" else "Comfortable"),
+                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
+                modifier = Modifier.weight(1f)
+            )
+            MetricTile(
+                icon = Icons.Rounded.Air,
+                label = if (isArabic) "الرياح" else "Wind",
+                value = num("${report.windKmh.roundToInt()}") + if (isArabic) " كم/س" else " km/h",
+                sub = WeatherAdvisor.windCompass(report.windDirDeg, isArabic),
+                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricTile(
+                icon = Icons.Rounded.WbSunny,
+                label = if (isArabic) "الأشعة UV" else "UV Index",
+                value = num(String.format("%.1f", report.uvIndex)),
+                sub = WeatherAdvisor.uvLabel(report.uvIndex, isArabic),
+                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
+                modifier = Modifier.weight(1f)
+            )
+            MetricTile(
+                icon = Icons.Rounded.Thermostat,
+                label = if (isArabic) "جودة الهواء" else "Air Quality",
+                value = num("${report.aqiUs}"),
+                sub = WeatherAdvisor.aqiLabel(report.aqiUs, isArabic),
+                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricTile(
+                icon = Icons.Rounded.Visibility,
+                label = if (isArabic) "الرؤية" else "Visibility",
+                value = num("${report.visibilityKm.roundToInt()}") + if (isArabic) " كم" else " km",
+                sub = if (report.visibilityKm >= 8.0) (if (isArabic) "واضحة" else "Clear") else (if (isArabic) "محدودة" else "Hazy"),
+                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
+                modifier = Modifier.weight(1f)
+            )
+            MetricTile(
+                icon = Icons.Rounded.Compress,
+                label = if (isArabic) "الضغط الجوي" else "Pressure",
+                value = num("${report.pressureHpa.roundToInt()}"),
+                sub = "hPa",
+                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+    }
+}
+
+@Composable
+private fun WeatherCard(
+    bg: Color,
+    border: Color,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(20.dp))
+            .padding(16.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun MetricTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    sub: String,
+    cardBg: Color,
+    cardBorder: Color,
+    primary: Color,
+    secondary: Color,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = secondary)
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp),
+            color = primary
+        )
+        Text(text = sub, style = MaterialTheme.typography.labelMedium, color = secondary)
+    }
+}
+
+@Composable
+private fun HourlyCurveCanvas(
+    report: FullWeatherReport,
+    accent: Color,
+    track: Color,
+    modifier: Modifier = Modifier
+) {
+    val pts = report.hourly.take(12)
+    Canvas(modifier = modifier) {
+        if (pts.size < 2) return@Canvas
+        val minT = pts.minOf { it.tempC }
+        val maxT = pts.maxOf { it.tempC }.coerceAtLeast(minT + 1.5)
+        val step = size.width / (pts.size - 1)
+        val padV = 6.dp.toPx()
+        val usableH = (size.height - padV * 2f).coerceAtLeast(10f)
+
+        val coords = pts.mapIndexed { idx, p ->
+            val x = idx * step
+            val norm = ((p.tempC - minT) / (maxT - minT)).toFloat().coerceIn(0f, 1f)
+            val y = size.height - padV - norm * usableH
+            Offset(x, y)
+        }
+
+        val path = Path().apply {
+            moveTo(coords[0].x, coords[0].y)
+            for (i in 0 until coords.lastIndex) {
+                val c = (coords[i].x + coords[i + 1].x) / 2f
+                cubicTo(c, coords[i].y, c, coords[i + 1].y, coords[i + 1].x, coords[i + 1].y)
+            }
+        }
+        drawPath(path, color = accent, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+        coords.forEach { pt ->
+            drawCircle(color = accent, radius = 3.dp.toPx(), center = pt)
+        }
+        drawLine(
+            color = track,
+            start = Offset(0f, size.height - 1.dp.toPx()),
+            end = Offset(size.width, size.height - 1.dp.toPx()),
+            strokeWidth = 1.dp.toPx()
+        )
+    }
+}
+
+@Composable
+private fun SunArcCanvas(
+    progress: Float,
+    accent: Color,
+    track: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val horizonY = size.height - 10.dp.toPx()
+        val padH = 24.dp.toPx()
+        val arcW = (size.width - padH * 2f).coerceAtLeast(40f)
+        val arcH = (horizonY - 12.dp.toPx()).coerceAtLeast(24f)
+
+        drawLine(
+            color = track,
+            start = Offset(0f, horizonY),
+            end = Offset(size.width, horizonY),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawArc(
+            color = track,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(padH, horizonY - arcH),
+            size = androidx.compose.ui.geometry.Size(arcW, arcH * 2f),
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawArc(
+            color = accent,
+            startAngle = 180f,
+            sweepAngle = 180f * progress.coerceIn(0f, 1f),
+            useCenter = false,
+            topLeft = Offset(padH, horizonY - arcH),
+            size = androidx.compose.ui.geometry.Size(arcW, arcH * 2f),
+            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        val rad = PI * (1.0 - progress.coerceIn(0f, 1f))
+        val cx = padH + arcW / 2f + (arcW / 2f) * cos(rad).toFloat()
+        val cy = horizonY - arcH * sin(rad).toFloat()
+        drawCircle(color = accent.copy(alpha = 0.28f), radius = 11.dp.toPx(), center = Offset(cx, cy))
+        drawCircle(color = accent, radius = 5.dp.toPx(), center = Offset(cx, cy))
+    }
+}
+
+@Composable
+private fun TopIconPill(
+    icon: ImageVector,
+    bg: Color,
+    border: Color,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .border(1.dp, border, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+    }
+}

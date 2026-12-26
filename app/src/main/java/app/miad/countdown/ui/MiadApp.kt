@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LocationOn
@@ -92,27 +93,38 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import app.miad.countdown.MainActivity
 import app.miad.countdown.data.AppLanguage
 import app.miad.countdown.data.CitySearchResult
 import app.miad.countdown.data.CountdownCalculator
+import app.miad.countdown.data.FullWeatherReport
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.MiadPreferences
 import app.miad.countdown.data.NumeralStyle
 import app.miad.countdown.data.ProgressStyle
+import app.miad.countdown.data.SavedCity
 import app.miad.countdown.data.SurfaceFinish
 import app.miad.countdown.data.TempUnit
+import app.miad.countdown.data.WeatherLayoutStyle
 import app.miad.countdown.data.WeatherRepository
 import app.miad.countdown.data.WeatherSnapshot
+import app.miad.countdown.data.WeatherWidgetConfig
 import app.miad.countdown.data.WidgetLayoutStyle
 import app.miad.countdown.data.WidgetTheme
 import app.miad.countdown.ui.theme.MiadTheme
 import app.miad.countdown.widget.MiadAlarmScheduler
+import app.miad.countdown.widget.MiadWeatherWidgetProvider
 import app.miad.countdown.widget.MiadWidgetProvider
+import app.miad.countdown.widget.WeatherAlertScheduler
+import app.miad.countdown.widget.WeatherWidgetRenderer
+import app.miad.countdown.widget.WeatherWidgetSizeMode
 import app.miad.countdown.widget.WidgetBitmapRenderer
 import app.miad.countdown.widget.WidgetSizeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
+
+private enum class AppRoute { COUNTDOWN, WEATHER, STUDIO }
 
 private enum class StudioTab(
     val icon: ImageVector,
@@ -140,40 +152,80 @@ private val StudioMuted = Color(0xFF9C9CA6)
 private val StudioInk = Color(0xFFFAFAFA)
 
 @Composable
-fun MiadApp() {
+fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
     val context = LocalContext.current
     val prefs = remember { MiadPreferences.getInstance(context) }
+    val weatherRepo = remember { WeatherRepository.getInstance(context) }
+
     var config by remember { mutableStateOf(prefs.readConfig()) }
-    var showStudio by remember { mutableStateOf(false) }
+    var weatherConfig by remember { mutableStateOf(weatherRepo.readWeatherWidgetConfig()) }
+    var route by remember {
+        mutableStateOf(
+            if (initialDestination == MainActivity.DEST_WEATHER) AppRoute.WEATHER else AppRoute.COUNTDOWN
+        )
+    }
+    var studioInitialTab by remember { mutableStateOf(StudioTab.THEMES) }
+
+    // Update destination if user taps the other widget while app is open
+    LaunchedEffect(initialDestination) {
+        route = if (initialDestination == MainActivity.DEST_WEATHER) {
+            AppRoute.WEATHER
+        } else {
+            AppRoute.COUNTDOWN
+        }
+    }
 
     val layoutDirection = if (config.isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         MiadTheme {
             AnimatedContent(
-                targetState = showStudio,
+                targetState = route,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "root_view"
-            ) { inStudio ->
-                if (inStudio) {
-                    StudioScreen(
+                label = "root_route"
+            ) { currentRoute ->
+                when (currentRoute) {
+                    AppRoute.COUNTDOWN -> FocusScreen(
                         config = config,
+                        onSwitchToWeather = { route = AppRoute.WEATHER },
+                        onOpenStudio = {
+                            studioInitialTab = StudioTab.THEMES
+                            route = AppRoute.STUDIO
+                        }
+                    )
+                    AppRoute.WEATHER -> WeatherScreen(
+                        countdownConfig = config,
+                        weatherConfig = weatherConfig,
+                        onSwitchToCountdown = { route = AppRoute.COUNTDOWN },
+                        onOpenStudio = {
+                            studioInitialTab = StudioTab.WEATHER
+                            route = AppRoute.STUDIO
+                        }
+                    )
+                    AppRoute.STUDIO -> StudioScreen(
+                        initialTab = studioInitialTab,
+                        config = config,
+                        weatherConfig = weatherConfig,
                         onConfigChange = { config = it },
-                        onSaveNow = { updated ->
+                        onWeatherConfigChange = { weatherConfig = it },
+                        onSaveNow = { updated, updatedWeather ->
                             prefs.saveConfig(updated)
+                            weatherRepo.saveWeatherWidgetConfig(updatedWeather)
                             MiadWidgetProvider.updateAllWidgets(context)
                             MiadAlarmScheduler.scheduleMilestones(context, updated)
+                            MiadWeatherWidgetProvider.updateAllWidgets(context)
+                            WeatherAlertScheduler.scheduleMorningBrief(context, updatedWeather.alertMorningBrief)
                         },
                         onResetDefaults = {
                             config = prefs.resetToDefaults()
+                            weatherConfig = WeatherWidgetConfig()
+                            weatherRepo.saveWeatherWidgetConfig(weatherConfig)
                             MiadWidgetProvider.updateAllWidgets(context)
                             MiadAlarmScheduler.scheduleMilestones(context, config)
+                            MiadWeatherWidgetProvider.updateAllWidgets(context)
                         },
-                        onOpenFocus = { showStudio = false }
-                    )
-                } else {
-                    FocusScreen(
-                        config = config,
-                        onOpenStudio = { showStudio = true }
+                        onCloseStudio = { targetWeather ->
+                            route = if (targetWeather) AppRoute.WEATHER else AppRoute.COUNTDOWN
+                        }
                     )
                 }
             }
@@ -183,34 +235,38 @@ fun MiadApp() {
 
 @Composable
 private fun StudioScreen(
+    initialTab: StudioTab,
     config: MiadConfig,
+    weatherConfig: WeatherWidgetConfig,
     onConfigChange: (MiadConfig) -> Unit,
-    onSaveNow: (MiadConfig) -> Unit,
+    onWeatherConfigChange: (WeatherWidgetConfig) -> Unit,
+    onSaveNow: (MiadConfig, WeatherWidgetConfig) -> Unit,
     onResetDefaults: () -> Unit,
-    onOpenFocus: () -> Unit
+    onCloseStudio: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
     val weatherRepo = remember { WeatherRepository.getInstance(context) }
-    var weather by remember { mutableStateOf(weatherRepo.readCachedWeather()) }
+
+    var savedCities by remember { mutableStateOf(weatherRepo.readSavedCities()) }
+    var fullReport by remember { mutableStateOf(weatherRepo.readCachedReport(weatherRepo.getActiveCity().id)) }
     var previewSize by remember { mutableStateOf(WidgetSizeMode.MEDIUM_4X2) }
-    var activeTab by remember { mutableStateOf(StudioTab.THEMES) }
+    var weatherPreviewSize by remember { mutableStateOf(WeatherWidgetSizeMode.MEDIUM_4X2) }
+    var activeTab by remember { mutableStateOf(initialTab) }
     var backdrop by remember { mutableStateOf(WallpaperBackdrop.NIGHT) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var savedPulse by remember { mutableStateOf(true) }
 
-    LaunchedEffect(config.showWeather) {
-        if (config.showWeather) {
-            weather = weatherRepo.fetchWeatherIfNeeded()
-        }
+    LaunchedEffect(weatherConfig.activeCityId) {
+        val city = weatherRepo.getActiveCity()
+        fullReport = weatherRepo.readCachedReport(city.id) ?: weatherRepo.fetchFullReport(city, force = false)
     }
 
-    // Live auto-save (debounced) pushing directly to the Home Screen widget
-    LaunchedEffect(config) {
+    // Live auto-save (debounced) pushing directly to both Home Screen widgets
+    LaunchedEffect(config, weatherConfig) {
         savedPulse = false
         delay(240L)
-        onSaveNow(config)
+        onSaveNow(config, weatherConfig)
         savedPulse = true
     }
 
@@ -234,6 +290,7 @@ private fun StudioScreen(
     }
 
     val isArabic = config.isArabic
+    val isWeatherMode = activeTab == StudioTab.WEATHER
     val snapshot = remember(config, nowMillis) { CountdownCalculator.compute(config, nowMillis) }
 
     Column(
@@ -243,7 +300,7 @@ private fun StudioScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1. Single-line Studio Header with Saved Indicator & Focus button
+        // 1. Single-line Studio Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -281,7 +338,7 @@ private fun StudioScreen(
                         .border(1.dp, StudioBorder, RoundedCornerShape(100.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenFocus()
+                            onCloseStudio(isWeatherMode)
                         }
                         .padding(horizontal = 11.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -294,7 +351,7 @@ private fun StudioScreen(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = if (isArabic) "معاينة" else "Focus",
+                        text = if (isArabic) "عرض" else "View",
                         style = MaterialTheme.typography.labelMedium,
                         color = StudioInk,
                         maxLines = 1,
@@ -308,7 +365,11 @@ private fun StudioScreen(
                         .background(StudioInk)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            requestPinWidget(context, isArabic)
+                            if (isWeatherMode) {
+                                requestPinWeatherWidget(context, isArabic)
+                            } else {
+                                requestPinWidget(context, isArabic)
+                            }
                         }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -321,7 +382,11 @@ private fun StudioScreen(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = if (isArabic) "أضف" else "Add",
+                        text = if (isWeatherMode) {
+                            if (isArabic) "أضف الطقس" else "Add Weather"
+                        } else {
+                            if (isArabic) "أضف" else "Add"
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = StudioBg,
                         maxLines = 1,
@@ -331,17 +396,18 @@ private fun StudioScreen(
             }
         }
 
-        // 2. Sticky Live Preview Stage with Wallpaper Backdrop Switcher
+        // 2. Sticky Live Preview Stage (Switches automatically between Countdown & Weather Widget!)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val stageHeight = if (isWeatherMode && weatherPreviewSize == WeatherWidgetSizeMode.LARGE_4X3) 246.dp else 206.dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(206.dp)
+                    .height(stageHeight)
                     .clip(RoundedCornerShape(24.dp))
                     .background(
                         when (backdrop) {
@@ -381,17 +447,26 @@ private fun StudioScreen(
                     }
                 }
 
-                LiveWidgetBitmapPreview(
-                    config = config,
-                    snapshot = snapshot,
-                    weather = weather,
-                    sizeMode = previewSize
-                )
+                if (isWeatherMode) {
+                    LiveWeatherWidgetBitmapPreview(
+                        countdownConfig = config,
+                        weatherConfig = weatherConfig,
+                        report = fullReport,
+                        sizeMode = weatherPreviewSize
+                    )
+                } else {
+                    LiveWidgetBitmapPreview(
+                        config = config,
+                        snapshot = snapshot,
+                        weather = fullReport?.toSnapshot(),
+                        sizeMode = previewSize
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Size & Backdrop compact switchers
+            // Size & Backdrop Switchers
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -404,27 +479,54 @@ private fun StudioScreen(
                         .border(1.dp, StudioBorder, RoundedCornerShape(100.dp))
                         .padding(3.dp)
                 ) {
-                    listOf(
-                        WidgetSizeMode.MEDIUM_4X2 to "4×2",
-                        WidgetSizeMode.COMPACT_2X2 to "2×2",
-                        WidgetSizeMode.WIDE_4X1 to "4×1"
-                    ).forEach { (mode, label) ->
-                        val selected = mode == previewSize
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(if (selected) Color(0xFF27272E) else Color.Transparent)
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    previewSize = mode
-                                }
-                                .padding(horizontal = 13.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) StudioInk else StudioMuted
-                            )
+                    if (isWeatherMode) {
+                        listOf(
+                            WeatherWidgetSizeMode.MEDIUM_4X2 to "4×2",
+                            WeatherWidgetSizeMode.LARGE_4X3 to "4×3",
+                            WeatherWidgetSizeMode.COMPACT_2X2 to "2×2",
+                            WeatherWidgetSizeMode.WIDE_4X1 to "4×1"
+                        ).forEach { (mode, label) ->
+                            val selected = mode == weatherPreviewSize
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(if (selected) Color(0xFF27272E) else Color.Transparent)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        weatherPreviewSize = mode
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) StudioInk else StudioMuted
+                                )
+                            }
+                        }
+                    } else {
+                        listOf(
+                            WidgetSizeMode.MEDIUM_4X2 to "4×2",
+                            WidgetSizeMode.COMPACT_2X2 to "2×2",
+                            WidgetSizeMode.WIDE_4X1 to "4×1"
+                        ).forEach { (mode, label) ->
+                            val selected = mode == previewSize
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(if (selected) Color(0xFF27272E) else Color.Transparent)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        previewSize = mode
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) StudioInk else StudioMuted
+                                )
+                            }
                         }
                     }
                 }
@@ -446,7 +548,7 @@ private fun StudioScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     backdrop = wp
                                 }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
                         ) {
                             Text(
                                 text = if (isArabic) wp.labelAr else wp.labelEn,
@@ -459,7 +561,7 @@ private fun StudioScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = StudioBorder)
 
         // 3. Active Studio Tab Content
@@ -477,23 +579,33 @@ private fun StudioScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     when (tab) {
                         StudioTab.THEMES -> ThemesPanel(config, isArabic, onConfigChange)
                         StudioTab.LAYOUT -> LayoutPanel(config, isArabic, onConfigChange)
-                        StudioTab.WEATHER -> WeatherPanel(
+                        StudioTab.WEATHER -> WeatherStudioPanel(
                             context = context,
                             config = config,
+                            weatherConfig = weatherConfig,
                             weatherRepo = weatherRepo,
-                            weather = weather,
+                            savedCities = savedCities,
+                            report = fullReport,
                             isArabic = isArabic,
-                            onWeatherUpdated = { fresh ->
-                                weather = fresh
+                            onCitiesChanged = { savedCities = it },
+                            onReportUpdated = { fresh ->
+                                fullReport = fresh
+                                MiadWeatherWidgetProvider.updateAllWidgets(context)
                                 MiadWidgetProvider.updateAllWidgets(context)
                             },
-                            onChange = onConfigChange
+                            onConfigChange = onConfigChange,
+                            onWeatherConfigChange = onWeatherConfigChange,
+                            onRequestNotificationPermission = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
                         )
                         StudioTab.DATE -> DatePanel(context, config, isArabic, onConfigChange)
                         StudioTab.TEXT -> TextPanel(config, isArabic, onConfigChange, onResetDefaults)
@@ -503,9 +615,7 @@ private fun StudioScreen(
                             isArabic = isArabic,
                             onRequestPermission = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notificationPermissionLauncher.launch(
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    )
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             },
                             onChange = onConfigChange
@@ -515,7 +625,7 @@ private fun StudioScreen(
             }
         }
 
-        // 4. Compact 5-Tab Navigation Bar
+        // 4. Compact Bottom Tab Bar
         HorizontalDivider(color = StudioBorder)
         Row(
             modifier = Modifier
@@ -541,13 +651,13 @@ private fun StudioScreen(
                         imageVector = tab.icon,
                         contentDescription = null,
                         tint = if (selected) StudioInk else Color(0xFF666672),
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = if (isArabic) tab.labelAr else tab.labelEn,
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 10.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                         ),
                         color = if (selected) StudioInk else Color(0xFF666672),
@@ -567,68 +677,11 @@ private fun ThemesPanel(
 ) {
     val haptic = LocalHapticFeedback.current
     SectionLabel(if (isArabic) "عوالم الثيمات الحية (12 ثيم)" else "Living Thematic Worlds (12)")
-
-    // Clean 3-column grid using Rows
-    val rows = WidgetTheme.entries.chunked(3)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        rows.forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                rowItems.forEach { theme ->
-                    val selected = config.theme == theme
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) Color(0xFF1C1C22) else StudioSurface)
-                            .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) StudioInk else StudioBorder,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onChange(config.copy(theme = theme, customAccentArgb = null))
-                            }
-                            .padding(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(theme.bgTop), Color(theme.bgBottom))
-                                    )
-                                )
-                                .border(1.dp, Color(theme.borderTop), RoundedCornerShape(9.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(theme.defaultAccent))
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = if (isArabic) theme.labelAr else theme.labelEn,
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                            color = if (selected) StudioInk else StudioMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                repeat(3 - rowItems.size) { Spacer(modifier = Modifier.weight(1f)) }
-            }
-        }
-    }
+    ThemeGrid(
+        selectedTheme = config.theme,
+        isArabic = isArabic,
+        onSelect = { onChange(config.copy(theme = it, customAccentArgb = null)) }
+    )
 
     ToggleRow(
         title = if (isArabic) "تفاعل حي مع ضوء النهار والليل" else "Live Daylight & Night Mood",
@@ -637,43 +690,377 @@ private fun ThemesPanel(
     )
 
     SectionLabel(if (isArabic) "لون التمييز" else "Accent Color")
+    AccentSwatchRow(
+        selectedArgb = config.customAccentArgb ?: config.theme.defaultAccent,
+        onSelect = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onChange(config.copy(customAccentArgb = it))
+        }
+    )
+}
+
+@Composable
+private fun WeatherStudioPanel(
+    context: Context,
+    config: MiadConfig,
+    weatherConfig: WeatherWidgetConfig,
+    weatherRepo: WeatherRepository,
+    savedCities: List<SavedCity>,
+    report: FullWeatherReport?,
+    isArabic: Boolean,
+    onCitiesChanged: (List<SavedCity>) -> Unit,
+    onReportUpdated: (FullWeatherReport?) -> Unit,
+    onConfigChange: (MiadConfig) -> Unit,
+    onWeatherConfigChange: (WeatherWidgetConfig) -> Unit,
+    onRequestNotificationPermission: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<CitySearchResult>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            weatherRepo.setUseGps(true)
+            val updated = weatherRepo.readSavedCities()
+            onCitiesChanged(updated)
+            val active = weatherRepo.getActiveCity()
+            onWeatherConfigChange(weatherConfig.copy(activeCityId = active.id))
+            loading = true
+            scope.launch {
+                val fresh = weatherRepo.fetchFullReport(active, force = true)
+                onCitiesChanged(weatherRepo.readSavedCities())
+                onReportUpdated(fresh)
+                loading = false
+            }
+        } else {
+            Toast.makeText(
+                context,
+                if (isArabic) "ابحث عن مدينتك يدوياً بالأسفل" else "Search your city manually below",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val ensureNotifPerm = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) onRequestNotificationPermission()
+        }
+    }
+
+    // 1. Weather Widget Layout Picker
+    SectionLabel(if (isArabic) "تخطيط ويدجت الطقس (4×2)" else "Weather Widget Layout (4×2)")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WeatherLayoutStyle.entries.forEach { style ->
+            PillOption(
+                label = if (isArabic) style.labelAr else style.labelEn,
+                selected = weatherConfig.layoutStyle == style,
+                modifier = Modifier.weight(1f),
+                onClick = { onWeatherConfigChange(weatherConfig.copy(layoutStyle = style)) }
+            )
+        }
+    }
+
+    // 2. Theme Sync vs Independent Weather Theme
+    ToggleRow(
+        title = if (isArabic) "مزامنة ثيم الطقس مع العدّاد" else "Sync Theme with Countdown",
+        checked = weatherConfig.syncWithCountdownTheme,
+        onCheckedChange = { onWeatherConfigChange(weatherConfig.copy(syncWithCountdownTheme = it)) }
+    )
+
+    if (!weatherConfig.syncWithCountdownTheme) {
+        SectionLabel(if (isArabic) "ثيم ويدجت الطقس المستقل" else "Weather Widget Theme")
+        ThemeGrid(
+            selectedTheme = weatherConfig.customTheme,
+            isArabic = isArabic,
+            onSelect = { onWeatherConfigChange(weatherConfig.copy(customTheme = it, customAccentArgb = null)) }
+        )
+        SectionLabel(if (isArabic) "ملمس الخلفية" else "Surface Finish")
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SurfaceFinish.entries.forEach { fin ->
+                PillOption(
+                    label = if (isArabic) fin.labelAr else fin.labelEn,
+                    selected = weatherConfig.customFinish == fin,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onWeatherConfigChange(weatherConfig.copy(customFinish = fin)) }
+                )
+            }
+        }
+        SliderRow(
+            label = if (isArabic) "الشفافية" else "Opacity",
+            valueText = "${(weatherConfig.customOpacity * 100).toInt()}%",
+            value = weatherConfig.customOpacity,
+            range = 0.45f..1.0f,
+            onValueChange = { onWeatherConfigChange(weatherConfig.copy(customOpacity = it)) }
+        )
+        SliderRow(
+            label = if (isArabic) "استدارة الزوايا" else "Corner Radius",
+            valueText = "${weatherConfig.customCornerRadiusDp.toInt()}dp",
+            value = weatherConfig.customCornerRadiusDp,
+            range = 10f..42f,
+            onValueChange = { onWeatherConfigChange(weatherConfig.copy(customCornerRadiusDp = it)) }
+        )
+    }
+
+    HorizontalDivider(color = StudioBorder)
+
+    // 3. Multi-City Manager
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        MiadConfig.ACCENT_PRESETS.forEach { argb ->
-            val selected = config.customAccentArgb == argb ||
-                (config.customAccentArgb == null && config.theme.defaultAccent == argb)
-            Box(
+        SectionLabel(if (isArabic) "المدن المحفوظة (اضغط لاختيار الويدجت)" else "Saved Cities (Tap for Widget)")
+        if (loading) {
+            Text(
+                text = if (isArabic) "تحديث..." else "Updating...",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFF6EE7B7)
+            )
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        savedCities.forEach { city ->
+            val isActive = city.id == weatherConfig.activeCityId ||
+                (savedCities.none { it.id == weatherConfig.activeCityId } && city == savedCities.first())
+            Row(
                 modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Color(argb))
-                    .border(
-                        width = if (selected) 2.dp else 1.dp,
-                        color = if (selected) Color(0xFF9E9EA8) else StudioBorder,
-                        shape = CircleShape
-                    )
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isActive) Color(0xFF1C1C23) else StudioSurface)
+                    .border(1.dp, if (isActive) StudioInk else StudioBorder, RoundedCornerShape(12.dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onChange(config.copy(customAccentArgb = argb))
-                    },
-                contentAlignment = Alignment.Center
+                        weatherRepo.setActiveCity(city.id)
+                        onWeatherConfigChange(weatherConfig.copy(activeCityId = city.id))
+                        loading = true
+                        scope.launch {
+                            val fresh = weatherRepo.fetchFullReport(city, force = false)
+                            onReportUpdated(fresh)
+                            loading = false
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (selected) {
-                    val dark = argb == android.graphics.Color.parseColor("#18181B")
-                    Icon(
-                        Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = if (dark) Color.White else Color(0xFF09090B),
-                        modifier = Modifier.size(15.dp)
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (city.isGps) {
+                        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = StudioInk, modifier = Modifier.size(16.dp))
+                    }
+                    Column {
+                        Text(city.name, style = MaterialTheme.typography.bodyLarge, color = StudioInk)
+                        val sub = city.subtitle()
+                        if (sub.isNotBlank()) {
+                            Text(sub, style = MaterialTheme.typography.labelMedium, color = StudioMuted)
+                        }
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isActive && report != null && report.cityId == city.id) {
+                        Text(
+                            text = report.displayTemp(config.tempUnit, config.numeralStyle),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = StudioInk
+                        )
+                    }
+                    if (savedCities.size > 1) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Remove",
+                            tint = StudioMuted,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable {
+                                    val updated = weatherRepo.removeCity(city.id)
+                                    onCitiesChanged(updated)
+                                    val newActive = weatherRepo.getActiveCity()
+                                    onWeatherConfigChange(weatherConfig.copy(activeCityId = newActive.id))
+                                    onReportUpdated(weatherRepo.readCachedReport(newActive.id))
+                                }
+                        )
+                    }
                 }
             }
         }
     }
+
+    // GPS Auto-detect
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(StudioSurface)
+            .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (WeatherRepository.hasLocationPermission(context)) {
+                    weatherRepo.setUseGps(true)
+                    val updated = weatherRepo.readSavedCities()
+                    onCitiesChanged(updated)
+                    val active = weatherRepo.getActiveCity()
+                    onWeatherConfigChange(weatherConfig.copy(activeCityId = active.id))
+                    loading = true
+                    scope.launch {
+                        val fresh = weatherRepo.fetchFullReport(active, force = true)
+                        onCitiesChanged(weatherRepo.readSavedCities())
+                        onReportUpdated(fresh)
+                        loading = false
+                    }
+                } else {
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+            }
+            .padding(vertical = 11.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = StudioInk, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = if (isArabic) "تحديد الموقع تلقائياً (GPS)" else "Add Current Location (GPS)",
+            style = MaterialTheme.typography.labelLarge,
+            color = StudioInk
+        )
+    }
+
+    // Search & Add City
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text(if (isArabic) "أضف مدينة (مثال: الحسينية، القاهرة)" else "Add city (e.g. Cairo, Tokyo)") },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+            colors = studioTextFieldColors(),
+            shape = RoundedCornerShape(12.dp)
+        )
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(StudioInk)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    loading = true
+                    scope.launch {
+                        searchResults = weatherRepo.searchCities(searchQuery, isArabic)
+                        loading = false
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = "Search", tint = StudioBg, modifier = Modifier.size(20.dp))
+        }
+    }
+
+    if (searchResults.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            searchResults.forEach { res ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(StudioSurface)
+                        .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val saved = res.toSavedCity()
+                            val updated = weatherRepo.addOrSelectCity(saved)
+                            onCitiesChanged(updated)
+                            onWeatherConfigChange(weatherConfig.copy(activeCityId = saved.id))
+                            searchResults = emptyList()
+                            searchQuery = ""
+                            loading = true
+                            scope.launch {
+                                val fresh = weatherRepo.fetchFullReport(saved, force = true)
+                                onReportUpdated(fresh)
+                                loading = false
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(res.name, style = MaterialTheme.typography.bodyLarge, color = StudioInk)
+                        val sub = res.displaySubtitle()
+                        if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelMedium, color = StudioMuted)
+                    }
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = StudioInk, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+
+    HorizontalDivider(color = StudioBorder)
+
+    // 4. Units, Countdown Badge & Smart Weather Alerts
+    SectionLabel(if (isArabic) "وحدة الحرارة" else "Temperature Unit")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillOption(
+            label = "°C",
+            selected = config.tempUnit == TempUnit.CELSIUS,
+            modifier = Modifier.weight(1f),
+            onClick = { onConfigChange(config.copy(tempUnit = TempUnit.CELSIUS)) }
+        )
+        PillOption(
+            label = "°F",
+            selected = config.tempUnit == TempUnit.FAHRENHEIT,
+            modifier = Modifier.weight(1f),
+            onClick = { onConfigChange(config.copy(tempUnit = TempUnit.FAHRENHEIT)) }
+        )
+    }
+
+    ToggleRow(
+        title = if (isArabic) "إظهار شارة الطقس في ويدجت العدّاد أيضاً" else "Also show Weather badge on Countdown",
+        checked = config.showWeather,
+        onCheckedChange = { onConfigChange(config.copy(showWeather = it)) }
+    )
+
+    SectionLabel(if (isArabic) "تنبيهات الطقس الذكية" else "Smart Weather Alerts")
+    ToggleRow(
+        title = if (isArabic) "تنبيه اقتراب المطر 🌧" else "Rain Incoming Alert 🌧",
+        checked = weatherConfig.alertRain,
+        onCheckedChange = {
+            if (it) ensureNotifPerm()
+            onWeatherConfigChange(weatherConfig.copy(alertRain = it))
+        }
+    )
+    ToggleRow(
+        title = if (isArabic) "تنبيه موجات الحر أو البرد الشديد" else "Extreme Heat / Cold Alert",
+        checked = weatherConfig.alertExtremeTemp,
+        onCheckedChange = {
+            if (it) ensureNotifPerm()
+            onWeatherConfigChange(weatherConfig.copy(alertExtremeTemp = it))
+        }
+    )
+    ToggleRow(
+        title = if (isArabic) "ملخص الصباح اليومي (7:30 ص)" else "Daily Morning Brief (7:30 AM)",
+        checked = weatherConfig.alertMorningBrief,
+        onCheckedChange = {
+            if (it) ensureNotifPerm()
+            onWeatherConfigChange(weatherConfig.copy(alertMorningBrief = it))
+        }
+    )
 }
 
 @Composable
@@ -682,11 +1069,8 @@ private fun LayoutPanel(
     isArabic: Boolean,
     onChange: (MiadConfig) -> Unit
 ) {
-    SectionLabel(if (isArabic) "تخطيط الويدجت (4×2)" else "Widget Layout (4×2)")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    SectionLabel(if (isArabic) "تخطيط ويدجت العدّاد (4×2)" else "Countdown Layout (4×2)")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         WidgetLayoutStyle.entries.forEach { style ->
             PillOption(
                 label = if (isArabic) style.labelAr else style.labelEn,
@@ -698,10 +1082,7 @@ private fun LayoutPanel(
     }
 
     SectionLabel(if (isArabic) "ملمس الخلفية" else "Surface Finish")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SurfaceFinish.entries.forEach { finish ->
             PillOption(
                 label = if (isArabic) finish.labelAr else finish.labelEn,
@@ -713,10 +1094,7 @@ private fun LayoutPanel(
     }
 
     SectionLabel(if (isArabic) "شكل شريط التقدم" else "Progress Style")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ProgressStyle.entries.forEach { style ->
             PillOption(
                 label = if (isArabic) style.labelAr else style.labelEn,
@@ -734,7 +1112,6 @@ private fun LayoutPanel(
         range = 10f..42f,
         onValueChange = { onChange(config.copy(cornerRadiusDp = it)) }
     )
-
     SliderRow(
         label = if (isArabic) "الشفافية" else "Opacity",
         valueText = "${(config.glassOpacity * 100).toInt()}%",
@@ -742,7 +1119,6 @@ private fun LayoutPanel(
         range = 0.45f..1.0f,
         onValueChange = { onChange(config.copy(glassOpacity = it)) }
     )
-
     ToggleRow(
         title = if (isArabic) "أرقام عريضة (Bold)" else "Bold Hero Numbers",
         checked = config.heroBold,
@@ -951,215 +1327,101 @@ private fun AlertsPanel(
 }
 
 @Composable
-private fun WeatherPanel(
-    context: Context,
-    config: MiadConfig,
-    weatherRepo: WeatherRepository,
-    weather: WeatherSnapshot?,
+private fun ThemeGrid(
+    selectedTheme: WidgetTheme,
     isArabic: Boolean,
-    onWeatherUpdated: (WeatherSnapshot?) -> Unit,
-    onChange: (MiadConfig) -> Unit
+    onSelect: (WidgetTheme) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    var searchQuery by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<CitySearchResult>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            weatherRepo.setUseGps(true)
-            loading = true
-            scope.launch {
-                val fresh = weatherRepo.fetchWeatherIfNeeded(force = true)
-                onWeatherUpdated(fresh)
-                loading = false
-            }
-        } else {
-            Toast.makeText(
-                context,
-                if (isArabic) "يمكنك البحث عن مدينتك يدوياً بالأسفل" else "You can search your city manually below",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    ToggleRow(
-        title = if (isArabic) "إظهار الطقس وتأثيرات السماء" else "Show Weather & Sky Effects",
-        checked = config.showWeather,
-        onCheckedChange = { onChange(config.copy(showWeather = it)) }
-    )
-
-    // Current weather summary card
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(StudioSurface)
-            .border(1.dp, StudioBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            val city = weather?.cityName?.ifBlank { if (isArabic) "القاهرة" else "Cairo" }
-                ?: if (isArabic) "غير محدد" else "Not loaded"
-            Text(
-                text = city,
-                style = MaterialTheme.typography.titleMedium,
-                color = StudioInk
-            )
-            Text(
-                text = if (loading) {
-                    if (isArabic) "جاري التحديث..." else "Refreshing..."
-                } else if (weather != null) {
-                    "${weather.compactBadge(config.tempUnit, config.numeralStyle)} · ${weather.conditionLabel(isArabic)}"
-                } else {
-                    if (isArabic) "اضغط تحديث أو اختر مدينة" else "Tap refresh or pick a city"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = StudioMuted
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF1E1E24))
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    loading = true
-                    scope.launch {
-                        val fresh = weatherRepo.fetchWeatherIfNeeded(force = true)
-                        onWeatherUpdated(fresh)
-                        loading = false
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Weather", tint = StudioInk, modifier = Modifier.size(18.dp))
-        }
-    }
-
-    SectionLabel(if (isArabic) "وحدة الحرارة" else "Temperature Unit")
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PillOption(
-            label = "°C",
-            selected = config.tempUnit == TempUnit.CELSIUS,
-            modifier = Modifier.weight(1f),
-            onClick = { onChange(config.copy(tempUnit = TempUnit.CELSIUS)) }
-        )
-        PillOption(
-            label = "°F",
-            selected = config.tempUnit == TempUnit.FAHRENHEIT,
-            modifier = Modifier.weight(1f),
-            onClick = { onChange(config.copy(tempUnit = TempUnit.FAHRENHEIT)) }
-        )
-    }
-
-    // GPS Auto-detect button
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(StudioSurface)
-            .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (WeatherRepository.hasLocationPermission(context)) {
-                    weatherRepo.setUseGps(true)
-                    loading = true
-                    scope.launch {
-                        val fresh = weatherRepo.fetchWeatherIfNeeded(force = true)
-                        onWeatherUpdated(fresh)
-                        loading = false
-                    }
-                } else {
-                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                }
-            }
-            .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = StudioInk, modifier = Modifier.size(17.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = if (isArabic) "تحديد الموقع تلقائياً (GPS)" else "Use Current Location (GPS)",
-            style = MaterialTheme.typography.labelLarge,
-            color = StudioInk
-        )
-    }
-
-    // Manual City Search
-    SectionLabel(if (isArabic) "أو ابحث عن مدينتك يدوياً" else "Or search a city manually")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text(if (isArabic) "مثال: الحسينية، القاهرة" else "e.g. Cairo, London") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-            colors = studioTextFieldColors(),
-            shape = RoundedCornerShape(12.dp)
-        )
-        Box(
-            modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(StudioInk)
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    loading = true
-                    scope.launch {
-                        searchResults = weatherRepo.searchCities(searchQuery, isArabic)
-                        loading = false
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Rounded.Search, contentDescription = "Search", tint = StudioBg, modifier = Modifier.size(20.dp))
-        }
-    }
-
-    if (searchResults.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            searchResults.forEach { city ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(StudioSurface)
-                        .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            weatherRepo.saveManualCity(city)
-                            searchResults = emptyList()
-                            searchQuery = ""
-                            loading = true
-                            scope.launch {
-                                val fresh = weatherRepo.fetchWeatherIfNeeded(force = true)
-                                onWeatherUpdated(fresh)
-                                loading = false
+    val rows = WidgetTheme.entries.chunked(3)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        rows.forEach { rowItems ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowItems.forEach { theme ->
+                    val selected = selectedTheme == theme
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) Color(0xFF1C1C22) else StudioSurface)
+                            .border(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) StudioInk else StudioBorder,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(theme)
                             }
+                            .padding(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Brush.verticalGradient(listOf(Color(theme.bgTop), Color(theme.bgBottom))))
+                                .border(1.dp, Color(theme.borderTop), RoundedCornerShape(9.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(11.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(theme.defaultAccent))
+                            )
                         }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(city.name, style = MaterialTheme.typography.bodyLarge, color = StudioInk)
-                        val sub = city.displaySubtitle()
-                        if (sub.isNotBlank()) {
-                            Text(sub, style = MaterialTheme.typography.labelMedium, color = StudioMuted)
-                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (isArabic) theme.labelAr else theme.labelEn,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                            color = if (selected) StudioInk else StudioMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = StudioMuted, modifier = Modifier.size(16.dp))
+                }
+                repeat(3 - rowItems.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentSwatchRow(
+    selectedArgb: Int,
+    onSelect: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        MiadConfig.ACCENT_PRESETS.forEach { argb ->
+            val selected = selectedArgb == argb
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color(argb))
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) Color(0xFF9E9EA8) else StudioBorder,
+                        shape = CircleShape
+                    )
+                    .clickable { onSelect(argb) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    val dark = argb == android.graphics.Color.parseColor("#18181B")
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = if (dark) Color.White else Color(0xFF09090B),
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
         }
@@ -1204,6 +1466,44 @@ private fun LiveWidgetBitmapPreview(
 }
 
 @Composable
+private fun LiveWeatherWidgetBitmapPreview(
+    countdownConfig: MiadConfig,
+    weatherConfig: WeatherWidgetConfig,
+    report: FullWeatherReport?,
+    sizeMode: WeatherWidgetSizeMode
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val (widthDp: Dp, heightDp: Dp) = when (sizeMode) {
+        WeatherWidgetSizeMode.MEDIUM_4X2 -> 312.dp to 154.dp
+        WeatherWidgetSizeMode.LARGE_4X3 -> 304.dp to 224.dp
+        WeatherWidgetSizeMode.COMPACT_2X2 -> 168.dp to 168.dp
+        WeatherWidgetSizeMode.WIDE_4X1 -> 312.dp to 70.dp
+    }
+    val bitmap = remember(countdownConfig, weatherConfig, report, sizeMode, density) {
+        WeatherWidgetRenderer.render(
+            context = context,
+            countdownConfig = countdownConfig,
+            weatherConfig = weatherConfig,
+            report = report,
+            widthPx = (widthDp.value * density).toInt(),
+            heightPx = (heightDp.value * density).toInt(),
+            sizeMode = sizeMode,
+            density = density
+        )
+    }
+
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier
+            .width(widthDp)
+            .height(heightDp)
+    )
+}
+
+@Composable
 private fun SliderRow(
     label: String,
     valueText: String,
@@ -1212,10 +1512,7 @@ private fun SliderRow(
     onValueChange: (Float) -> Unit
 ) {
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             SectionLabel(label)
             Text(valueText, style = MaterialTheme.typography.labelMedium, color = StudioMuted)
         }
@@ -1234,20 +1531,11 @@ private fun SliderRow(
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = StudioMuted
-    )
+    Text(text = text, style = MaterialTheme.typography.labelMedium, color = StudioMuted)
 }
 
 @Composable
-private fun DateActionRow(
-    label: String,
-    value: String,
-    icon: ImageVector,
-    onClick: () -> Unit
-) {
+private fun DateActionRow(label: String, value: String, icon: ImageVector, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1262,33 +1550,20 @@ private fun DateActionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = StudioMuted)
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                value,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = StudioInk
-            )
+            Text(value, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = StudioInk)
         }
         Icon(icon, contentDescription = null, tint = StudioMuted, modifier = Modifier.size(19.dp))
     }
 }
 
 @Composable
-private fun PillOption(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
+private fun PillOption(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) Color(0xFF232329) else StudioSurface)
-            .border(
-                width = 1.dp,
-                color = if (selected) StudioInk else StudioBorder,
-                shape = RoundedCornerShape(12.dp)
-            )
+            .border(1.dp, if (selected) StudioInk else StudioBorder, RoundedCornerShape(12.dp))
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -1309,11 +1584,7 @@ private fun PillOption(
 }
 
 @Composable
-private fun ToggleRow(
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
+private fun ToggleRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1321,12 +1592,7 @@ private fun ToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = StudioInk,
-            modifier = Modifier.weight(1f)
-        )
+        Text(text = title, style = MaterialTheme.typography.bodyLarge, color = StudioInk, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
@@ -1411,8 +1677,23 @@ private fun requestPinWidget(context: Context, isArabic: Boolean) {
     } else {
         Toast.makeText(
             context,
-            if (isArabic) "اضغط مطولاً على الشاشة الرئيسية واختر Widgets ← ميعاد"
+            if (isArabic) "اضغط مطولاً على الشاشة الرئيسية واختر Widgets ← عدّاد ميعاد"
             else "Long-press your Home screen and choose Widgets → Miad",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
+
+private fun requestPinWeatherWidget(context: Context, isArabic: Boolean) {
+    val manager = AppWidgetManager.getInstance(context)
+    val provider = ComponentName(context, MiadWeatherWidgetProvider::class.java)
+    if (manager.isRequestPinAppWidgetSupported) {
+        manager.requestPinAppWidget(provider, null, null)
+    } else {
+        Toast.makeText(
+            context,
+            if (isArabic) "اضغط مطولاً على الشاشة الرئيسية واختر Widgets ← طقس ميعاد"
+            else "Long-press your Home screen and choose Widgets → Miad Weather",
             Toast.LENGTH_LONG
         ).show()
     }

@@ -154,4 +154,153 @@ object PosterCardExporter {
 
         return bitmap
     }
+
+    fun shareWeatherPosterCard(
+        context: Context,
+        countdownConfig: MiadConfig,
+        weatherConfig: app.miad.countdown.data.WeatherWidgetConfig,
+        report: app.miad.countdown.data.FullWeatherReport
+    ) {
+        val bitmap = renderWeatherPoster(context, countdownConfig, weatherConfig, report)
+        val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
+        val file = File(dir, "miad_weather_card.png")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooserTitle = if (countdownConfig.isArabic) "مشاركة بطاقة الطقس" else "Share Weather Card"
+        context.startActivity(Intent.createChooser(shareIntent, chooserTitle))
+    }
+
+    private fun renderWeatherPoster(
+        context: Context,
+        countdownConfig: MiadConfig,
+        weatherConfig: app.miad.countdown.data.WeatherWidgetConfig,
+        report: app.miad.countdown.data.FullWeatherReport
+    ): Bitmap {
+        val w = 1080
+        val h = 1920
+        val d = 3.0f
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val effective = weatherConfig.effectiveConfig(countdownConfig)
+        val palette = effective.theme.resolvePalette(context)
+        val accent = effective.customAccentArgb ?: palette.defaultAccent
+        val phase = ThemeArtworkRenderer.currentDayPhase()
+        val isArabic = effective.isArabic
+
+        val bold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD
+        val medium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: Typeface.DEFAULT
+        val regular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
+
+        val topColor = ThemeArtworkRenderer.applyDaylightTint(
+            palette.bgTop, palette.isLight, effective.daylightAdaptive, phase
+        )
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, h.toFloat(), topColor, palette.bgBottom, Shader.TileMode.CLAMP)
+        })
+        ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, effective.surfaceFinish, palette, accent, d)
+        ThemeArtworkRenderer.drawLivingMotif(
+            canvas, rect, effective.copy(showWeather = true), palette, accent,
+            report.sunProgress(), d, weather = report.toSnapshot()
+        )
+
+        val cx = w / 2f
+        canvas.drawText(report.cityName, cx, 490f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = medium
+            textSize = 54f
+            color = palette.primaryText
+            textAlign = Paint.Align.CENTER
+        })
+
+        canvas.drawText(
+            report.displayTemp(effective.tempUnit, effective.numeralStyle),
+            cx, 880f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = bold
+                textSize = 300f
+                color = palette.primaryText
+                letterSpacing = -0.04f
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        canvas.drawText(
+            "${report.condition.glyph(report.isDay)}  ${report.conditionLabel(isArabic)}",
+            cx, 990f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 50f
+                color = accent
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        canvas.drawText(
+            report.displayHighLow(effective.tempUnit, effective.numeralStyle, isArabic),
+            cx, 1085f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 38f
+                color = palette.secondaryText
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        val advice = app.miad.countdown.data.WeatherAdvisor.outfitAndMoodLine(report, isArabic)
+        canvas.drawText(advice, cx, 1290f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = regular
+            textSize = 34f
+            color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 230)
+            textAlign = Paint.Align.CENTER
+        })
+
+        val meta = if (isArabic) {
+            "الرطوبة ${CountdownCalculator.applyNumeralStyle("${report.humidity}%", effective.numeralStyle)}  ·  الرياح ${CountdownCalculator.applyNumeralStyle("${report.windKmh.toInt()}", effective.numeralStyle)} كم/س  ·  AQI ${CountdownCalculator.applyNumeralStyle("${report.aqiUs}", effective.numeralStyle)}"
+        } else {
+            "Humidity ${report.humidity}%  ·  Wind ${report.windKmh.toInt()} km/h  ·  AQI ${report.aqiUs}"
+        }
+        canvas.drawText(meta, cx, 1520f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = medium
+            textSize = 30f
+            color = palette.secondaryText
+            textAlign = Paint.Align.CENTER
+        })
+
+        canvas.drawText(
+            app.miad.countdown.data.WeatherAdvisor.moonPhaseLabel(System.currentTimeMillis(), isArabic),
+            cx, 1610f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 30f
+                color = accent
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        canvas.drawText(
+            if (isArabic) "طقس ميعاد" else "MIAD WEATHER",
+            cx, 1780f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = bold
+                textSize = 28f
+                color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 120)
+                letterSpacing = 0.22f
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        return bitmap
+    }
 }

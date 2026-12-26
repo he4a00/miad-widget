@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Share
@@ -78,6 +79,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun FocusScreen(
     config: MiadConfig,
+    onSwitchToWeather: () -> Unit,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -192,30 +194,58 @@ fun FocusScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(pillBg)
-                        .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenStudio()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = null,
-                        tint = primaryText,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (config.isArabic) "تعديل" else "Edit",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = primaryText
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwitchToWeather()
+                            }
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Cloud,
+                            contentDescription = null,
+                            tint = primaryText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (config.isArabic) "الطقس" else "Weather",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = primaryText
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenStudio()
+                            }
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            tint = primaryText,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (config.isArabic) "تعديل" else "Edit",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = primaryText
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

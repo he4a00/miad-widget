@@ -18,6 +18,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Miad">
             <intent-filter>
@@ -26,6 +27,7 @@
             </intent-filter>
         </activity>
 
+        <!-- Countdown Home Screen Widget -->
         <receiver
             android:name=".widget.MiadWidgetProvider"
             android:exported="true"
@@ -38,6 +40,21 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/miad_widget_info" />
+        </receiver>
+
+        <!-- Standalone Living Weather Home Screen Widget -->
+        <receiver
+            android:name=".widget.MiadWeatherWidgetProvider"
+            android:exported="true"
+            android:label="@string/weather_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.miad.countdown.ACTION_WEATHER_TICK" />
+                <action android:name="app.miad.countdown.ACTION_WEATHER_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miad_weather_widget_info" />
         </receiver>
 
         <receiver
@@ -54,6 +71,10 @@
 
         <receiver
             android:name=".receiver.MilestoneAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".receiver.WeatherAlertReceiver"
             android:exported="false" />
 
         <provider

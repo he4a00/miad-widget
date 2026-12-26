@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">ميعاد</string>
     <string name="widget_name">عدّاد ميعاد (1 فبراير)</string>
-    <string name="widget_description">ويدجت زجاجية أنيقة لحساب الوقت المتبقي على 1 فبراير بالأيام والساعات والدقائق</string>
-    <string name="refresh_widget">تحديث العدّاد</string>
+    <string name="widget_description">ويدجت حيّة أنيقة لحساب الوقت المتبقي على 1 فبراير بالأيام والساعات والدقائق</string>
+    <string name="weather_widget_name">طقس ميعاد</string>
+    <string name="weather_widget_description">ويدجت طقس حيّة بالتوقعات الساعية وقوس الشمس وجودة الهواء وتأثيرات السماء</string>
+    <string name="refresh_widget">تحديث</string>
 </resources>
