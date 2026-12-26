@@ -18,6 +18,7 @@ import app.miad.countdown.data.CountdownSnapshot
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.ProgressStyle
 import app.miad.countdown.data.ThemeQuotes
+import app.miad.countdown.data.WeatherSnapshot
 import app.miad.countdown.data.WidgetLayoutStyle
 import kotlin.math.ceil
 import kotlin.math.min
@@ -72,7 +73,8 @@ object WidgetBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         sizeMode: WidgetSizeMode,
-        density: Float = context.resources.displayMetrics.density
+        density: Float = context.resources.displayMetrics.density,
+        weather: WeatherSnapshot? = null
     ): Bitmap {
         ensureFonts(context)
         val w = widthPx.coerceAtLeast(240)
@@ -118,9 +120,10 @@ object WidgetBitmapRenderer {
             canvas, rect, config.surfaceFinish, palette, accent, d
         )
 
-        // Living vector artwork evolving with progress + daylight
+        // Living vector artwork evolving with progress + daylight + real weather
         ThemeArtworkRenderer.drawLivingMotif(
-            canvas, rect, config, palette, accent, snapshot.progress, d
+            canvas, rect, config, palette, accent, snapshot.progress, d,
+            weather = weather
         )
 
         canvas.restore()
@@ -153,10 +156,10 @@ object WidgetBitmapRenderer {
             WidgetSizeMode.MEDIUM_4X2 -> {
                 when (config.layoutStyle) {
                     WidgetLayoutStyle.BALANCED_HERO -> drawBalancedHero(
-                        canvas, rect, config, palette, accent, snapshot, d
+                        canvas, rect, config, palette, accent, snapshot, weather, d
                     )
                     WidgetLayoutStyle.INLINE_TRIO -> drawInlineTrio(
-                        canvas, rect, config, palette, accent, snapshot, d
+                        canvas, rect, config, palette, accent, snapshot, weather, d
                     )
                     WidgetLayoutStyle.DAYS_DOT_GRID -> drawDaysDotGrid(
                         canvas, rect, config, palette, accent, snapshot, d
@@ -164,7 +167,7 @@ object WidgetBitmapRenderer {
                 }
             }
             WidgetSizeMode.COMPACT_2X2 -> drawCompactEditorial(
-                canvas, rect, config, palette, accent, snapshot, d
+                canvas, rect, config, palette, accent, snapshot, weather, d
             )
             WidgetSizeMode.WIDE_4X1 -> drawWideEditorial(
                 canvas, rect, config, palette, accent, snapshot, d
@@ -186,6 +189,7 @@ object WidgetBitmapRenderer {
         palette: app.miad.countdown.data.ResolvedThemePalette,
         accent: Int,
         snapshot: CountdownSnapshot,
+        weather: WeatherSnapshot?,
         d: Float
     ) {
         val isArabic = config.isArabic
@@ -199,7 +203,9 @@ object WidgetBitmapRenderer {
         if (!config.minimalMode) {
             val rawTitle = if (snapshot.isCelebrationActive) config.celebrationMessage else config.title
             val titleText = CountdownCalculator.applyNumeralStyle(rawTitle, config.numeralStyle)
-            val dateText = if (snapshot.isReached) {
+            val rightMeta = if (config.showWeather && weather != null) {
+                weather.compactBadge(config.tempUnit, config.numeralStyle)
+            } else if (snapshot.isReached) {
                 if (isArabic) "منذ الوصول" else "ELAPSED"
             } else {
                 CountdownCalculator.formatDate(config.targetEpochMillis, config.language, config.numeralStyle)
@@ -212,22 +218,22 @@ object WidgetBitmapRenderer {
                 textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
             }
             val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = cachedMedium
-                textSize = 12f * d
-                color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 235)
+                typeface = cachedSemiBold
+                textSize = 12.5f * d
+                color = if (config.showWeather && weather != null) accent else ThemeArtworkRenderer.withAlpha(palette.secondaryText, 235)
                 textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
             }
             val headerY = padTop + 13f * d
-            val maxTitleW = (rect.width() - padH * 2f - datePaint.measureText(dateText) - 16f * d)
+            val maxTitleW = (rect.width() - padH * 2f - datePaint.measureText(rightMeta) - 16f * d)
                 .coerceAtLeast(80f * d)
             val ellipsized = TextUtils.ellipsize(titleText, titlePaint, maxTitleW, TextUtils.TruncateAt.END).toString()
 
             if (isArabic) {
                 canvas.drawText(ellipsized, rect.width() - padH, headerY, titlePaint)
-                canvas.drawText(dateText, padH, headerY, datePaint)
+                canvas.drawText(rightMeta, padH, headerY, datePaint)
             } else {
                 canvas.drawText(ellipsized, padH, headerY, titlePaint)
-                canvas.drawText(dateText, rect.width() - padH, headerY, datePaint)
+                canvas.drawText(rightMeta, rect.width() - padH, headerY, datePaint)
             }
             contentTop = headerY + 10f * d
         }
@@ -328,6 +334,7 @@ object WidgetBitmapRenderer {
         palette: app.miad.countdown.data.ResolvedThemePalette,
         accent: Int,
         snapshot: CountdownSnapshot,
+        weather: WeatherSnapshot?,
         d: Float
     ) {
         val isArabic = config.isArabic
@@ -340,13 +347,16 @@ object WidgetBitmapRenderer {
         if (!config.minimalMode) {
             val rawTitle = if (snapshot.isCelebrationActive) config.celebrationMessage else config.title
             val titleText = CountdownCalculator.applyNumeralStyle(rawTitle, config.numeralStyle)
+            val weatherBadge = if (config.showWeather && weather != null) {
+                "  ·  ${weather.compactBadge(config.tempUnit, config.numeralStyle)}"
+            } else ""
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = cachedSemiBold
                 textSize = 13f * d
                 color = palette.secondaryText
                 textAlign = Paint.Align.CENTER
             }
-            val ellipsized = TextUtils.ellipsize(titleText, titlePaint, rect.width() - padH * 2f, TextUtils.TruncateAt.END).toString()
+            val ellipsized = TextUtils.ellipsize("$titleText$weatherBadge", titlePaint, rect.width() - padH * 2f, TextUtils.TruncateAt.END).toString()
             canvas.drawText(ellipsized, rect.centerX(), padTop + 12f * d, titlePaint)
             contentTop = padTop + 22f * d
         }
@@ -524,6 +534,7 @@ object WidgetBitmapRenderer {
         palette: app.miad.countdown.data.ResolvedThemePalette,
         accent: Int,
         snapshot: CountdownSnapshot,
+        weather: WeatherSnapshot?,
         d: Float
     ) {
         val isArabic = config.isArabic
@@ -533,15 +544,19 @@ object WidgetBitmapRenderer {
         val anchorX = if (isArabic) rect.width() - padH else padH
 
         if (!config.minimalMode) {
-            val rawTitle = if (snapshot.isCelebrationActive) config.celebrationMessage else config.title
-            val titleText = CountdownCalculator.applyNumeralStyle(rawTitle, config.numeralStyle)
+            val badgeText = if (config.showWeather && weather != null) {
+                weather.compactBadge(config.tempUnit, config.numeralStyle)
+            } else {
+                val rawTitle = if (snapshot.isCelebrationActive) config.celebrationMessage else config.title
+                CountdownCalculator.applyNumeralStyle(rawTitle, config.numeralStyle)
+            }
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = cachedMedium
-                textSize = 12f * d
-                color = palette.secondaryText
+                typeface = cachedSemiBold
+                textSize = 12.5f * d
+                color = if (config.showWeather && weather != null) accent else palette.secondaryText
                 textAlign = align
             }
-            val ellipsized = TextUtils.ellipsize(titleText, titlePaint, rect.width() - padH * 2f, TextUtils.TruncateAt.END).toString()
+            val ellipsized = TextUtils.ellipsize(badgeText, titlePaint, rect.width() - padH * 2f, TextUtils.TruncateAt.END).toString()
             canvas.drawText(ellipsized, anchorX, padV + 11f * d, titlePaint)
         }
 

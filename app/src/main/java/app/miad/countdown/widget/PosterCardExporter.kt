@@ -51,6 +51,7 @@ object PosterCardExporter {
         val canvas = Canvas(bitmap)
         val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
         val snapshot = CountdownCalculator.compute(config)
+        val weather = app.miad.countdown.data.WeatherRepository.getInstance(context).readCachedWeather()
         val palette = config.theme.resolvePalette(context)
         val accent = config.customAccentArgb ?: palette.defaultAccent
         val phase = ThemeArtworkRenderer.currentDayPhase()
@@ -69,13 +70,19 @@ object PosterCardExporter {
             )
         })
         ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
-        ThemeArtworkRenderer.drawLivingMotif(canvas, rect, config, palette, accent, snapshot.progress, d)
+        ThemeArtworkRenderer.drawLivingMotif(
+            canvas, rect, config, palette, accent, snapshot.progress, d,
+            weather = weather
+        )
 
         val cx = w / 2f
+        val weatherLine = if (config.showWeather && weather != null) {
+            "  ·  ${weather.compactBadge(config.tempUnit, config.numeralStyle)}"
+        } else ""
         val titleText = CountdownCalculator.applyNumeralStyle(
             if (snapshot.isCelebrationActive) config.celebrationMessage else config.title,
             config.numeralStyle
-        )
+        ) + weatherLine
         val dateText = CountdownCalculator.formatDate(config.targetEpochMillis, config.language, config.numeralStyle)
         val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
         val hStr = CountdownCalculator.formatDigits(snapshot.hours, 2, config.numeralStyle)

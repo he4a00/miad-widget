@@ -12,6 +12,10 @@ import app.miad.countdown.MainActivity
 import app.miad.countdown.R
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.MiadPreferences
+import app.miad.countdown.data.WeatherRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MiadWidgetProvider : AppWidgetProvider() {
 
@@ -25,6 +29,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
         }
         if (appWidgetIds.isNotEmpty()) {
             MiadAlarmScheduler.scheduleNextMinuteTick(context)
+            refreshWeatherAsyncIfNeeded(context)
         }
     }
 
@@ -45,6 +50,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
             ACTION_REFRESH -> {
                 updateAllWidgets(context)
                 MiadAlarmScheduler.scheduleNextMinuteTick(context)
+                refreshWeatherAsyncIfNeeded(context, force = intent.action == ACTION_REFRESH)
             }
         }
     }
@@ -54,11 +60,30 @@ class MiadWidgetProvider : AppWidgetProvider() {
         MiadAlarmScheduler.scheduleNextMinuteTick(context)
         val config = MiadPreferences.getInstance(context).readConfig()
         MiadAlarmScheduler.scheduleMilestones(context, config)
+        refreshWeatherAsyncIfNeeded(context, force = true)
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         MiadAlarmScheduler.cancelMinuteTicks(context)
+    }
+
+    private fun refreshWeatherAsyncIfNeeded(context: Context, force: Boolean = false) {
+        val config = MiadPreferences.getInstance(context).readConfig()
+        if (!config.showWeather) return
+        val repo = WeatherRepository.getInstance(context)
+        if (!force && !repo.isCacheStale()) return
+
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                repo.fetchWeatherIfNeeded(force = force)
+                updateAllWidgets(appContext)
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 
     companion object {
@@ -97,6 +122,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
 
             val config = MiadPreferences.getInstance(context).readConfig()
             val snapshot = CountdownCalculator.compute(config)
+            val cachedWeather = WeatherRepository.getInstance(context).readCachedWeather()
 
             val bitmap = WidgetBitmapRenderer.render(
                 context = context,
@@ -105,7 +131,8 @@ class MiadWidgetProvider : AppWidgetProvider() {
                 widthPx = widthPx.toInt(),
                 heightPx = heightPx.toInt(),
                 sizeMode = sizeMode,
-                density = density * scale
+                density = density * scale,
+                weather = cachedWeather
             )
 
             val views = RemoteViews(context.packageName, R.layout.widget_miad)

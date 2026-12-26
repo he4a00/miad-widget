@@ -385,6 +385,8 @@ data class MiadConfig(
     val minimalMode: Boolean = false,
     val daylightAdaptive: Boolean = true,
     val showDailyQuote: Boolean = true,
+    val showWeather: Boolean = true,
+    val tempUnit: TempUnit = TempUnit.CELSIUS,
     val language: AppLanguage = AppLanguage.ARABIC,
     val numeralStyle: NumeralStyle = NumeralStyle.WESTERN,
     val alertWeekBefore: Boolean = false,

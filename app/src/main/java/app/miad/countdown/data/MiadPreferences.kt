@@ -70,6 +70,8 @@ class MiadPreferences(context: Context) {
             minimalMode = prefs.getBoolean(KEY_MINIMAL_MODE, false),
             daylightAdaptive = prefs.getBoolean(KEY_DAYLIGHT_ADAPTIVE, true),
             showDailyQuote = prefs.getBoolean(KEY_SHOW_DAILY_QUOTE, true),
+            showWeather = prefs.getBoolean(KEY_SHOW_WEATHER, true),
+            tempUnit = TempUnit.fromId(prefs.getString(KEY_TEMP_UNIT, TempUnit.CELSIUS.id)),
             language = lang,
             numeralStyle = NumeralStyle.fromId(
                 prefs.getString(KEY_NUMERAL_STYLE, NumeralStyle.WESTERN.id)
@@ -103,6 +105,8 @@ class MiadPreferences(context: Context) {
             .putBoolean(KEY_MINIMAL_MODE, config.minimalMode)
             .putBoolean(KEY_DAYLIGHT_ADAPTIVE, config.daylightAdaptive)
             .putBoolean(KEY_SHOW_DAILY_QUOTE, config.showDailyQuote)
+            .putBoolean(KEY_SHOW_WEATHER, config.showWeather)
+            .putString(KEY_TEMP_UNIT, config.tempUnit.id)
             .putString(KEY_LANGUAGE, config.language.code)
             .putString(KEY_NUMERAL_STYLE, config.numeralStyle.id)
             .putBoolean(KEY_SHOW_PROGRESS, config.showProgressBar)
@@ -138,6 +142,8 @@ class MiadPreferences(context: Context) {
         private const val KEY_MINIMAL_MODE = "minimal_mode"
         private const val KEY_DAYLIGHT_ADAPTIVE = "daylight_adaptive"
         private const val KEY_SHOW_DAILY_QUOTE = "show_daily_quote"
+        private const val KEY_SHOW_WEATHER = "show_weather"
+        private const val KEY_TEMP_UNIT = "temp_unit"
         private const val KEY_LANGUAGE = "language_code"
         private const val KEY_NUMERAL_STYLE = "numeral_style"
         private const val KEY_SHOW_PROGRESS = "show_progress_bar"

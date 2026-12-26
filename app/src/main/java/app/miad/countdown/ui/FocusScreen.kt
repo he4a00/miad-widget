@@ -69,6 +69,8 @@ import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.CountdownSnapshot
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.ThemeQuotes
+import app.miad.countdown.data.WeatherRepository
+import app.miad.countdown.data.WeatherSnapshot
 import app.miad.countdown.widget.PosterCardExporter
 import app.miad.countdown.widget.ThemeArtworkRenderer
 import kotlinx.coroutines.delay
@@ -81,8 +83,16 @@ fun FocusScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
+    val weatherRepo = remember { WeatherRepository.getInstance(context) }
+    var weather by remember { mutableStateOf(weatherRepo.readCachedWeather()) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var deskMode by remember { mutableStateOf(false) }
+
+    LaunchedEffect(config.showWeather) {
+        if (config.showWeather) {
+            weather = weatherRepo.fetchWeatherIfNeeded()
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -148,7 +158,7 @@ fun FocusScreen(
                 ThemeArtworkRenderer.drawLivingMotif(
                     canvas.nativeCanvas, rect, config, palette,
                     config.customAccentArgb ?: palette.defaultAccent,
-                    snapshot.progress, density, animPhase, nowMillis
+                    snapshot.progress, density, animPhase, nowMillis, weather
                 )
             }
             // Subtle celebratory confetti dots on arrival day
@@ -258,7 +268,7 @@ fun FocusScreen(
                     .fillMaxWidth()
             ) { page ->
                 when (page) {
-                    0 -> LivingScenePage(config, snapshot, primaryText, secondaryText, accent, nowMillis)
+                    0 -> LivingScenePage(config, snapshot, weather, primaryText, secondaryText, accent, pillBg, pillBorder, nowMillis)
                     1 -> MinimalZenPage(config, snapshot, primaryText, secondaryText, accent)
                     2 -> JourneyTimelinePage(config, snapshot, primaryText, secondaryText, accent, pillBg, pillBorder)
                 }
@@ -294,9 +304,12 @@ fun FocusScreen(
 private fun LivingScenePage(
     config: MiadConfig,
     snapshot: CountdownSnapshot,
+    weather: WeatherSnapshot?,
     primaryText: Color,
     secondaryText: Color,
     accent: Color,
+    pillBg: Color,
+    pillBorder: Color,
     nowMillis: Long
 ) {
     val isArabic = config.isArabic
@@ -321,6 +334,24 @@ private fun LivingScenePage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        if (config.showWeather && weather != null) {
+            val cityLabel = if (weather.cityName.isNotBlank()) " · ${weather.cityName}" else ""
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(pillBg)
+                    .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${weather.compactBadge(config.tempUnit, config.numeralStyle)} · ${weather.conditionLabel(isArabic)}$cityLabel",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = primaryText
+                )
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,

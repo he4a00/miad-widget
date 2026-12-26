@@ -11,6 +11,8 @@ import android.graphics.Shader
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.ResolvedThemePalette
 import app.miad.countdown.data.SurfaceFinish
+import app.miad.countdown.data.WeatherCondition
+import app.miad.countdown.data.WeatherSnapshot
 import app.miad.countdown.data.WidgetTheme
 import java.util.Calendar
 import kotlin.math.PI
@@ -120,7 +122,8 @@ object ThemeArtworkRenderer {
         progress: Float,
         d: Float,
         animPhase: Float = 0f,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        weather: WeatherSnapshot? = null
     ) {
         val p = progress.coerceIn(0f, 1f)
         val dayPhase = currentDayPhase(nowMillis)
@@ -132,6 +135,79 @@ object ThemeArtworkRenderer {
             WidgetTheme.DESERT_DUNES -> drawDesertArtwork(canvas, rect, accent, p, d, dayPhase)
             WidgetTheme.DEEP_OCEAN -> drawOceanArtwork(canvas, rect, accent, p, d, animPhase)
             else -> Unit
+        }
+        if (config.showWeather && weather != null) {
+            drawWeatherAtmosphere(canvas, rect, weather, palette, d, animPhase)
+        }
+    }
+
+    private fun drawWeatherAtmosphere(
+        canvas: Canvas,
+        rect: RectF,
+        weather: WeatherSnapshot,
+        palette: ResolvedThemePalette,
+        d: Float,
+        animPhase: Float
+    ) {
+        val w = rect.width()
+        val h = rect.height()
+        when (weather.condition) {
+            WeatherCondition.RAIN, WeatherCondition.STORM -> {
+                val dropPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(
+                        if (palette.isLight) Color.parseColor("#3B5B82") else Color.parseColor("#BFD8FF"),
+                        if (weather.condition == WeatherCondition.STORM) 85 else 62
+                    )
+                    strokeWidth = 1.15f * d
+                    strokeCap = Paint.Cap.ROUND
+                }
+                val count = if (weather.condition == WeatherCondition.STORM) 22 else 14
+                for (i in 0 until count) {
+                    val baseX = ((i * 0.173f) % 1f) * w
+                    val fallOffset = ((animPhase * 1.8f + i * 0.21f) % 1f)
+                    val y1 = fallOffset * (h + 24f * d) - 12f * d
+                    val x1 = baseX - fallOffset * 14f * d
+                    canvas.drawLine(x1, y1, x1 - 4f * d, y1 + 12f * d, dropPaint)
+                }
+            }
+            WeatherCondition.SNOW -> {
+                val flakePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(palette.primaryText, 110)
+                }
+                for (i in 0 until 16) {
+                    val fall = ((animPhase + i * 0.137f) % 1f)
+                    val x = ((i * 0.193f) % 1f) * w + sin(fall * 2f * PI + i).toFloat() * 6f * d
+                    val y = fall * h
+                    canvas.drawCircle(x, y, (1.1f + (i % 3) * 0.5f) * d, flakePaint)
+                }
+            }
+            WeatherCondition.PARTLY_CLOUDY, WeatherCondition.CLOUDY -> {
+                val cloudAlpha = if (weather.condition == WeatherCondition.CLOUDY) 28 else 18
+                val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(if (palette.isLight) Color.WHITE else Color.parseColor("#DCE8FF"), cloudAlpha)
+                }
+                val drift = sin(animPhase * 2f * PI).toFloat() * 10f * d
+                canvas.drawOval(RectF(w * 0.08f + drift, h * 0.10f, w * 0.44f + drift, h * 0.28f), cloudPaint)
+                canvas.drawOval(RectF(w * 0.52f - drift, h * 0.14f, w * 0.90f - drift, h * 0.34f), cloudPaint)
+            }
+            WeatherCondition.FOG -> {
+                val fogPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                for (i in 0..2) {
+                    val y = h * (0.34f + i * 0.22f)
+                    fogPaint.shader = LinearGradient(
+                        0f, y - 16f * d, 0f, y + 16f * d,
+                        intArrayOf(
+                            withAlpha(palette.primaryText, 0),
+                            withAlpha(palette.primaryText, 18),
+                            withAlpha(palette.primaryText, 0)
+                        ),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(0f, y - 16f * d, w, y + 16f * d, fogPaint)
+                }
+            }
+            WeatherCondition.CLEAR -> Unit
         }
     }
 
