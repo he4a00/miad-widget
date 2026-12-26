@@ -70,7 +70,7 @@ class MiadPreferences(context: Context) {
             heroBold = prefs.getBoolean(KEY_HERO_BOLD, true),
             minimalMode = prefs.getBoolean(KEY_MINIMAL_MODE, false),
             daylightAdaptive = prefs.getBoolean(KEY_DAYLIGHT_ADAPTIVE, true),
-            showDailyQuote = prefs.getBoolean(KEY_SHOW_DAILY_QUOTE, false),
+            showDailyQuote = prefs.getBoolean(KEY_SHOW_DAILY_QUOTE, true),
             showWeather = prefs.getBoolean(KEY_SHOW_WEATHER, false),
             tempUnit = TempUnit.fromId(prefs.getString(KEY_TEMP_UNIT, TempUnit.CELSIUS.id)),
             language = lang,

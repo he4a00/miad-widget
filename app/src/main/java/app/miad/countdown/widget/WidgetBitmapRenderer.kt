@@ -153,7 +153,7 @@ object WidgetBitmapRenderer {
                     context, canvas, rect, config, palette, accent, snapshot, weather, d
                 )
                 WidgetLayoutStyle.INLINE_TRIO -> drawInlineTrio(
-                    canvas, rect, config, palette, accent, snapshot, d
+                    context, canvas, rect, config, palette, accent, snapshot, d
                 )
                 WidgetLayoutStyle.DAYS_DOT_GRID -> drawDaysDotGrid(
                     canvas, rect, config, palette, accent, snapshot, d
@@ -252,9 +252,9 @@ object WidgetBitmapRenderer {
         val hasProgress = config.progressStyle != ProgressStyle.HIDDEN
         val hasQuote = config.showDailyQuote && !config.minimalMode
         val bottomReserve = when {
-            hasProgress && hasQuote -> 40f * d
+            hasProgress && hasQuote -> 50f * d
             hasProgress -> 28f * d
-            hasQuote -> 24f * d
+            hasQuote -> 26f * d
             else -> 6f * d
         }
         val contentBottom = rect.height() - padBottom - bottomReserve
@@ -269,7 +269,7 @@ object WidgetBitmapRenderer {
 
         // Tapered gradient vertical divider (fades to transparent at top & bottom)
         val dividerX = if (isArabic) rect.width() * 0.44f else rect.width() * 0.56f
-        val dividerH = ((contentBottom - contentTop) * 0.72f).coerceIn(40f * d, 60f * d)
+        val dividerH = ((contentBottom - contentTop) * 0.72f).coerceIn(36f * d, 58f * d)
         canvas.drawLine(
             dividerX,
             centerY - dividerH / 2f,
@@ -293,7 +293,7 @@ object WidgetBitmapRenderer {
 
         // Soft radial accent aura blooming quietly behind Hero Days
         val heroZoneCenterX = if (isArabic) (dividerX + rect.width() - padH) / 2f else (padH + dividerX) / 2f
-        val auraR = 54f * d
+        val auraR = 52f * d
         canvas.drawCircle(
             heroZoneCenterX,
             centerY,
@@ -312,7 +312,7 @@ object WidgetBitmapRenderer {
         )
 
         // Oversized Hero Days + Unit
-        val heroSize = ((contentBottom - contentTop) * 0.96f).coerceIn(50f * d, 70f * d)
+        val heroSize = ((contentBottom - contentTop) * 0.94f).coerceIn(48f * d, 68f * d)
         val heroPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = heroTypeface
             textSize = heroSize
@@ -322,7 +322,7 @@ object WidgetBitmapRenderer {
         }
         val heroUnitPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = cachedSemiBold
-            textSize = 15.5f * d
+            textSize = 15f * d
             color = accent
         }
         val heroBaseline = centerY - (heroPaint.fontMetrics.ascent + heroPaint.fontMetrics.descent) / 2f - 1f * d
@@ -347,7 +347,7 @@ object WidgetBitmapRenderer {
         val subZoneCenterX = if (isArabic) (padH + dividerX) / 2f else (dividerX + rect.width() - padH) / 2f
         val subNumPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = if (config.heroBold) cachedBold else cachedSemiBold
-            textSize = 25f * d
+            textSize = 24f * d
             color = palette.primaryText
             letterSpacing = -0.02f
         }
@@ -357,13 +357,14 @@ object WidgetBitmapRenderer {
             color = palette.secondaryText
         }
         drawPairedStatRow(canvas, hStr, hUnit, subZoneCenterX, centerY - 12f * d, isArabic, subNumPaint, subUnitPaint, d)
-        drawPairedStatRow(canvas, mStr, mUnit, subZoneCenterX, centerY + 18f * d, isArabic, subNumPaint, subUnitPaint, d)
+        drawPairedStatRow(canvas, mStr, mUnit, subZoneCenterX, centerY + 17f * d, isArabic, subNumPaint, subUnitPaint, d)
 
-        // 3. Upgraded Milestone Tick Timeline + Optional Quote
-        drawFooterArea(canvas, rect, config, palette, accent, snapshot, padH, padBottom, d)
+        // 3. Upgraded Milestone Tick Timeline + Generously Spaced Diacritized Adhkar Line
+        drawFooterArea(context, canvas, rect, config, palette, accent, snapshot, padH, padBottom, d)
     }
 
     private fun drawFooterArea(
+        context: Context,
         canvas: Canvas,
         rect: RectF,
         config: MiadConfig,
@@ -379,7 +380,8 @@ object WidgetBitmapRenderer {
         val hasQuote = config.showDailyQuote && !config.minimalMode
 
         if (hasProgress) {
-            val barY = rect.height() - padBottom - (if (hasQuote) 18f * d else 4f * d)
+            // Generous 27dp clearance above bottom Adhkar baseline so Arabic diacritics never touch ticks!
+            val barY = rect.height() - padBottom - (if (hasQuote) 27f * d else 4f * d)
             val smartLabel = CountdownCalculator.smartProgressLabel(config, snapshot)
             val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = cachedSemiBold
@@ -405,21 +407,22 @@ object WidgetBitmapRenderer {
 
         if (hasQuote) {
             val quote = CountdownCalculator.applyNumeralStyle(
-                ThemeQuotes.getDailyLine(config, snapshot),
+                ThemeQuotes.getDailyLine(context, config, snapshot),
                 config.numeralStyle
             )
             val qPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = cachedRegular
-                textSize = 10.5f * d
-                color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 210)
+                typeface = cachedMedium
+                textSize = 11f * d
+                color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 218)
                 textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
             }
             val ellipsized = TextUtils.ellipsize(quote, qPaint, rect.width() - padH * 2f, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(ellipsized, if (isArabic) rect.width() - padH else padH, rect.height() - padBottom + 1f * d, qPaint)
+            canvas.drawText(ellipsized, if (isArabic) rect.width() - padH else padH, rect.height() - padBottom + 2f * d, qPaint)
         }
     }
 
     private fun drawInlineTrio(
+        context: Context,
         canvas: Canvas,
         rect: RectF,
         config: MiadConfig,
@@ -482,7 +485,7 @@ object WidgetBitmapRenderer {
             canvas.drawText(unit, cx, baseline + 18f * d, labelPaint)
         }
 
-        drawFooterArea(canvas, rect, config, palette, accent, snapshot, padH, padBottom, d)
+        drawFooterArea(context, canvas, rect, config, palette, accent, snapshot, padH, padBottom, d)
     }
 
     private fun drawDaysDotGrid(

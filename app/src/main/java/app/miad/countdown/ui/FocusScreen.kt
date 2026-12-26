@@ -33,12 +33,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,12 +69,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.miad.countdown.data.AdhkarRepository
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.CountdownSnapshot
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.ThemeQuotes
 import app.miad.countdown.data.WeatherRepository
 import app.miad.countdown.data.WeatherSnapshot
+import app.miad.countdown.widget.MiadWidgetProvider
 import app.miad.countdown.widget.PosterCardExporter
 import app.miad.countdown.widget.ThemeArtworkRenderer
 import kotlinx.coroutines.delay
@@ -80,6 +85,7 @@ import kotlinx.coroutines.delay
 fun FocusScreen(
     config: MiadConfig,
     onSwitchToWeather: () -> Unit,
+    onSwitchToAdhkar: () -> Unit,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -204,7 +210,7 @@ fun FocusScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSwitchToWeather()
                             }
-                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
@@ -212,7 +218,7 @@ fun FocusScreen(
                             imageVector = Icons.Rounded.Cloud,
                             contentDescription = null,
                             tint = primaryText,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = if (config.isArabic) "الطقس" else "Weather",
@@ -228,20 +234,20 @@ fun FocusScreen(
                             .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenStudio()
+                                onSwitchToAdhkar()
                             }
-                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Edit,
+                            imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = primaryText,
+                            tint = accent,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = if (config.isArabic) "تعديل" else "Edit",
+                            text = if (config.isArabic) "أذكار" else "Adhkar",
                             style = MaterialTheme.typography.labelLarge,
                             color = primaryText
                         )
@@ -285,6 +291,25 @@ fun FocusScreen(
                             contentDescription = "Share Poster",
                             tint = primaryText,
                             modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, CircleShape)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenStudio()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit Studio",
+                            tint = primaryText,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -342,6 +367,11 @@ private fun LivingScenePage(
     pillBorder: Color,
     nowMillis: Long
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val adhkarRepo = remember { AdhkarRepository.getInstance(context) }
+    var shuffleTick by remember { mutableIntStateOf(adhkarRepo.readShuffleOffset()) }
+
     val isArabic = config.isArabic
     val title = CountdownCalculator.applyNumeralStyle(
         if (snapshot.isCelebrationActive) config.celebrationMessage else config.title,
@@ -351,10 +381,11 @@ private fun LivingScenePage(
     val hStr = CountdownCalculator.formatDigits(snapshot.hours, 2, config.numeralStyle)
     val mStr = CountdownCalculator.formatDigits(snapshot.minutes, 2, config.numeralStyle)
     val sStr = CountdownCalculator.formatDigits(snapshot.seconds, 2, config.numeralStyle)
-    val quote = CountdownCalculator.applyNumeralStyle(
-        ThemeQuotes.getDailyLine(config, snapshot, nowMillis),
-        config.numeralStyle
-    )
+    val dhikr = remember(config, snapshot.isCelebrationActive, nowMillis / 60000L, shuffleTick) {
+        ThemeQuotes.getDailyDhikr(context, config, snapshot, nowMillis)
+    }
+    val dhikrText = CountdownCalculator.applyNumeralStyle(dhikr.text(isArabic), config.numeralStyle)
+    val dhikrSource = dhikr.source(isArabic)
     val dateStr = CountdownCalculator.formatDate(config.targetEpochMillis, config.language, config.numeralStyle)
 
     Column(
@@ -412,14 +443,53 @@ private fun LivingScenePage(
             ),
             color = primaryText
         )
-        Spacer(modifier = Modifier.height(34.dp))
+        Spacer(modifier = Modifier.height(28.dp))
         Text(
-            text = quote,
-            style = MaterialTheme.typography.bodyLarge,
-            color = secondaryText.copy(alpha = 0.92f),
+            text = dhikrText,
+            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp),
+            color = primaryText.copy(alpha = 0.92f),
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(14.dp))
+        if (dhikrSource.isNotBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = dhikrSource,
+                style = MaterialTheme.typography.labelMedium,
+                color = accent.copy(alpha = 0.90f),
+                textAlign = TextAlign.Center
+            )
+        }
+        if (config.customQuote.isBlank() && !snapshot.isCelebrationActive) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(pillBg)
+                    .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        adhkarRepo.shuffleNext()
+                        shuffleTick = adhkarRepo.readShuffleOffset()
+                        MiadWidgetProvider.updateAllWidgets(context)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = if (isArabic) "ذكر جديد" else "Next Dhikr",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = primaryText.copy(alpha = 0.88f)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "$dateStr  ·  ${CountdownCalculator.smartProgressLabel(config, snapshot)}",
             style = MaterialTheme.typography.labelMedium,

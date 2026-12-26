@@ -277,9 +277,10 @@ object WeatherWidgetRenderer {
     }
 
     /**
-     * Upgraded v8.0 4×1 (1×4) Full-Bleed Weather Widget:
-     * - Top row: 3D Icon + Big Temp + City & Today H/L on start edge | Tomorrow (غداً) mini 3D icon + H/L on end edge
-     * - Bottom half: Glowing smooth 6-hour temperature sparkline curve with gradient fill & zero text collision!
+     * v9.0 Clean Full-Bleed 4×1 (1×4) Weather Widget:
+     * - No Tomorrow block -> generous horizontal breathing room
+     * - Top-Right (Arabic): 3D Icon + Big Temp | Top-Left: City + well-spaced Condition/H-L (17dp line gap!)
+     * - Bottom Band: Glowing 6-hour temperature sparkline curve with guaranteed zero text overlap
      */
     private fun drawGalleryWide4x1(
         context: Context,
@@ -292,16 +293,15 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
-        val padH = 16f * d
-        val padTop = 9f * d
+        val padH = 18f * d
+        val padTop = 10f * d
         val padBottom = 8f * d
         val h = rect.height()
         val compact = h < 92f * d
 
-        val iconSize = if (compact) 24f * d else 28f * d
-        val tempSize = if (compact) 23f * d else 27f * d
+        val iconSize = if (compact) 25f * d else 29f * d
+        val tempSize = if (compact) 24f * d else 28f * d
 
-        // 1. Primary Current Block (3D Icon + Temp + City + Today H/L)
         val tempStr = report.displayTemp(config.tempUnit, config.numeralStyle)
         val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = if (config.heroBold) cachedBold else cachedSemiBold
@@ -311,114 +311,71 @@ object WeatherWidgetRenderer {
         }
         val cityPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = cachedSemiBold
-            textSize = if (compact) 11.5f * d else 12.5f * d
+            textSize = if (compact) 12.5f * d else 13.5f * d
             color = palette.primaryText
         }
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = cachedMedium
-            textSize = if (compact) 9.5f * d else 10.5f * d
+            textSize = if (compact) 10.2f * d else 11f * d
             color = palette.secondaryText
         }
 
         val topCenterY = padTop + iconSize / 2f
         val tempBaseline = topCenterY - (tempPaint.fontMetrics.ascent + tempPaint.fontMetrics.descent) / 2f
-        val todayLine = "${report.conditionLabel(isArabic)} · ${report.displayHighLow(config.tempUnit, config.numeralStyle, isArabic)}"
+        val todayLine = "${report.conditionLabel(isArabic)}  ·  ${report.displayHighLow(config.tempUnit, config.numeralStyle, isArabic)}"
 
-        // Tomorrow forecast preview (daily[1])
-        val tomorrow = report.daily.getOrNull(1)
-        val tmrLabel = if (isArabic) "غداً" else "Tmrw"
-        val tmrTemps = if (tomorrow != null) {
-            val hi = formatTempValue(tomorrow.maxTempC, config.tempUnit, config.numeralStyle)
-            val lo = formatTempValue(tomorrow.minTempC, config.tempUnit, config.numeralStyle)
-            "$hi / $lo"
-        } else ""
-        val tmrIconSize = if (compact) 16f * d else 18f * d
-        val tmrLabelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedMedium
-            textSize = if (compact) 9.5f * d else 10f * d
-            color = accent
-        }
-        val tmrTempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedSemiBold
-            textSize = if (compact) 10.5f * d else 11.5f * d
-            color = palette.primaryText
-        }
+        // Generous vertical line spacing between City and Condition so Arabic never sticks together!
+        val cityY = padTop + (if (compact) 11f * d else 12.5f * d)
+        val subY = cityY + (if (compact) 15.5f * d else 17.5f * d)
 
         if (isArabic) {
-            // Right side: 3D Icon -> Temp -> City/Condition
+            // Right edge: 3D Icon + Big Temp
             val iconRect = RectF(rect.width() - padH - iconSize, padTop, rect.width() - padH, padTop + iconSize)
             ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
 
             tempPaint.textAlign = Paint.Align.RIGHT
-            val tempRight = iconRect.left - 6f * d
+            val tempRight = iconRect.left - 8f * d
             canvas.drawText(tempStr, tempRight, tempBaseline, tempPaint)
             val tempW = tempPaint.measureText(tempStr)
 
-            // Left side: Tomorrow compact pill
-            var leftUsed = padH
-            if (tomorrow != null) {
-                val tmrRect = RectF(padH, topCenterY - tmrIconSize / 2f, padH + tmrIconSize, topCenterY + tmrIconSize / 2f)
-                ThemeArtworkRenderer.drawWeatherIcon(context, canvas, tomorrow.condition, true, tmrRect)
-                tmrLabelPaint.textAlign = Paint.Align.LEFT
-                tmrTempPaint.textAlign = Paint.Align.LEFT
-                val tx = tmrRect.right + 5f * d
-                canvas.drawText(tmrLabel, tx, topCenterY - 2f * d, tmrLabelPaint)
-                canvas.drawText(tmrTemps, tx, topCenterY + 10f * d, tmrTempPaint)
-                leftUsed = tx + maxOf(tmrLabelPaint.measureText(tmrLabel), tmrTempPaint.measureText(tmrTemps)) + 10f * d
-            }
-
-            // Middle-Right: City + Today H/L cleanly clipped so it never touches Tomorrow
-            val cityRight = tempRight - tempW - 10f * d
-            val maxCityW = (cityRight - leftUsed).coerceAtLeast(48f * d)
-            cityPaint.textAlign = Paint.Align.RIGHT
-            subPaint.textAlign = Paint.Align.RIGHT
+            // Left edge: City + Condition/H-L with wide breathing room
+            val maxTextW = (tempRight - tempW - padH - 16f * d).coerceAtLeast(80f * d)
+            cityPaint.textAlign = Paint.Align.LEFT
+            subPaint.textAlign = Paint.Align.LEFT
             canvas.drawText(
-                TextUtils.ellipsize(report.cityName, cityPaint, maxCityW, TextUtils.TruncateAt.END).toString(),
-                cityRight, topCenterY - 2f * d, cityPaint
+                TextUtils.ellipsize(report.cityName, cityPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
+                padH, cityY, cityPaint
             )
             canvas.drawText(
-                TextUtils.ellipsize(todayLine, subPaint, maxCityW, TextUtils.TruncateAt.END).toString(),
-                cityRight, topCenterY + 10f * d, subPaint
+                TextUtils.ellipsize(todayLine, subPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
+                padH, subY, subPaint
             )
         } else {
-            // Left side: 3D Icon -> Temp -> City/Condition
+            // Left edge: 3D Icon + Big Temp
             val iconRect = RectF(padH, padTop, padH + iconSize, padTop + iconSize)
             ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
 
             tempPaint.textAlign = Paint.Align.LEFT
-            val tempLeft = iconRect.right + 6f * d
+            val tempLeft = iconRect.right + 8f * d
             canvas.drawText(tempStr, tempLeft, tempBaseline, tempPaint)
             val tempW = tempPaint.measureText(tempStr)
 
-            // Right side: Tomorrow compact block
-            var rightUsed = rect.width() - padH
-            if (tomorrow != null) {
-                val tmrRect = RectF(rect.width() - padH - tmrIconSize, topCenterY - tmrIconSize / 2f, rect.width() - padH, topCenterY + tmrIconSize / 2f)
-                ThemeArtworkRenderer.drawWeatherIcon(context, canvas, tomorrow.condition, true, tmrRect)
-                tmrLabelPaint.textAlign = Paint.Align.RIGHT
-                tmrTempPaint.textAlign = Paint.Align.RIGHT
-                val tx = tmrRect.left - 5f * d
-                canvas.drawText(tmrLabel, tx, topCenterY - 2f * d, tmrLabelPaint)
-                canvas.drawText(tmrTemps, tx, topCenterY + 10f * d, tmrTempPaint)
-                rightUsed = tx - maxOf(tmrLabelPaint.measureText(tmrLabel), tmrTempPaint.measureText(tmrTemps)) - 10f * d
-            }
-
-            val cityLeft = tempLeft + tempW + 10f * d
-            val maxCityW = (rightUsed - cityLeft).coerceAtLeast(48f * d)
-            cityPaint.textAlign = Paint.Align.LEFT
-            subPaint.textAlign = Paint.Align.LEFT
+            // Right edge: City + Condition/H-L
+            val maxTextW = (rect.width() - padH - (tempLeft + tempW) - 16f * d).coerceAtLeast(80f * d)
+            cityPaint.textAlign = Paint.Align.RIGHT
+            subPaint.textAlign = Paint.Align.RIGHT
             canvas.drawText(
-                TextUtils.ellipsize(report.cityName, cityPaint, maxCityW, TextUtils.TruncateAt.END).toString(),
-                cityLeft, topCenterY - 2f * d, cityPaint
+                TextUtils.ellipsize(report.cityName, cityPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
+                rect.width() - padH, cityY, cityPaint
             )
             canvas.drawText(
-                TextUtils.ellipsize(todayLine, subPaint, maxCityW, TextUtils.TruncateAt.END).toString(),
-                cityLeft, topCenterY + 10f * d, subPaint
+                TextUtils.ellipsize(todayLine, subPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
+                rect.width() - padH, subY, subPaint
             )
         }
 
-        // 2. Bottom Band: Glowing 6-hour temperature sparkline curve (guaranteed zero overlap!)
-        val sparkTop = padTop + iconSize + (if (compact) 4f * d else 7f * d)
+        // Bottom Band: Glowing 6-hour temperature sparkline curve positioned cleanly below subY
+        val sparkTop = maxOf(padTop + iconSize, subY) + (if (compact) 5f * d else 7f * d)
         val sparkBottom = rect.height() - padBottom
         if (sparkBottom - sparkTop >= 24f * d) {
             drawHourlySparkline(

@@ -1,0 +1,559 @@
+package app.miad.countdown.ui
+
+import android.graphics.RectF
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.miad.countdown.data.AdhkarRepository
+import app.miad.countdown.data.CountdownCalculator
+import app.miad.countdown.data.DhikrCategory
+import app.miad.countdown.data.DhikrItem
+import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.widget.MiadWidgetProvider
+import app.miad.countdown.widget.PosterCardExporter
+import app.miad.countdown.widget.ThemeArtworkRenderer
+
+@Composable
+fun AdhkarScreen(
+    config: MiadConfig,
+    onSwitchToCountdown: () -> Unit,
+    onSwitchToWeather: () -> Unit,
+    onOpenStudio: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current.density
+    val repo = remember { AdhkarRepository.getInstance(context) }
+
+    var selectedCategory by remember { mutableStateOf(repo.readCategory()) }
+    var shuffleTick by remember { mutableIntStateOf(repo.readShuffleOffset()) }
+    var tasbihCount by remember { mutableIntStateOf(repo.readTasbihCount()) }
+    var customListVersion by remember { mutableIntStateOf(0) }
+    var newDhikrText by remember { mutableStateOf("") }
+    var newDhikrSource by remember { mutableStateOf("") }
+
+    val currentDhikr = remember(selectedCategory, shuffleTick, customListVersion) {
+        repo.currentDhikr()
+    }
+    val listItems = remember(selectedCategory, customListVersion) {
+        repo.itemsForCategory(selectedCategory)
+    }
+
+    val isArabic = config.isArabic
+    val palette = remember(config.theme) { config.theme.resolvePalette(context) }
+    val accent = Color(config.customAccentArgb ?: palette.defaultAccent)
+    val primaryText = Color(palette.primaryText)
+    val secondaryText = Color(palette.secondaryText)
+    val dayPhase = remember { ThemeArtworkRenderer.currentDayPhase() }
+    val topBg = Color(
+        ThemeArtworkRenderer.applyDaylightTint(
+            palette.bgTop, palette.isLight, config.daylightAdaptive, dayPhase
+        )
+    )
+    val bottomBg = Color(palette.bgBottom)
+    val cardBg = if (palette.isLight) Color.Black.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.075f)
+    val cardBorder = if (palette.isLight) Color.Black.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.13f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(topBg, bottomBg)))
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawIntoCanvas { canvas ->
+                val rect = RectF(0f, 0f, size.width, size.height)
+                ThemeArtworkRenderer.drawSurfaceFinish(
+                    canvas.nativeCanvas, rect, config.surfaceFinish, palette,
+                    config.customAccentArgb ?: palette.defaultAccent, density
+                )
+                ThemeArtworkRenderer.drawLivingMotif(
+                    context, canvas.nativeCanvas, rect, config, palette,
+                    config.customAccentArgb ?: palette.defaultAccent,
+                    0.5f, density
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            // Top bar: Countdown | Weather | Edit
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NavPill(
+                        icon = Icons.Rounded.Schedule,
+                        label = if (isArabic) "العدّاد" else "Countdown",
+                        bg = cardBg, border = cardBorder, tint = primaryText,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSwitchToCountdown()
+                        }
+                    )
+                    NavPill(
+                        icon = Icons.Rounded.Cloud,
+                        label = if (isArabic) "الطقس" else "Weather",
+                        bg = cardBg, border = cardBorder, tint = primaryText,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSwitchToWeather()
+                        }
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenStudio()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = primaryText, modifier = Modifier.size(17.dp))
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // 1. Featured Daily Dhikr Card (synced live with Countdown Widget!)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (isArabic) "ذِكْرُ الْيَوْمِ عَلَى الْوِيدْجِتْ" else "TODAY'S DHIKR ON WIDGET",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = secondaryText
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = currentDhikr.text(isArabic),
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 21.sp,
+                            lineHeight = 36.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = primaryText,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = currentDhikr.source(isArabic),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        NavPill(
+                            icon = Icons.Rounded.Shuffle,
+                            label = if (isArabic) "ذكر جديد" else "Shuffle",
+                            bg = accent.copy(alpha = 0.22f),
+                            border = accent.copy(alpha = 0.55f),
+                            tint = primaryText,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                shuffleTick = repo.shuffleNext()
+                                MiadWidgetProvider.updateAllWidgets(context)
+                            }
+                        )
+                        NavPill(
+                            icon = Icons.Rounded.Share,
+                            label = if (isArabic) "مشاركة بطاقة" else "Share Card",
+                            bg = cardBg,
+                            border = cardBorder,
+                            tint = primaryText,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                PosterCardExporter.shareDhikrPosterCard(context, config, currentDhikr)
+                            }
+                        )
+                    }
+                }
+
+                // 2. Calm Digital Tasbih Counter (المسبحة الهادئة)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            tasbihCount += 1
+                            repo.saveTasbihCount(tasbihCount)
+                        }
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isArabic) "المسبحة الهادئة" else "Calm Tasbih",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = primaryText
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = if (isArabic) "اضغط في أي مكان بالبطاقة للتسبيح" else "Tap anywhere on this card to count",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = secondaryText
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(cardBg)
+                                .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    tasbihCount = 0
+                                    repo.saveTasbihCount(0)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = secondaryText, modifier = Modifier.size(13.dp))
+                            Text(
+                                text = if (isArabic) "تصفير" else "Reset",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = secondaryText
+                            )
+                        }
+                    }
+
+                    // Circular 33-cycle progress ring
+                    val cycleProgress = (tasbihCount % 33) / 33f
+                    Box(
+                        modifier = Modifier.size(78.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawArc(
+                                color = cardBorder,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                color = accent,
+                                startAngle = -90f,
+                                sweepAngle = if (tasbihCount > 0 && tasbihCount % 33 == 0) 360f else 360f * cycleProgress,
+                                useCenter = false,
+                                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                        Text(
+                            text = CountdownCalculator.applyNumeralStyle(tasbihCount.toString(), config.numeralStyle),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = primaryText
+                        )
+                    }
+                }
+
+                // 3. Category Filter Pills (saves active widget category!)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DhikrCategory.entries.forEach { cat ->
+                        val selected = cat == selectedCategory
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (selected) accent.copy(alpha = 0.25f) else cardBg)
+                                .border(1.dp, if (selected) accent else cardBorder, RoundedCornerShape(100.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedCategory = cat
+                                    repo.saveCategory(cat)
+                                    MiadWidgetProvider.updateAllWidgets(context)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) cat.labelAr else cat.labelEn,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) primaryText else secondaryText
+                            )
+                        }
+                    }
+                }
+
+                // 4. Add Personal Dhikr / Du'aa Form
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "أضف ذكراً أو دعاءً خاصاً بك (يندمج مع التدوير)" else "Add your own Du'aa / Dhikr",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = secondaryText
+                    )
+                    OutlinedTextField(
+                        value = newDhikrText,
+                        onValueChange = { newDhikrText = it },
+                        label = { Text(if (isArabic) "اكتب الذكر أو الدعاء..." else "Write Du'aa or Dhikr...") },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = accent,
+                            unfocusedBorderColor = cardBorder,
+                            focusedLabelColor = accent,
+                            unfocusedLabelColor = secondaryText,
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText,
+                            cursorColor = accent
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = newDhikrSource,
+                            onValueChange = { newDhikrSource = it },
+                            label = { Text(if (isArabic) "المصدر (اختياري)" else "Source (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = accent,
+                                unfocusedBorderColor = cardBorder,
+                                focusedLabelColor = accent,
+                                unfocusedLabelColor = secondaryText,
+                                focusedTextColor = primaryText,
+                                unfocusedTextColor = primaryText,
+                                cursorColor = accent
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(accent)
+                                .clickable {
+                                    if (newDhikrText.isNotBlank()) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        repo.addCustomDhikr(newDhikrText, newDhikrSource)
+                                        newDhikrText = ""
+                                        newDhikrSource = ""
+                                        customListVersion += 1
+                                        MiadWidgetProvider.updateAllWidgets(context)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Add", tint = Color(0xFF09090B), modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+
+                // 5. Curated & Personal Adhkar List
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listItems.forEach { item ->
+                        DhikrListRow(
+                            item = item,
+                            isArabic = isArabic,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            accent = accent,
+                            cardBg = cardBg,
+                            cardBorder = cardBorder,
+                            onShare = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                PosterCardExporter.shareDhikrPosterCard(context, config, item)
+                            },
+                            onDelete = if (item.isCustom) {
+                                {
+                                    repo.removeCustomDhikr(item.id)
+                                    customListVersion += 1
+                                    MiadWidgetProvider.updateAllWidgets(context)
+                                }
+                            } else null
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DhikrListRow(
+    item: DhikrItem,
+    isArabic: Boolean,
+    primaryText: Color,
+    secondaryText: Color,
+    accent: Color,
+    cardBg: Color,
+    cardBorder: Color,
+    onShare: () -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = item.text(isArabic),
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 16.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = primaryText
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = item.source(isArabic),
+                style = MaterialTheme.typography.labelMedium,
+                color = accent,
+                modifier = Modifier.weight(1f)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = "Share",
+                    tint = secondaryText,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable(onClick = onShare)
+                )
+                if (onDelete != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Delete",
+                        tint = secondaryText,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onDelete)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    bg: Color,
+    border: Color,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(100.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(100.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Text(text = label, style = MaterialTheme.typography.labelLarge, color = tint)
+    }
+}

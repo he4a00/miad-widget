@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.HorizontalDivider
@@ -67,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,9 +97,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.miad.countdown.MainActivity
+import app.miad.countdown.data.AdhkarRepository
 import app.miad.countdown.data.AppLanguage
 import app.miad.countdown.data.CitySearchResult
 import app.miad.countdown.data.CountdownCalculator
+import app.miad.countdown.data.DhikrCategory
+import app.miad.countdown.data.DhikrRotation
 import app.miad.countdown.data.FullWeatherReport
 import app.miad.countdown.data.LocationDetectionResult
 import app.miad.countdown.data.LocationHelper
@@ -128,7 +133,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private enum class AppRoute { COUNTDOWN, WEATHER, STUDIO }
+private enum class AppRoute { COUNTDOWN, WEATHER, ADHKAR, STUDIO }
 
 private enum class StudioTab(
     val icon: ImageVector,
@@ -191,6 +196,7 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
                     AppRoute.COUNTDOWN -> FocusScreen(
                         config = config,
                         onSwitchToWeather = { route = AppRoute.WEATHER },
+                        onSwitchToAdhkar = { route = AppRoute.ADHKAR },
                         onOpenStudio = {
                             studioInitialTab = StudioTab.THEMES
                             route = AppRoute.STUDIO
@@ -200,8 +206,18 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
                         countdownConfig = config,
                         weatherConfig = weatherConfig,
                         onSwitchToCountdown = { route = AppRoute.COUNTDOWN },
+                        onSwitchToAdhkar = { route = AppRoute.ADHKAR },
                         onOpenStudio = {
                             studioInitialTab = StudioTab.WEATHER
+                            route = AppRoute.STUDIO
+                        }
+                    )
+                    AppRoute.ADHKAR -> AdhkarScreen(
+                        config = config,
+                        onSwitchToCountdown = { route = AppRoute.COUNTDOWN },
+                        onSwitchToWeather = { route = AppRoute.WEATHER },
+                        onOpenStudio = {
+                            studioInitialTab = StudioTab.TEXT
                             route = AppRoute.STUDIO
                         }
                     )
@@ -227,6 +243,7 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
                             MiadAlarmScheduler.scheduleMilestones(context, config)
                             MiadWeatherWidgetProvider.updateAllWidgets(context)
                         },
+                        onOpenAdhkar = { route = AppRoute.ADHKAR },
                         onCloseStudio = { targetWeather ->
                             route = if (targetWeather) AppRoute.WEATHER else AppRoute.COUNTDOWN
                         }
@@ -246,6 +263,7 @@ private fun StudioScreen(
     onWeatherConfigChange: (WeatherWidgetConfig) -> Unit,
     onSaveNow: (MiadConfig, WeatherWidgetConfig) -> Unit,
     onResetDefaults: () -> Unit,
+    onOpenAdhkar: () -> Unit,
     onCloseStudio: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -260,6 +278,7 @@ private fun StudioScreen(
     var backdrop by remember { mutableStateOf(WallpaperBackdrop.NIGHT) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var savedPulse by remember { mutableStateOf(true) }
+    var dhikrRefreshKey by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(weatherConfig.activeCityId) {
         val city = weatherRepo.getActiveCity()
@@ -463,7 +482,8 @@ private fun StudioScreen(
                         config = config,
                         snapshot = snapshot,
                         weather = fullReport?.toSnapshot(),
-                        sizeMode = previewSize
+                        sizeMode = previewSize,
+                        dhikrRefreshKey = dhikrRefreshKey
                     )
                 }
             }
@@ -612,7 +632,18 @@ private fun StudioScreen(
                             }
                         )
                         StudioTab.DATE -> DatePanel(context, config, isArabic, onConfigChange)
-                        StudioTab.TEXT -> TextPanel(config, isArabic, onConfigChange, onResetDefaults)
+                        StudioTab.TEXT -> TextPanel(
+                            context = context,
+                            config = config,
+                            isArabic = isArabic,
+                            onChange = onConfigChange,
+                            onDhikrChanged = {
+                                dhikrRefreshKey++
+                                MiadWidgetProvider.updateAllWidgets(context)
+                            },
+                            onOpenAdhkar = onOpenAdhkar,
+                            onResetDefaults = onResetDefaults
+                        )
                         StudioTab.ALERTS -> AlertsPanel(
                             context = context,
                             config = config,
@@ -1311,24 +1342,23 @@ private fun DatePanel(
 
 @Composable
 private fun TextPanel(
+    context: Context,
     config: MiadConfig,
     isArabic: Boolean,
     onChange: (MiadConfig) -> Unit,
+    onDhikrChanged: () -> Unit,
+    onOpenAdhkar: () -> Unit,
     onResetDefaults: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    val adhkarRepo = remember { AdhkarRepository.getInstance(context) }
+    var selectedCategory by remember { mutableStateOf(adhkarRepo.readCategory()) }
+    var selectedRotation by remember { mutableStateOf(adhkarRepo.readRotation()) }
+
     OutlinedTextField(
         value = config.title,
         onValueChange = { onChange(config.copy(title = it)) },
         label = { Text(if (isArabic) "عنوان العدّاد" else "Countdown Title") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-        colors = studioTextFieldColors(),
-        shape = RoundedCornerShape(12.dp)
-    )
-    OutlinedTextField(
-        value = config.customQuote,
-        onValueChange = { onChange(config.copy(customQuote = it)) },
-        label = { Text(if (isArabic) "جملة يومية مخصصة (اختياري)" else "Custom Daily Line (Optional)") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
         colors = studioTextFieldColors(),
@@ -1343,10 +1373,131 @@ private fun TextPanel(
         colors = studioTextFieldColors(),
         shape = RoundedCornerShape(12.dp)
     )
+
+    HorizontalDivider(color = StudioBorder)
+    SectionLabel(if (isArabic) "الأذكار وأدعية الأنبياء" else "Adhkar & Prophets' Du'aa")
     ToggleRow(
-        title = if (isArabic) "إظهار الجملة اليومية في الويدجت" else "Show Daily Line on Widget",
+        title = if (isArabic) "إظهار الذكر اليومي في الويدجت" else "Show Daily Dhikr on Widget",
         checked = config.showDailyQuote,
         onCheckedChange = { onChange(config.copy(showDailyQuote = it)) }
+    )
+
+    // Category selector
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        DhikrCategory.entries.forEach { cat ->
+            val selected = cat == selectedCategory
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(if (selected) Color(0xFF27272E) else StudioSurface)
+                    .border(
+                        width = if (selected) 1.2.dp else 1.dp,
+                        color = if (selected) StudioInk else StudioBorder,
+                        shape = RoundedCornerShape(100.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedCategory = cat
+                        adhkarRepo.saveCategory(cat)
+                        onDhikrChanged()
+                    }
+                    .padding(horizontal = 13.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = if (isArabic) cat.labelAr else cat.labelEn,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) StudioInk else StudioMuted,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    // Rotation frequency
+    SectionLabel(if (isArabic) "تحديث الذكر تلقائياً" else "Auto Rotation")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DhikrRotation.entries.forEach { rot ->
+            PillOption(
+                label = if (isArabic) rot.labelAr else rot.labelEn,
+                selected = selectedRotation == rot,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    selectedRotation = rot
+                    adhkarRepo.saveRotation(rot)
+                    onDhikrChanged()
+                }
+            )
+        }
+    }
+
+    // Instant Shuffle + Open Adhkar Sanctuary
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(StudioSurface)
+                .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    adhkarRepo.shuffleNext()
+                    onDhikrChanged()
+                }
+                .padding(vertical = 11.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = StudioInk, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isArabic) "ذكر جديد" else "Shuffle",
+                style = MaterialTheme.typography.labelLarge,
+                color = StudioInk
+            )
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(StudioSurface)
+                .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenAdhkar()
+                }
+                .padding(vertical = 11.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = StudioInk, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isArabic) "الأذكار والمسبحة" else "Adhkar & Tasbih",
+                style = MaterialTheme.typography.labelLarge,
+                color = StudioInk
+            )
+        }
+    }
+
+    OutlinedTextField(
+        value = config.customQuote,
+        onValueChange = { onChange(config.copy(customQuote = it)) },
+        label = {
+            Text(
+                if (isArabic) "نص ثابت مخصص (اتركه فارغاً لتدوير الأذكار)"
+                else "Fixed Custom Line (Leave empty for rotating Adhkar)"
+            )
+        },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        colors = studioTextFieldColors(),
+        shape = RoundedCornerShape(12.dp)
     )
     SectionLabel(if (isArabic) "اللغة" else "Language")
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1566,7 +1717,8 @@ private fun LiveWidgetBitmapPreview(
     config: MiadConfig,
     snapshot: app.miad.countdown.data.CountdownSnapshot,
     weather: WeatherSnapshot?,
-    sizeMode: WidgetSizeMode
+    sizeMode: WidgetSizeMode,
+    dhikrRefreshKey: Int = 0
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
@@ -1575,7 +1727,7 @@ private fun LiveWidgetBitmapPreview(
         WidgetSizeMode.COMPACT_2X2 -> 168.dp to 168.dp
         WidgetSizeMode.WIDE_4X1 -> 312.dp to 70.dp
     }
-    val bitmap = remember(config, snapshot, weather, sizeMode, density) {
+    val bitmap = remember(config, snapshot, weather, sizeMode, density, dhikrRefreshKey) {
         WidgetBitmapRenderer.render(
             context = context,
             config = config,

@@ -118,14 +118,22 @@ object PosterCardExporter {
             textAlign = Paint.Align.CENTER
         })
 
-        val quote = CountdownCalculator.applyNumeralStyle(
-            ThemeQuotes.getDailyLine(config, snapshot),
-            config.numeralStyle
+        val dhikr = ThemeQuotes.getDailyDhikr(context, config, snapshot)
+        val quote = CountdownCalculator.applyNumeralStyle(dhikr.text(config.isArabic), config.numeralStyle)
+        val source = dhikr.source(config.isArabic)
+        drawMultilineCentered(
+            canvas, quote, cx, 1300f, 880f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 38f
+                color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 238)
+                textAlign = Paint.Align.CENTER
+            }
         )
-        canvas.drawText(quote, cx, 1340f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        canvas.drawText(source, cx, 1440f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = regular
-            textSize = 38f
-            color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 230)
+            textSize = 28f
+            color = accent
             textAlign = Paint.Align.CENTER
         })
 
@@ -307,5 +315,114 @@ object PosterCardExporter {
         )
 
         return bitmap
+    }
+
+    fun shareDhikrPosterCard(
+        context: Context,
+        config: MiadConfig,
+        dhikr: app.miad.countdown.data.DhikrItem
+    ) {
+        val bitmap = renderDhikrPoster(context, config, dhikr)
+        val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
+        val file = File(dir, "miad_dhikr_card.png")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val title = if (config.isArabic) "مشاركة بطاقة ذكر" else "Share Dhikr Card"
+        context.startActivity(Intent.createChooser(shareIntent, title))
+    }
+
+    private fun renderDhikrPoster(
+        context: Context,
+        config: MiadConfig,
+        dhikr: app.miad.countdown.data.DhikrItem
+    ): Bitmap {
+        val w = 1080
+        val h = 1920
+        val d = 3.0f
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val palette = config.theme.resolvePalette(context)
+        val accent = config.customAccentArgb ?: palette.defaultAccent
+        val phase = ThemeArtworkRenderer.currentDayPhase()
+
+        val bold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD
+        val medium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: Typeface.DEFAULT
+
+        val topColor = ThemeArtworkRenderer.applyDaylightTint(
+            palette.bgTop, palette.isLight, config.daylightAdaptive, phase
+        )
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, h.toFloat(), topColor, palette.bgBottom, Shader.TileMode.CLAMP)
+        })
+        ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
+        ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, 0.5f, d)
+
+        val cx = w / 2f
+        val mainPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = bold
+            textSize = 62f
+            color = palette.primaryText
+            textAlign = Paint.Align.CENTER
+        }
+        drawMultilineCentered(canvas, dhikr.text(config.isArabic), cx, 860f, 860f, mainPaint)
+
+        canvas.drawText(
+            dhikr.source(config.isArabic),
+            cx, 1220f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 36f
+                color = accent
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        canvas.drawText(
+            if (config.isArabic) "ميعاد · أذكار" else "MIAD · ADHKAR",
+            cx, 1780f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = bold
+                textSize = 28f
+                color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 120)
+                letterSpacing = 0.2f
+                textAlign = Paint.Align.CENTER
+            }
+        )
+        return bitmap
+    }
+
+    private fun drawMultilineCentered(
+        canvas: Canvas,
+        text: String,
+        cx: Float,
+        startY: Float,
+        maxWidth: Float,
+        paint: TextPaint
+    ) {
+        val words = text.split(" ")
+        val lines = mutableListOf<String>()
+        var current = ""
+        for (word in words) {
+            val test = if (current.isEmpty()) word else "$current $word"
+            if (paint.measureText(test) <= maxWidth) {
+                current = test
+            } else {
+                if (current.isNotEmpty()) lines.add(current)
+                current = word
+            }
+        }
+        if (current.isNotEmpty()) lines.add(current)
+        val lineH = paint.textSize * 1.48f
+        lines.forEachIndexed { idx, line ->
+            canvas.drawText(line, cx, startY + idx * lineH, paint)
+        }
     }
 }

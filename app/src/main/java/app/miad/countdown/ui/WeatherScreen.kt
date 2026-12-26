@@ -105,6 +105,7 @@ fun WeatherScreen(
     countdownConfig: MiadConfig,
     weatherConfig: WeatherWidgetConfig,
     onSwitchToCountdown: () -> Unit,
+    onSwitchToAdhkar: () -> Unit,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -203,25 +204,48 @@ fun WeatherScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSwitchToCountdown()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = primaryText, modifier = Modifier.size(15.dp))
-                    Text(
-                        text = if (isArabic) "العدّاد" else "Countdown",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = primaryText
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwitchToCountdown()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.Schedule, contentDescription = null, tint = primaryText, modifier = Modifier.size(15.dp))
+                        Text(
+                            text = if (isArabic) "العدّاد" else "Countdown",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = primaryText
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwitchToAdhkar()
+                            }
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+                        Text(
+                            text = if (isArabic) "أذكار" else "Adhkar",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = primaryText
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
