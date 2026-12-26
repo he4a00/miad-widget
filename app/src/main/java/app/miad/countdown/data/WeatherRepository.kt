@@ -223,17 +223,20 @@ class WeatherRepository(private val context: Context) {
         }
 
         var targetCity = city
-        if (city.isGps && hasLocationPermission(context)) {
-            val loc = getBestLastKnownLocation(context)
-            if (loc != null) {
-                val resolvedName = reverseGeocodeCity(context, loc.latitude, loc.longitude)
-                    .ifBlank { city.name }
-                targetCity = city.copy(
-                    name = resolvedName,
-                    latitude = loc.latitude,
-                    longitude = loc.longitude
-                )
-                addOrSelectCity(targetCity)
+        if (city.isGps) {
+            val isAr = MiadPreferences.getInstance(context).readConfig().isArabic
+            when (val res = LocationHelper.detectCurrentLocation(context, isAr, allowIpFallback = true)) {
+                is LocationDetectionResult.Success -> {
+                    targetCity = city.copy(
+                        name = res.cityName,
+                        region = res.region,
+                        country = res.country,
+                        latitude = res.latitude,
+                        longitude = res.longitude
+                    )
+                    addOrSelectCity(targetCity)
+                }
+                else -> Unit
             }
         }
 

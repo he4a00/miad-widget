@@ -120,9 +120,9 @@ object WidgetBitmapRenderer {
             canvas, rect, config.surfaceFinish, palette, accent, d
         )
 
-        // Living vector artwork evolving with progress + daylight + real weather
+        // Living Nano Banana painting + smart auto-scrim + weather atmosphere
         ThemeArtworkRenderer.drawLivingMotif(
-            canvas, rect, config, palette, accent, snapshot.progress, d,
+            context, canvas, rect, config, palette, accent, snapshot.progress, d,
             weather = weather
         )
 

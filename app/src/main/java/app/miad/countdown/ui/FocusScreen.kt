@@ -158,7 +158,7 @@ fun FocusScreen(
                     config.customAccentArgb ?: palette.defaultAccent, density
                 )
                 ThemeArtworkRenderer.drawLivingMotif(
-                    canvas.nativeCanvas, rect, config, palette,
+                    context, canvas.nativeCanvas, rect, config, palette,
                     config.customAccentArgb ?: palette.defaultAccent,
                     snapshot.progress, density, animPhase, nowMillis, weather
                 )

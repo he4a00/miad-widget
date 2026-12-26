@@ -86,6 +86,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -98,6 +99,8 @@ import app.miad.countdown.data.AppLanguage
 import app.miad.countdown.data.CitySearchResult
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.FullWeatherReport
+import app.miad.countdown.data.LocationDetectionResult
+import app.miad.countdown.data.LocationHelper
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.MiadPreferences
 import app.miad.countdown.data.NumeralStyle
@@ -115,6 +118,7 @@ import app.miad.countdown.ui.theme.MiadTheme
 import app.miad.countdown.widget.MiadAlarmScheduler
 import app.miad.countdown.widget.MiadWeatherWidgetProvider
 import app.miad.countdown.widget.MiadWidgetProvider
+import app.miad.countdown.widget.ThemeArtworkRenderer
 import app.miad.countdown.widget.WeatherAlertScheduler
 import app.miad.countdown.widget.WeatherWidgetRenderer
 import app.miad.countdown.widget.WeatherWidgetSizeMode
@@ -689,6 +693,14 @@ private fun ThemesPanel(
         onCheckedChange = { onChange(config.copy(daylightAdaptive = it)) }
     )
 
+    SliderRow(
+        label = if (isArabic) "وضوح اللوحة الفنية" else "Art Visibility",
+        valueText = "${(config.artVisibility * 100).toInt()}%",
+        value = config.artVisibility,
+        range = 0.0f..1.0f,
+        onValueChange = { onChange(config.copy(artVisibility = it)) }
+    )
+
     SectionLabel(if (isArabic) "لون التمييز" else "Accent Color")
     AccentSwatchRow(
         selectedArgb = config.customAccentArgb ?: config.theme.defaultAccent,
@@ -719,29 +731,72 @@ private fun WeatherStudioPanel(
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<CitySearchResult>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    var locationStatus by remember { mutableStateOf<String?>(null) }
+    var gpsDisabledPrompt by remember { mutableStateOf(false) }
+
+    // Live debounced search-as-you-type
+    LaunchedEffect(searchQuery) {
+        val q = searchQuery.trim()
+        if (q.length < 2) {
+            searchResults = emptyList()
+            return@LaunchedEffect
+        }
+        delay(360L)
+        searchResults = weatherRepo.searchCities(q, isArabic)
+    }
+
+    val runFullLocationDetection = {
+        loading = true
+        gpsDisabledPrompt = false
+        locationStatus = if (isArabic) "جاري التقاط موقعك..." else "Detecting your location..."
+        scope.launch {
+            when (val res = LocationHelper.detectCurrentLocation(context, isArabic, allowIpFallback = true)) {
+                is LocationDetectionResult.Success -> {
+                    val gpsCity = SavedCity(
+                        id = WeatherRepository.GPS_CITY_ID,
+                        name = res.cityName,
+                        region = res.region,
+                        country = res.country,
+                        latitude = res.latitude,
+                        longitude = res.longitude,
+                        isGps = true
+                    )
+                    val updated = weatherRepo.addOrSelectCity(gpsCity)
+                    onCitiesChanged(updated)
+                    onWeatherConfigChange(weatherConfig.copy(activeCityId = gpsCity.id))
+                    val fresh = weatherRepo.fetchFullReport(gpsCity, force = true)
+                    onReportUpdated(fresh)
+                    locationStatus = if (res.usedIpFallback) {
+                        if (isArabic) "تم التحديد عبر الشبكة: ${res.cityName} ✓" else "Detected via network: ${res.cityName} ✓"
+                    } else {
+                        if (isArabic) "تم التحديد عبر GPS: ${res.cityName} ✓" else "Detected via GPS: ${res.cityName} ✓"
+                    }
+                    gpsDisabledPrompt = !LocationHelper.isLocationEnabled(context)
+                }
+                is LocationDetectionResult.LocationServicesDisabled -> {
+                    gpsDisabledPrompt = true
+                    locationStatus = if (isArabic) "خدمة الموقع (GPS) مغلقة على الجهاز" else "Device GPS is turned off"
+                }
+                is LocationDetectionResult.PermissionDenied -> {
+                    locationStatus = if (isArabic) "لم يتم منح إذن الموقع" else "Location permission denied"
+                }
+                is LocationDetectionResult.Error -> {
+                    locationStatus = res.message
+                }
+            }
+            loading = false
+        }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms.values.any { it }
         if (granted) {
-            weatherRepo.setUseGps(true)
-            val updated = weatherRepo.readSavedCities()
-            onCitiesChanged(updated)
-            val active = weatherRepo.getActiveCity()
-            onWeatherConfigChange(weatherConfig.copy(activeCityId = active.id))
-            loading = true
-            scope.launch {
-                val fresh = weatherRepo.fetchFullReport(active, force = true)
-                onCitiesChanged(weatherRepo.readSavedCities())
-                onReportUpdated(fresh)
-                loading = false
-            }
+            runFullLocationDetection()
         } else {
-            Toast.makeText(
-                context,
-                if (isArabic) "ابحث عن مدينتك يدوياً بالأسفل" else "Search your city manually below",
-                Toast.LENGTH_SHORT
-            ).show()
+            // Still offer network detection or manual quick-pick
+            locationStatus = if (isArabic) "يمكنك اختيار مدينتك من القائمة أو البحث أدناه" else "Pick a quick city or search below"
         }
     }
 
@@ -900,43 +955,111 @@ private fun WeatherStudioPanel(
         }
     }
 
-    // GPS Auto-detect
+    // GPS Auto-detect button (Fine + Coarse + IP fallback)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(StudioSurface)
-            .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+            .background(StudioInk)
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (WeatherRepository.hasLocationPermission(context)) {
-                    weatherRepo.setUseGps(true)
-                    val updated = weatherRepo.readSavedCities()
-                    onCitiesChanged(updated)
-                    val active = weatherRepo.getActiveCity()
-                    onWeatherConfigChange(weatherConfig.copy(activeCityId = active.id))
-                    loading = true
-                    scope.launch {
-                        val fresh = weatherRepo.fetchFullReport(active, force = true)
-                        onCitiesChanged(weatherRepo.readSavedCities())
-                        onReportUpdated(fresh)
-                        loading = false
-                    }
+                if (LocationHelper.hasAnyLocationPermission(context)) {
+                    runFullLocationDetection()
                 } else {
-                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
                 }
             }
-            .padding(vertical = 11.dp),
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = StudioInk, modifier = Modifier.size(16.dp))
+        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = StudioBg, modifier = Modifier.size(17.dp))
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = if (isArabic) "تحديد الموقع تلقائياً (GPS)" else "Add Current Location (GPS)",
-            style = MaterialTheme.typography.labelLarge,
-            color = StudioInk
+            text = if (loading) {
+                if (isArabic) "جاري تحديد موقعك..." else "Detecting location..."
+            } else {
+                if (isArabic) "تحديد موقعي الحالي (GPS)" else "Detect My Location (GPS)"
+            },
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = StudioBg
         )
+    }
+
+    if (locationStatus != null) {
+        Text(
+            text = locationStatus ?: "",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color(0xFF6EE7B7)
+        )
+    }
+
+    if (gpsDisabledPrompt) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0x22F59E0B))
+                .border(1.dp, Color(0x66F59E0B), RoundedCornerShape(12.dp))
+                .clickable { LocationHelper.openLocationSettings(context) }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isArabic) "GPS مغلق — اضغط لتفعيله من الإعدادات" else "GPS is off — tap to open Location Settings",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFFCD34D),
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (isArabic) "تفعيل" else "Enable",
+                style = MaterialTheme.typography.labelLarge,
+                color = Color(0xFFFCD34D)
+            )
+        }
+    }
+
+    // Quick-Pick Egypt & Popular Cities
+    SectionLabel(if (isArabic) "اختيار سريع للمدن" else "Quick-Pick Cities")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        LocationHelper.quickPickCities(isArabic).forEach { qp ->
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(StudioSurface)
+                    .border(1.dp, StudioBorder, RoundedCornerShape(100.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val updated = weatherRepo.addOrSelectCity(qp)
+                        onCitiesChanged(updated)
+                        onWeatherConfigChange(weatherConfig.copy(activeCityId = qp.id))
+                        loading = true
+                        scope.launch {
+                            val fresh = weatherRepo.fetchFullReport(qp, force = true)
+                            onReportUpdated(fresh)
+                            loading = false
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = qp.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = StudioInk
+                )
+            }
+        }
     }
 
     // Search & Add City
@@ -1356,21 +1479,31 @@ private fun ThemeGrid(
                             }
                             .padding(8.dp)
                     ) {
+                        val thumbRes = ThemeArtworkRenderer.paintingResFor(theme, isDay = false)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(34.dp)
+                                .height(42.dp)
                                 .clip(RoundedCornerShape(9.dp))
                                 .background(Brush.verticalGradient(listOf(Color(theme.bgTop), Color(theme.bgBottom))))
                                 .border(1.dp, Color(theme.borderTop), RoundedCornerShape(9.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(11.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(theme.defaultAccent))
-                            )
+                            if (thumbRes != null) {
+                                Image(
+                                    painter = painterResource(id = thumbRes),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(theme.defaultAccent))
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(

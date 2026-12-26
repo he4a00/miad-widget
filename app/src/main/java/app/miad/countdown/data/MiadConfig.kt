@@ -380,6 +380,7 @@ data class MiadConfig(
     val progressStyle: ProgressStyle = ProgressStyle.TICK_TIMELINE,
     val customAccentArgb: Int? = null,
     val glassOpacity: Float = 0.94f,
+    val artVisibility: Float = 0.85f,
     val cornerRadiusDp: Float = 30f,
     val heroBold: Boolean = true,
     val minimalMode: Boolean = false,

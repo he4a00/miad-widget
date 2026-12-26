@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
@@ -63,14 +65,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -78,6 +84,8 @@ import androidx.compose.ui.unit.sp
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.FullWeatherReport
 import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.data.RadarMapResult
+import app.miad.countdown.data.RadarRepository
 import app.miad.countdown.data.SavedCity
 import app.miad.countdown.data.WeatherAdvisor
 import app.miad.countdown.data.WeatherRepository
@@ -173,7 +181,7 @@ fun WeatherScreen(
                     effective.customAccentArgb ?: palette.defaultAccent, density
                 )
                 ThemeArtworkRenderer.drawLivingMotif(
-                    canvas.nativeCanvas, rect, effective.copy(showWeather = true), palette,
+                    context, canvas.nativeCanvas, rect, effective.copy(showWeather = true), palette,
                     effective.customAccentArgb ?: palette.defaultAccent,
                     currentReport?.sunProgress() ?: 0.5f, density, animPhase,
                     weather = currentReport?.toSnapshot()
@@ -338,7 +346,7 @@ private fun CityWeatherPage(
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Hero Temperature Block
+        // 1. Hero Temperature Block with bespoke 3D Weather Icon
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -358,17 +366,24 @@ private fun CityWeatherPage(
                     color = primaryText
                 )
             }
+            Spacer(modifier = Modifier.height(6.dp))
+            Image(
+                painter = painterResource(id = report.condition.iconResId(report.isDay)),
+                contentDescription = report.conditionLabel(isArabic),
+                modifier = Modifier.size(72.dp),
+                contentScale = ContentScale.Fit
+            )
             Text(
                 text = report.displayTemp(config.tempUnit, config.numeralStyle),
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 96.sp,
-                    lineHeight = 98.sp,
+                    fontSize = 92.sp,
+                    lineHeight = 94.sp,
                     fontWeight = if (config.heroBold) FontWeight.Bold else FontWeight.Medium
                 ),
                 color = primaryText
             )
             Text(
-                text = "${report.condition.glyph(report.isDay)}  ${report.conditionLabel(isArabic)}",
+                text = report.conditionLabel(isArabic),
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                 color = accent
             )
@@ -436,7 +451,12 @@ private fun CityWeatherPage(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (idx == 0) accent else secondaryText
                             )
-                            Text(text = pt.condition.glyph(pt.isDay), fontSize = 16.sp)
+                            Image(
+                                painter = painterResource(id = pt.condition.iconResId(pt.isDay)),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                contentScale = ContentScale.Fit
+                            )
                             Text(
                                 text = formatTempValue(pt.tempC, config.tempUnit, config.numeralStyle),
                                 style = MaterialTheme.typography.labelLarge,
@@ -479,7 +499,12 @@ private fun CityWeatherPage(
                                 color = primaryText,
                                 modifier = Modifier.width(64.dp)
                             )
-                            Text(text = day.condition.glyph(true), fontSize = 16.sp)
+                            Image(
+                                painter = painterResource(id = day.condition.iconResId(true)),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                contentScale = ContentScale.Fit
+                            )
                             Text(
                                 text = formatTempValue(day.minTempC, config.tempUnit, config.numeralStyle),
                                 style = MaterialTheme.typography.labelMedium,
@@ -519,6 +544,18 @@ private fun CityWeatherPage(
                 }
             }
         }
+
+        // 4.5 Live RainViewer Precipitation Radar Map Card
+        LiveRadarCard(
+            city = city,
+            isArabic = isArabic,
+            numeralStyle = config.numeralStyle,
+            accent = accent,
+            primaryText = primaryText,
+            secondaryText = secondaryText,
+            cardBg = cardBg,
+            cardBorder = cardBorder
+        )
 
         // 5. Live Sun & Moon Trajectory Arc Card
         WeatherCard(cardBg, cardBorder) {
@@ -786,5 +823,84 @@ private fun TopIconPill(
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun LiveRadarCard(
+    city: SavedCity,
+    isArabic: Boolean,
+    numeralStyle: app.miad.countdown.data.NumeralStyle,
+    accent: Color,
+    primaryText: Color,
+    secondaryText: Color,
+    cardBg: Color,
+    cardBorder: Color
+) {
+    var radar by remember(city.id) { mutableStateOf<RadarMapResult?>(null) }
+    var loading by remember(city.id) { mutableStateOf(true) }
+
+    LaunchedEffect(city.id, city.latitude, city.longitude) {
+        loading = true
+        radar = RadarRepository.fetchRadarMap(city.latitude, city.longitude, accent.toArgb())
+        loading = false
+    }
+
+    WeatherCard(cardBg, cardBorder) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Rounded.Radar, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
+                Text(
+                    text = if (isArabic) "رادار الأمطار المباشر" else "Live Precipitation Radar",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = secondaryText
+                )
+            }
+            val ts = radar?.radarTimestampMillis?.let { WeatherAdvisor.formatClockTime(it, numeralStyle) }
+            if (ts != null) {
+                Text(
+                    text = ts,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(172.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF0D111A))
+                .border(1.dp, cardBorder, RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            val res = radar
+            if (res != null) {
+                Image(
+                    bitmap = res.bitmap.asImageBitmap(),
+                    contentDescription = "Weather Radar",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(
+                    text = if (loading) {
+                        if (isArabic) "جاري تحميل خريطة الرادار..." else "Loading live radar..."
+                    } else {
+                        if (isArabic) "تعذر تحميل الرادار حالياً" else "Radar unavailable right now"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = primaryText.copy(alpha = 0.7f)
+                )
+            }
+        }
     }
 }

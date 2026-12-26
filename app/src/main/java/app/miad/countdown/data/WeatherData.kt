@@ -39,6 +39,16 @@ enum class WeatherCondition(
         STORM -> "⛈"
     }
 
+    fun iconResId(isDay: Boolean): Int = when (this) {
+        CLEAR -> if (isDay) app.miad.countdown.R.drawable.ic_weather_sun else app.miad.countdown.R.drawable.ic_weather_moon
+        PARTLY_CLOUDY -> if (isDay) app.miad.countdown.R.drawable.ic_weather_partly else app.miad.countdown.R.drawable.ic_weather_cloud
+        CLOUDY -> app.miad.countdown.R.drawable.ic_weather_cloud
+        FOG -> app.miad.countdown.R.drawable.ic_weather_fog
+        RAIN -> app.miad.countdown.R.drawable.ic_weather_rain
+        SNOW -> app.miad.countdown.R.drawable.ic_weather_snow
+        STORM -> app.miad.countdown.R.drawable.ic_weather_storm
+    }
+
     companion object {
         fun fromId(id: String?): WeatherCondition =
             entries.firstOrNull { it.id == id } ?: CLEAR

@@ -65,6 +65,7 @@ class MiadPreferences(context: Context) {
             ),
             customAccentArgb = customAccent,
             glassOpacity = prefs.getFloat(KEY_OPACITY, 0.94f).coerceIn(0.45f, 1.0f),
+            artVisibility = prefs.getFloat(KEY_ART_VISIBILITY, 0.85f).coerceIn(0.0f, 1.0f),
             cornerRadiusDp = prefs.getFloat(KEY_CORNER_RADIUS, 30f).coerceIn(10f, 44f),
             heroBold = prefs.getBoolean(KEY_HERO_BOLD, true),
             minimalMode = prefs.getBoolean(KEY_MINIMAL_MODE, false),
@@ -100,6 +101,7 @@ class MiadPreferences(context: Context) {
             .putBoolean(KEY_HAS_CUSTOM_ACCENT, config.customAccentArgb != null)
             .putInt(KEY_CUSTOM_ACCENT, config.customAccentArgb ?: config.theme.defaultAccent)
             .putFloat(KEY_OPACITY, config.glassOpacity.coerceIn(0.45f, 1.0f))
+            .putFloat(KEY_ART_VISIBILITY, config.artVisibility.coerceIn(0.0f, 1.0f))
             .putFloat(KEY_CORNER_RADIUS, config.cornerRadiusDp.coerceIn(10f, 44f))
             .putBoolean(KEY_HERO_BOLD, config.heroBold)
             .putBoolean(KEY_MINIMAL_MODE, config.minimalMode)
@@ -137,6 +139,7 @@ class MiadPreferences(context: Context) {
         private const val KEY_HAS_CUSTOM_ACCENT = "has_custom_accent"
         private const val KEY_CUSTOM_ACCENT = "custom_accent_argb"
         private const val KEY_OPACITY = "glass_opacity"
+        private const val KEY_ART_VISIBILITY = "art_visibility"
         private const val KEY_CORNER_RADIUS = "corner_radius_dp"
         private const val KEY_HERO_BOLD = "hero_bold"
         private const val KEY_MINIMAL_MODE = "minimal_mode"

@@ -71,7 +71,7 @@ object PosterCardExporter {
         })
         ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
         ThemeArtworkRenderer.drawLivingMotif(
-            canvas, rect, config, palette, accent, snapshot.progress, d,
+            context, canvas, rect, config, palette, accent, snapshot.progress, d,
             weather = weather
         )
 
@@ -212,12 +212,17 @@ object PosterCardExporter {
         })
         ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, effective.surfaceFinish, palette, accent, d)
         ThemeArtworkRenderer.drawLivingMotif(
-            canvas, rect, effective.copy(showWeather = true), palette, accent,
+            context, canvas, rect, effective.copy(showWeather = true), palette, accent,
             report.sunProgress(), d, weather = report.toSnapshot()
         )
 
         val cx = w / 2f
-        canvas.drawText(report.cityName, cx, 490f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val iconSize = 180f
+        ThemeArtworkRenderer.drawWeatherIcon(
+            context, canvas, report.condition, report.isDay,
+            RectF(cx - iconSize / 2f, 260f, cx + iconSize / 2f, 260f + iconSize)
+        )
+        canvas.drawText(report.cityName, cx, 500f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = medium
             textSize = 54f
             color = palette.primaryText
