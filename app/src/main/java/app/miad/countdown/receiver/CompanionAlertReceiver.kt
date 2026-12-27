@@ -82,6 +82,17 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                 val body = if (isArabic) prayer.sunnahDhikrAr else prayer.sunnahDhikrEn
                 showNotification(context, 7200 + prayer.ordinal, title, body, MainActivity.DEST_PRAYER)
             }
+
+            CompanionAlertScheduler.KIND_AYAH -> {
+                val ayah = app.miad.countdown.data.QuranAyahRepository.getInstance(context).nextNotificationAyah()
+                val title = if (isArabic) {
+                    "آية اليوم · ${ayah.reference(true)}"
+                } else {
+                    "Daily Ayah · ${ayah.reference(false)}"
+                }
+                val body = "﴿ ${ayah.textAr} ﴾\n${ayah.tafsir(isArabic)}"
+                showNotification(context, 7300, title, body, MainActivity.DEST_ADHKAR)
+            }
         }
 
         // Reschedule next occurrence cleanly

@@ -42,6 +42,7 @@ class MiadAdhkarWidgetProvider : AppWidgetProvider() {
                 val repo = AdhkarRepository.getInstance(context)
                 val nextCount = repo.readTasbihCount() + 1
                 repo.saveTasbihCount(nextCount)
+                app.miad.countdown.data.StructuredAdhkarRepository.getInstance(context).recordTasbihActivity()
                 app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, nextCount % 33 == 0)
                 updateAllWidgets(context)
             }

@@ -46,13 +46,38 @@ class StructuredAdhkarRepository private constructor(context: Context) {
         val key = "${todayKey()}_${period.name}_${item.id}"
         prefs.edit().putInt(key, next).apply()
 
-        // Check if entire period is now completed to record daily streak!
+        // Check if entire period is now completed to record daily streak & heatmap!
         val allItems = itemsFor(period)
         val allDone = allItems.all { readRemaining(period, it.id, it.targetCount) == 0 }
         if (allDone) {
             recordDailyCompletion()
+            recordHeatmapBit(if (period == AdhkarPeriod.MORNING) BIT_MORNING else BIT_EVENING)
         }
         return next
+    }
+
+    fun recordTasbihActivity() {
+        recordHeatmapBit(BIT_TASBIH)
+    }
+
+    /**
+     * Returns 30 daily intensity levels (0..3) ordered from 29 days ago to today.
+     * Level = count of completed daily rituals (Morning Adhkar, Evening Adhkar, Tasbih).
+     */
+    fun readLast30DaysActivity(): List<Int> {
+        return (29 downTo 0).map { offset ->
+            val key = "heatmap_${dayKeyOffset(-offset)}"
+            val mask = prefs.getInt(key, 0)
+            Integer.bitCount(mask).coerceIn(0, 3)
+        }
+    }
+
+    private fun recordHeatmapBit(bit: Int) {
+        val key = "heatmap_${todayKey()}"
+        val current = prefs.getInt(key, 0)
+        if ((current and bit) == 0) {
+            prefs.edit().putInt(key, current or bit).apply()
+        }
     }
 
     fun resetPeriod(period: AdhkarPeriod) {
@@ -94,6 +119,9 @@ class StructuredAdhkarRepository private constructor(context: Context) {
         private const val PREFS_NAME = "miad_structured_adhkar_prefs"
         private const val KEY_LAST_STREAK_DAY = "last_streak_day"
         private const val KEY_STREAK_COUNT = "streak_count"
+        private const val BIT_MORNING = 1
+        private const val BIT_EVENING = 2
+        private const val BIT_TASBIH = 4
 
         @Volatile
         private var instance: StructuredAdhkarRepository? = null

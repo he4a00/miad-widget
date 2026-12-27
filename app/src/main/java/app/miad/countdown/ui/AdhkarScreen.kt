@@ -297,9 +297,132 @@ fun AdhkarScreen(
                     }
                 }
 
+                // 1b. Offline Daily Quran Ayah + Tafsir & Adjustable Notification Frequency (آية اليوم)
+                val ayahRepo = remember { app.miad.countdown.data.QuranAyahRepository.getInstance(context) }
+                var ayahTick by remember { mutableIntStateOf(0) }
+                val currentAyah = remember(ayahTick) { ayahRepo.currentAyah() }
+                var ayahNotifCount by remember { mutableIntStateOf(ayahRepo.readDailyNotificationCount()) }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (isArabic) "آيَةُ الْيَوْمِ وَتَدَبُّرُهَا" else "AYAH OF THE DAY & TAFSIR",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = secondaryText
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "﴿ ${currentAyah.textAr} ﴾",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 20.sp,
+                            lineHeight = 35.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = primaryText,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = currentAyah.reference(isArabic),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = currentAyah.tafsir(isArabic),
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                        color = secondaryText,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        NavPill(
+                            icon = Icons.Rounded.Shuffle,
+                            label = if (isArabic) "آية أخرى" else "Another Ayah",
+                            bg = accent.copy(alpha = 0.22f),
+                            border = accent.copy(alpha = 0.55f),
+                            tint = primaryText,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                ayahRepo.shuffleNext()
+                                ayahTick++
+                            }
+                        )
+                        NavPill(
+                            icon = Icons.Rounded.Share,
+                            label = if (isArabic) "مشاركة آية" else "Share Ayah",
+                            bg = cardBg,
+                            border = cardBorder,
+                            tint = primaryText,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                PosterCardExporter.shareAyahPosterCard(context, config, currentAyah)
+                            }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = if (isArabic) "إشعارات آية عشوائية يومياً" else "Daily Random Ayah Notifications",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = secondaryText
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(0, 1, 2, 3, 5).forEach { freq ->
+                            val selected = ayahNotifCount == freq
+                            val label = if (freq == 0) {
+                                if (isArabic) "إيقاف" else "Off"
+                            } else {
+                                val fStr = CountdownCalculator.applyNumeralStyle(freq.toString(), config.numeralStyle)
+                                if (isArabic) "$fStr×" else "${fStr}x"
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
+                                    .border(
+                                        1.dp,
+                                        if (selected) accent else cardBorder,
+                                        RoundedCornerShape(100.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        ayahNotifCount = freq
+                                        ayahRepo.saveDailyNotificationCount(freq)
+                                        app.miad.countdown.widget.CompanionAlertScheduler.rescheduleAll(context)
+                                    }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) primaryText else secondaryText
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 2. Calm Digital Tasbih Counter (المسبحة الهادئة)
                 var confirmResetTasbih by remember { mutableStateOf(false) }
                 var pendingDeleteItem by remember { mutableStateOf<DhikrItem?>(null) }
+                val structuredRepo = remember { app.miad.countdown.data.StructuredAdhkarRepository.getInstance(context) }
+                var heatmapVersion by remember { mutableIntStateOf(0) }
 
                 val targetSweep = if (tasbihCount > 0 && tasbihCount % 33 == 0) 360f else 360f * ((tasbihCount % 33) / 33f)
                 val animatedSweep by androidx.compose.animation.core.animateFloatAsState(
@@ -318,6 +441,8 @@ fun AdhkarScreen(
                             val nextCount = tasbihCount + 1
                             tasbihCount = nextCount
                             repo.saveTasbihCount(nextCount)
+                            structuredRepo.recordTasbihActivity()
+                            heatmapVersion++
                             val cycleDone = nextCount % 33 == 0
                             app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, cycleDone)
                             if (cycleDone) {
@@ -403,6 +528,78 @@ fun AdhkarScreen(
                             color = primaryText
                         )
                     }
+                }
+
+                // 2b. Calm 30-Day Consistency Heatmap (سجل الاستمرارية)
+                val heatmapDays = remember(heatmapVersion) { structuredRepo.readLast30DaysActivity() }
+                val activeDaysCount = heatmapDays.count { it > 0 }
+                val activeDaysStr = CountdownCalculator.applyNumeralStyle(activeDaysCount.toString(), config.numeralStyle)
+                val thirtyStr = CountdownCalculator.applyNumeralStyle("30", config.numeralStyle)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isArabic) "سجل الاستمرارية · آخر $thirtyStr يوماً" else "30-Day Consistency",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = primaryText
+                        )
+                        Text(
+                            text = if (isArabic) "$activeDaysStr / $thirtyStr يوم" else "$activeDaysStr / $thirtyStr days",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent
+                        )
+                    }
+
+                    // 3 rows x 10 columns calm intensity grid
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (rowIdx in 0 until 3) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                for (colIdx in 0 until 10) {
+                                    val idx = rowIdx * 10 + colIdx
+                                    val level = heatmapDays.getOrElse(idx) { 0 }
+                                    val isToday = idx == 29
+                                    val cellColor = when (level) {
+                                        0 -> cardBorder.copy(alpha = 0.55f)
+                                        1 -> accent.copy(alpha = 0.34f)
+                                        2 -> accent.copy(alpha = 0.64f)
+                                        else -> accent
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(18.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(cellColor)
+                                            .then(
+                                                if (isToday) Modifier.border(1.dp, primaryText.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                                                else Modifier
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = if (isArabic) "تُضاء الخانات تلقائياً عند إتمام أذكار الصباح أو المساء أو التسبيح" else "Lights up automatically with Morning/Evening Adhkar & Tasbih",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryText
+                    )
                 }
 
                 // 3. Category Filter Pills (syncs all 3 Dhikr widgets!)

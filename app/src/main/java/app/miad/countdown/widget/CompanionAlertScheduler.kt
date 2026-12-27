@@ -19,10 +19,12 @@ object CompanionAlertScheduler {
     const val KIND_MORNING_BRIEF = "morning_brief"
     const val KIND_EVENING_BRIEF = "evening_brief"
     const val KIND_PRAYER = "prayer_reminder"
+    const val KIND_AYAH = "daily_ayah"
 
     private const val REQ_MORNING = 7101
     private const val REQ_EVENING = 7102
     private const val REQ_PRAYER_BASE = 7200
+    private const val REQ_AYAH_BASE = 7300
 
     fun rescheduleAll(context: Context) {
         val prayerConfig = PrayerRepository.getInstance(context).readConfig()
@@ -79,6 +81,35 @@ object CompanionAlertScheduler {
                 if (triggerAt != null) {
                     scheduleOneShot(context, reqCode, triggerAt, KIND_PRAYER, prayer.name)
                 }
+            } else {
+                cancelAlarm(context, reqCode)
+            }
+        }
+
+        // 4. Configurable Offline Daily Quran Ayah Notifications (0, 1, 2, 3, or 5 times/day)
+        val ayahFreq = app.miad.countdown.data.QuranAyahRepository.getInstance(context).readDailyNotificationCount()
+        val slots: List<Pair<Int, Int>> = when (ayahFreq) {
+            1 -> listOf(11 to 0)
+            2 -> listOf(10 to 0, 18 to 30)
+            3 -> listOf(9 to 30, 14 to 30, 20 to 30)
+            5 -> listOf(8 to 30, 11 to 30, 14 to 30, 17 to 30, 21 to 0)
+            else -> emptyList()
+        }
+        for (idx in 0 until 5) {
+            val reqCode = REQ_AYAH_BASE + idx
+            if (idx < slots.size) {
+                val (hour, minute) = slots[idx]
+                val cal = Calendar.getInstance().apply {
+                    timeInMillis = now
+                    set(Calendar.HOUR_OF_DAY, hour)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                    if (timeInMillis <= now + 30_000L) {
+                        add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                }
+                scheduleOneShot(context, reqCode, cal.timeInMillis, KIND_AYAH, null)
             } else {
                 cancelAlarm(context, reqCode)
             }

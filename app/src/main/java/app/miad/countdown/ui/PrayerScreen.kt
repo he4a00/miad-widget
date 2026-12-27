@@ -249,7 +249,19 @@ fun PrayerScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Minimal top bar: City pill + Edit
+            var showQiblaSheet by remember { mutableStateOf(false) }
+            if (showQiblaSheet) {
+                QiblaCompassDialog(
+                    cityName = schedule.cityName,
+                    latitude = activeCity.latitude,
+                    longitude = activeCity.longitude,
+                    config = config,
+                    accent = accent,
+                    onDismiss = { showQiblaSheet = false }
+                )
+            }
+
+            // Minimal top bar: City pill + Qibla pill + Edit
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -274,24 +286,55 @@ fun PrayerScreen(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenStudio()
-                        },
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Prayer Settings",
-                        tint = primaryText,
-                        modifier = Modifier.size(17.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showQiblaSheet = true
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Rounded.Explore,
+                            contentDescription = "Qibla",
+                            tint = accent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (isArabic) "القبلة" else "Qibla",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = primaryText
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, CircleShape)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenStudio()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Prayer Settings",
+                            tint = primaryText,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
             }
 

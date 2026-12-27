@@ -5,9 +5,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import app.miad.countdown.data.MiadPreferences
 import app.miad.countdown.data.WeatherRepository
 import app.miad.countdown.ui.MiadApp
@@ -45,7 +49,59 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MiadApp(initialDestination = startDestination)
+            var showSplash by androidx.compose.runtime.remember { mutableStateOf(true) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(520L)
+                showSplash = false
+            }
+            androidx.compose.foundation.layout.Box(
+                modifier = androidx.compose.ui.Modifier.fillMaxSize()
+            ) {
+                MiadApp(initialDestination = startDestination)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showSplash,
+                    exit = androidx.compose.animation.fadeOut(
+                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 360)
+                    )
+                ) {
+                    MiadSplashOverlay()
+                }
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun MiadSplashOverlay() {
+        val isArabic = androidx.compose.runtime.remember {
+            MiadPreferences.getInstance(applicationContext).readConfig().isArabic
+        }
+        val font = androidx.compose.ui.text.font.FontFamily(
+            androidx.compose.ui.text.font.Font(R.font.ibm_plex_sans_arabic_semibold, androidx.compose.ui.text.font.FontWeight.SemiBold),
+            androidx.compose.ui.text.font.Font(R.font.ibm_plex_sans_arabic_regular, androidx.compose.ui.text.font.FontWeight.Normal)
+        )
+        androidx.compose.foundation.layout.Box(
+            modifier = androidx.compose.ui.Modifier
+                .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color(0xFF0B101D)),
+            contentAlignment = androidx.compose.ui.Alignment.Center
+        ) {
+            androidx.compose.foundation.layout.Column(
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_launcher_foreground),
+                    contentDescription = "Miad",
+                    modifier = androidx.compose.ui.Modifier.size(112.dp)
+                )
+                androidx.compose.material3.Text(
+                    text = if (isArabic) "ميعاد" else "Miad",
+                    fontFamily = font,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    fontSize = androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    color = androidx.compose.ui.graphics.Color(0xFFF7EFE0)
+                )
+            }
         }
     }
 

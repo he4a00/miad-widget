@@ -399,6 +399,109 @@ object PosterCardExporter {
         return bitmap
     }
 
+    fun shareAyahPosterCard(
+        context: Context,
+        config: MiadConfig,
+        ayah: app.miad.countdown.data.QuranAyah
+    ) {
+        val bitmap = renderAyahPoster(context, config, ayah)
+        val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
+        val file = File(dir, "miad_ayah_card.png")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val title = if (config.isArabic) "مشاركة بطاقة آية" else "Share Ayah Card"
+        context.startActivity(Intent.createChooser(shareIntent, title))
+    }
+
+    private fun renderAyahPoster(
+        context: Context,
+        config: MiadConfig,
+        ayah: app.miad.countdown.data.QuranAyah
+    ): Bitmap {
+        val w = 1080
+        val h = 1920
+        val d = 3.0f
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val palette = config.theme.resolvePalette(context)
+        val accent = config.customAccentArgb ?: palette.defaultAccent
+        val phase = ThemeArtworkRenderer.currentDayPhase()
+
+        val bold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD
+        val medium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: Typeface.DEFAULT
+        val regular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
+
+        val topColor = ThemeArtworkRenderer.applyDaylightTint(
+            palette.bgTop, palette.isLight, config.daylightAdaptive, phase
+        )
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, h.toFloat(), topColor, palette.bgBottom, Shader.TileMode.CLAMP)
+        })
+        ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
+        ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, 0.5f, d)
+
+        val cx = w / 2f
+        canvas.drawText(
+            if (config.isArabic) "آيَةُ الْيَوْمِ" else "AYAH OF THE DAY",
+            cx, 620f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 32f
+                color = accent
+                letterSpacing = 0.12f
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        val ayahPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = bold
+            textSize = 60f
+            color = palette.primaryText
+            textAlign = Paint.Align.CENTER
+        }
+        drawMultilineCentered(canvas, "﴿ ${ayah.textAr} ﴾", cx, 760f, 880f, ayahPaint)
+
+        canvas.drawText(
+            ayah.reference(config.isArabic),
+            cx, 1140f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 36f
+                color = accent
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        val tafsirPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = regular
+            textSize = 34f
+            color = palette.secondaryText
+            textAlign = Paint.Align.CENTER
+        }
+        drawMultilineCentered(canvas, ayah.tafsir(config.isArabic), cx, 1250f, 840f, tafsirPaint)
+
+        canvas.drawText(
+            if (config.isArabic) "ميعاد · آية وتدبّر" else "MIAD · DAILY AYAH",
+            cx, 1780f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = bold
+                textSize = 28f
+                color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 120)
+                letterSpacing = 0.2f
+                textAlign = Paint.Align.CENTER
+            }
+        )
+        return bitmap
+    }
+
     private fun drawMultilineCentered(
         canvas: Canvas,
         text: String,
