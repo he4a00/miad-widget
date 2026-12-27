@@ -722,6 +722,144 @@ private fun StudioScreen(
                             }
                         }
 
+                        // In-App GitHub Update Checker & Release Notes
+                        val updateScope = rememberCoroutineScope()
+                        val installedVer = remember { app.miad.countdown.data.UpdateChecker.currentVersionName(context) }
+                        var checkingUpdate by remember { mutableStateOf(false) }
+                        var updateStatus by remember { mutableStateOf<String?>(null) }
+                        var availableUpdate by remember { mutableStateOf<app.miad.countdown.data.AppUpdateInfo?>(null) }
+                        var showReleaseNotes by remember { mutableStateOf(false) }
+
+                        SectionLabel(if (isArabic) "التحديثات وسجل الإصدار · v$installedVer" else "Updates & Release Notes · v$installedVer")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(StudioSurface)
+                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !checkingUpdate) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val found = availableUpdate
+                                        if (found != null && found.isUpdateAvailable) {
+                                            try {
+                                                context.startActivity(
+                                                    android.content.Intent(
+                                                        android.content.Intent.ACTION_VIEW,
+                                                        android.net.Uri.parse(found.apkUrl)
+                                                    )
+                                                )
+                                            } catch (_: Exception) { }
+                                        } else {
+                                            checkingUpdate = true
+                                            updateStatus = if (isArabic) "جاري التحقق..." else "Checking..."
+                                            updateScope.launch {
+                                                val info = app.miad.countdown.data.UpdateChecker.checkForUpdate(context)
+                                                checkingUpdate = false
+                                                availableUpdate = info
+                                                updateStatus = when {
+                                                    info == null -> if (isArabic) "تعذّر الاتصال" else "Network error"
+                                                    info.isUpdateAvailable -> if (isArabic) {
+                                                        "تحديث v${info.latestVersionName} ↗"
+                                                    } else {
+                                                        "Get v${info.latestVersionName} ↗"
+                                                    }
+                                                    else -> if (isArabic) "أحدث إصدار ✓" else "Up to date ✓"
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = updateStatus ?: (if (isArabic) "التحقق من التحديثات ↻" else "Check Updates ↻"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (availableUpdate?.isUpdateAvailable == true) Color(0xFF4ADE80) else StudioInk
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(StudioSurface)
+                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showReleaseNotes = true
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isArabic) "ما الجديد ✨" else "What's New ✨",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = StudioInk
+                                )
+                            }
+                        }
+
+                        val remoteNotes = availableUpdate?.let { if (isArabic) it.notesAr else it.notesEn }.orEmpty()
+                        if (remoteNotes.isNotBlank() && availableUpdate?.isUpdateAvailable == true) {
+                            Text(
+                                text = remoteNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFA7F3D0)
+                            )
+                        }
+
+                        if (showReleaseNotes) {
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { showReleaseNotes = false },
+                                title = {
+                                    Text(if (isArabic) "ما الجديد في ميعاد v$installedVer" else "What's New in Miad v$installedVer")
+                                },
+                                text = {
+                                    Column(
+                                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        val notes = if (isArabic) {
+                                            listOf(
+                                                "• نسخة Release موقّعة ومضغوطة بـ R8 لحجم أصغر وتشغيل أسرع.",
+                                                "• التحقق التلقائي من تحديثات GitHub من داخل الإعدادات.",
+                                                "• اختصار سريع (Quick Settings Tile) يعرض الصلاة القادمة ويفتح وضع التركيز.",
+                                                "• ثيم ألوان جهازك (Material You) المتكيّف مع الوضع الليلي والنهاري.",
+                                                "• تبديل المواعيد مباشرة من أعلى ويدجت العدّ التنازلي.",
+                                                "• ملاحظات وأيقونات ومحطات إنجاز تلقائية وبطاقة وصول للمواعيد.",
+                                                "• تنبيهات ذكية لتغيّرات طقس الغد ومشاركة أكواد ستايل الويدجت.",
+                                                "• آية اليوم وتفسيرها الميسّر بدون إنترنت + إشعارات يومية قابلة للضبط.",
+                                                "• بوصلة القبلة الحية وسجل الاستمرارية لآخر ٣٠ يوماً وأيقونة وشاشة بداية جديدة."
+                                            )
+                                        } else {
+                                            listOf(
+                                                "• Signed R8-optimized Release APK for smaller size & faster cold start.",
+                                                "• In-app GitHub Update Checker right inside Global Settings.",
+                                                "• Android Quick Settings Tile showing live next prayer + 1-tap Focus Reader.",
+                                                "• Material You adaptive Light/Dark dynamic theme.",
+                                                "• Tap-to-cycle multiple countdowns directly on the Home Screen widget.",
+                                                "• Per-countdown icons, notes, auto milestones & Arrival Share Card.",
+                                                "• Weather-reactive smart shift alerts & shareable MIAD-STYLE presets.",
+                                                "• 100% offline Daily Quran Ayah + Tafsir with adjustable daily notifications.",
+                                                "• Live Qibla Compass, 30-day consistency heatmap, new App Icon & Splash Screen."
+                                            )
+                                        }
+                                        notes.forEach { line ->
+                                            Text(
+                                                text = line,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    androidx.compose.material3.TextButton(onClick = { showReleaseNotes = false }) {
+                                        Text(if (isArabic) "حسناً" else "Done")
+                                    }
+                                }
+                            )
+                        }
+
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             val alarmMgr = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
                             val canExact = alarmMgr?.canScheduleExactAlarms() ?: true

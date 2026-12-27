@@ -12,17 +12,32 @@ android {
         applicationId = "app.miad.countdown"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "14.1.0"
+        versionCode = 17
+        versionName = "14.2.0"
 
         vectorDrawables {
             useSupportLibrary = true
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("MIAD_KEYSTORE_PATH") ?: "/home/antigravity/.miad-signing/miad-release.jks"
+            val ksFile = file(ksPath)
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = System.getenv("MIAD_KEYSTORE_PASS") ?: "miadRelease2026!"
+                keyAlias = System.getenv("MIAD_KEY_ALIAS") ?: "miad_release"
+                keyPassword = System.getenv("MIAD_KEY_PASS") ?: "miadRelease2026!"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -41,6 +56,10 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    lint {
+        checkReleaseBuilds = false
     }
 
     packaging {

@@ -1,0 +1,20 @@
+# Miad (`ميعاد`) — Release Notes
+
+## v14.2.0 (2026-12-27) — Release Polish & Updater
+- **Signed Release APK + R8 Shrinking:** Optimized, smaller release build with faster cold start and safe keep rules for all widgets, receivers, and Quick Settings Tile.
+- **In-App GitHub Update Checker:** Check for new versions right inside **Global Settings (`⚙`)** with live release notes and 1-tap direct APK download.
+- **In-App What's New (`ما الجديد`):** View release notes anytime from Global Settings.
+
+## v14.1.0 — System Integration & Creative Personalization
+- **Android Quick Settings Tile (`ميعاد`):** Live next prayer countdown in the notification shade; tap opens Focus Reader, long-press opens Prayer.
+- **Material You Adaptive Theme (`ألوان جهازك`):** Pulls live wallpaper colors on Android 12+ and automatically follows system Light/Dark mode.
+- **Interactive Countdown Widget Cycling:** Tap the top title bar on the `4×2` or `4×1` Countdown widget to cycle between saved countdowns without opening the app.
+- **Countdown Milestones, Notes & Arrival Card:** Optional emoji icon + personal note per countdown, auto-milestone chips (`50%`, `30d`, `7d`, `1d`, `Arrival 🎉`), and celebratory 1-tap Share Arrival Card.
+- **Weather-Reactive Smart Shift Alerts:** Signal-only tomorrow shift notifications (rain `≥ 50%`, strong wind `≥ 32 km/h`, or `≥ 5°C` temp swing; max 1/day, quiet hours respected).
+- **Shareable Style Presets (`MIAD-STYLE:...`):** Copy & import widget style codes in one tap inside **Studio → Themes**.
+
+## v14.0.0 — Spiritual Companion, App Icon & Splash
+- **Minimalist App Icon & Native Splash Screen:** Midnight obsidian & golden crescent adaptive icon with a calm crossfade launch screen in IBM Plex Sans Arabic.
+- **100% Offline Daily Quran Ayah + Tafsir (`آية اليوم`):** 60 curated verses with Tafsir Al-Muyassar, Share Poster Card, and adjustable random Ayah notifications (`0 / 1 / 2 / 3 / 5×` per day).
+- **Live Qibla Compass (`اتجاه القبلة`):** 1-tap compass sheet in Prayer with geomagnetic declination and haptic alignment lock.
+- **30-Day Consistency Heatmap (`سجل الاستمرارية`):** Quiet 30-day grid tracking Morning/Evening Adhkar & Tasbih activity.
