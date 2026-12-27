@@ -12,7 +12,9 @@ data class CountdownEvent(
     val startEpochMillis: Long,
     val celebrationMessage: String = MiadConfig.DEFAULT_CELEBRATION_AR,
     val customAccentArgb: Int? = null,
-    val isPrimary: Boolean = false
+    val isPrimary: Boolean = false,
+    val icon: String = "",
+    val note: String = ""
 )
 
 class CountdownEventsRepository private constructor(private val context: Context) {
@@ -27,7 +29,9 @@ class CountdownEventsRepository private constructor(private val context: Context
             startEpochMillis = primaryConfig.startEpochMillis,
             celebrationMessage = primaryConfig.celebrationMessage,
             customAccentArgb = primaryConfig.customAccentArgb,
-            isPrimary = true
+            isPrimary = true,
+            icon = prefs.getString(KEY_PRIMARY_ICON, "") ?: "",
+            note = prefs.getString(KEY_PRIMARY_NOTE, "") ?: ""
         )
         val raw = prefs.getString(KEY_EVENTS_JSON, null) ?: return listOf(primary)
         val extras = try {
@@ -45,7 +49,9 @@ class CountdownEventsRepository private constructor(private val context: Context
                             startEpochMillis = o.optLong("start", System.currentTimeMillis()),
                             celebrationMessage = o.optString("celebration", MiadConfig.DEFAULT_CELEBRATION_AR),
                             customAccentArgb = if (o.has("accent") && !o.isNull("accent")) o.getInt("accent") else null,
-                            isPrimary = false
+                            isPrimary = false,
+                            icon = o.optString("icon", ""),
+                            note = o.optString("note", "")
                         )
                     )
                 }
@@ -62,12 +68,13 @@ class CountdownEventsRepository private constructor(private val context: Context
         startEpochMillis: Long = System.currentTimeMillis(),
         celebrationMessage: String = MiadConfig.DEFAULT_CELEBRATION_AR,
         customAccentArgb: Int? = null,
-        explicitId: String? = null
+        explicitId: String? = null,
+        icon: String = "",
+        note: String = ""
     ): CountdownEvent {
         val cleanTitle = title.trim().ifBlank { MiadConfig.DEFAULT_TITLE_AR }
         val existing = readEvents().filterNot { it.isPrimary }.toMutableList()
         val id = explicitId ?: "evt_${System.currentTimeMillis()}"
-        // Avoid duplicates when adding an Islamic occasion with an explicit ID
         existing.removeAll { it.id == id }
         val event = CountdownEvent(
             id = id,
@@ -76,7 +83,9 @@ class CountdownEventsRepository private constructor(private val context: Context
             startEpochMillis = startEpochMillis,
             celebrationMessage = celebrationMessage,
             customAccentArgb = customAccentArgb,
-            isPrimary = false
+            isPrimary = false,
+            icon = icon.trim(),
+            note = note.trim()
         )
         existing.add(event)
         saveExtraEvents(existing)
@@ -97,6 +106,10 @@ class CountdownEventsRepository private constructor(private val context: Context
                     customAccentArgb = event.customAccentArgb
                 )
             )
+            prefs.edit()
+                .putString(KEY_PRIMARY_ICON, event.icon.trim())
+                .putString(KEY_PRIMARY_NOTE, event.note.trim())
+                .apply()
             return
         }
         val list = readEvents().filterNot { it.isPrimary }.map {
@@ -126,9 +139,6 @@ class CountdownEventsRepository private constructor(private val context: Context
         return all.firstOrNull { it.id == activeId } ?: all.first()
     }
 
-    /**
-     * Per-widget event assignment: null means follow the active hero event.
-     */
     fun readWidgetEventId(appWidgetId: Int): String? {
         val v = prefs.getString("widget_event_$appWidgetId", null)
         return if (v.isNullOrBlank()) null else v
@@ -142,10 +152,24 @@ class CountdownEventsRepository private constructor(private val context: Context
         }
     }
 
+    /**
+     * Cycles the given home-screen widget to the next saved countdown without opening the app.
+     */
+    fun cycleWidgetEvent(appWidgetId: Int, baseConfig: MiadConfig): CountdownEvent {
+        val all = readEvents(baseConfig)
+        if (all.size <= 1) return all.first()
+        val currentId = readWidgetEventId(appWidgetId) ?: getActiveEvent(baseConfig).id
+        val currentIdx = all.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        val next = all[(currentIdx + 1) % all.size]
+        setWidgetEventId(appWidgetId, next.id)
+        return next
+    }
+
     fun resolveConfigForEvent(baseConfig: MiadConfig, event: CountdownEvent): MiadConfig {
-        if (event.isPrimary) return baseConfig
+        val decoratedTitle = if (event.icon.isNotBlank()) "${event.icon} ${event.title}" else event.title
+        if (event.isPrimary) return baseConfig.copy(title = decoratedTitle)
         return baseConfig.copy(
-            title = event.title,
+            title = decoratedTitle,
             targetEpochMillis = event.targetEpochMillis,
             startEpochMillis = event.startEpochMillis,
             celebrationMessage = event.celebrationMessage,
@@ -175,6 +199,8 @@ class CountdownEventsRepository private constructor(private val context: Context
                     put("start", e.startEpochMillis)
                     put("celebration", e.celebrationMessage)
                     if (e.customAccentArgb != null) put("accent", e.customAccentArgb)
+                    if (e.icon.isNotBlank()) put("icon", e.icon)
+                    if (e.note.isNotBlank()) put("note", e.note)
                 }
             )
         }
@@ -186,6 +212,8 @@ class CountdownEventsRepository private constructor(private val context: Context
         private const val PREFS_NAME = "miad_events_prefs"
         private const val KEY_EVENTS_JSON = "extra_events_json"
         private const val KEY_ACTIVE_EVENT_ID = "active_event_id"
+        private const val KEY_PRIMARY_ICON = "primary_event_icon"
+        private const val KEY_PRIMARY_NOTE = "primary_event_note"
 
         @Volatile
         private var instance: CountdownEventsRepository? = null

@@ -369,24 +369,30 @@ fun FocusScreen(
                     .fillMaxWidth()
             ) { page ->
                 when (page) {
-                    0 -> LivingScenePage(effectiveConfig, snapshot, weather, primaryText, secondaryText, accent, pillBg, pillBorder, nowMillis)
+                    0 -> LivingScenePage(effectiveConfig, snapshot, weather, primaryText, secondaryText, accent, pillBg, pillBorder, nowMillis, activeEvent.note)
                     1 -> MinimalZenPage(effectiveConfig, snapshot, primaryText, secondaryText, accent)
                     2 -> JourneyTimelinePage(effectiveConfig, snapshot, primaryText, secondaryText, accent, pillBg, pillBorder)
                 }
             }
 
-            // Add Countdown Event Dialog (with 1-tap Islamic Occasions!)
+            // Add Countdown Event Dialog (with optional icon, note & 1-tap Islamic Occasions!)
             if (showAddEventDialog) {
                 var newTitle by remember { mutableStateOf("") }
+                var newIcon by remember { mutableStateOf("") }
+                var newNote by remember { mutableStateOf("") }
                 var newTargetMillis by remember {
                     mutableLongStateOf(System.currentTimeMillis() + 30L * 24L * 3600_000L)
                 }
                 val occasions = remember { app.miad.countdown.data.IslamicOccasions.upcomingOccasions() }
+                val iconChoices = listOf("", "🌙", "✈️", "🎓", "💍", "🏡", "⭐", "🎯")
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { showAddEventDialog = false },
                     title = { Text(if (effectiveConfig.isArabic) "إضافة موعد جديد" else "Add New Countdown") },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             androidx.compose.material3.OutlinedTextField(
                                 value = newTitle,
                                 onValueChange = { newTitle = it },
@@ -394,6 +400,37 @@ fun FocusScreen(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = newNote,
+                                onValueChange = { newNote = it.take(80) },
+                                label = { Text(if (effectiveConfig.isArabic) "ملاحظة قصيرة (اختياري)" else "Short Note (Optional)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                iconChoices.forEach { ic ->
+                                    val sel = newIcon == ic
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(if (sel) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f))
+                                            .border(1.dp, if (sel) accent else Color.Transparent, CircleShape)
+                                            .clickable { newIcon = ic }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (ic.isEmpty()) (if (effectiveConfig.isArabic) "بلا" else "None") else ic,
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                }
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -445,7 +482,8 @@ fun FocusScreen(
                                                         title = if (effectiveConfig.isArabic) occ.titleAr else occ.titleEn,
                                                         targetEpochMillis = occ.targetEpochMillis,
                                                         celebrationMessage = if (effectiveConfig.isArabic) occ.celebrationAr else occ.celebrationEn,
-                                                        explicitId = occ.id
+                                                        explicitId = occ.id,
+                                                        icon = "🌙"
                                                     )
                                                     activeEventId = added.id
                                                     eventsVersion++
@@ -471,7 +509,9 @@ fun FocusScreen(
                             if (newTitle.isNotBlank()) {
                                 val added = eventsRepo.addEvent(
                                     title = newTitle.trim(),
-                                    targetEpochMillis = newTargetMillis
+                                    targetEpochMillis = newTargetMillis,
+                                    icon = newIcon,
+                                    note = newNote.trim()
                                 )
                                 activeEventId = added.id
                                 eventsVersion++
@@ -557,7 +597,8 @@ private fun LivingScenePage(
     accent: Color,
     pillBg: Color,
     pillBorder: Color,
-    nowMillis: Long
+    nowMillis: Long,
+    eventNote: String = ""
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -604,7 +645,7 @@ private fun LivingScenePage(
                     color = primaryText
                 )
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
         }
         Text(
             text = title,
@@ -612,7 +653,71 @@ private fun LivingScenePage(
             color = secondaryText,
             textAlign = TextAlign.Center
         )
+        if (eventNote.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = eventNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = secondaryText.copy(alpha = 0.85f),
+                textAlign = TextAlign.Center
+            )
+        }
+
+        // Auto Milestones strip (50%, 30d, 7d, 1d, Arrival)
         Spacer(modifier = Modifier.height(10.dp))
+        val milestones = listOf(
+            Triple(if (isArabic) "٥٠٪" else "50%", snapshot.progress >= 0.5f, false),
+            Triple(if (isArabic) "٣٠ يوم" else "30d", snapshot.days <= 30, false),
+            Triple(if (isArabic) "٧ أيام" else "7d", snapshot.days <= 7, false),
+            Triple(if (isArabic) "يوم" else "1d", snapshot.days <= 1, false),
+            Triple(if (isArabic) "الوصول 🎉" else "Arrival 🎉", snapshot.isCelebrationActive, true)
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            milestones.forEach { (label, reached, isFinal) ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(if (reached) accent.copy(alpha = if (isFinal) 0.30f else 0.18f) else pillBg.copy(alpha = 0.45f))
+                        .border(1.dp, if (reached) accent.copy(alpha = 0.65f) else pillBorder.copy(alpha = 0.4f), RoundedCornerShape(100.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = if (reached && !isFinal) "$label ✓" else label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (reached) primaryText else secondaryText.copy(alpha = 0.65f)
+                    )
+                }
+            }
+        }
+
+        if (snapshot.isCelebrationActive) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(accent.copy(alpha = 0.24f))
+                    .border(1.dp, accent, RoundedCornerShape(100.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        PosterCardExporter.sharePosterCard(context, config)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, tint = primaryText, modifier = Modifier.size(16.dp))
+                Text(
+                    text = if (isArabic) "مشاركة بطاقة الوصول 🎉" else "Share Arrival Card 🎉",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = primaryText
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = daysStr,
             style = MaterialTheme.typography.displayLarge.copy(

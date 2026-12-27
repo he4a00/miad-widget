@@ -59,6 +59,17 @@ class MiadWidgetProvider : AppWidgetProvider() {
                 MiadAdhkarWidgetProvider.updateAllWidgets(context)
                 MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
             }
+            ACTION_CYCLE_EVENT -> {
+                val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+                val baseConfig = MiadPreferences.getInstance(context).readConfig()
+                val eventsRepo = app.miad.countdown.data.CountdownEventsRepository.getInstance(context)
+                if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    eventsRepo.cycleWidgetEvent(widgetId, baseConfig)
+                    updateSingleWidget(context, AppWidgetManager.getInstance(context), widgetId)
+                } else {
+                    updateAllWidgets(context)
+                }
+            }
         }
     }
 
@@ -98,6 +109,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_REFRESH = "app.miad.countdown.ACTION_REFRESH"
         const val ACTION_SHUFFLE_DHIKR = "app.miad.countdown.ACTION_SHUFFLE_DHIKR"
+        const val ACTION_CYCLE_EVENT = "app.miad.countdown.ACTION_CYCLE_EVENT"
 
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -131,9 +143,9 @@ class MiadWidgetProvider : AppWidgetProvider() {
             heightPx *= scale
 
             val baseConfig = MiadPreferences.getInstance(context).readConfig()
-            val config = app.miad.countdown.data.CountdownEventsRepository
-                .getInstance(context)
-                .resolveConfigForWidget(appWidgetId, baseConfig)
+            val eventsRepo = app.miad.countdown.data.CountdownEventsRepository.getInstance(context)
+            val allEvents = eventsRepo.readEvents(baseConfig)
+            val config = eventsRepo.resolveConfigForWidget(appWidgetId, baseConfig)
             val snapshot = CountdownCalculator.compute(config)
             val cachedWeather = WeatherRepository.getInstance(context).readCachedWeather()
 
@@ -162,6 +174,23 @@ class MiadWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
+
+            // Top title zone -> cycle between saved countdowns right from the home screen (when 2+ exist)
+            if (allEvents.size > 1 && (sizeMode == WidgetSizeMode.MEDIUM_4X2 || sizeMode == WidgetSizeMode.WIDE_4X1)) {
+                val cycleIntent = Intent(context, MiadWidgetProvider::class.java).apply {
+                    action = ACTION_CYCLE_EVENT
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                }
+                val cyclePi = PendingIntent.getBroadcast(
+                    context,
+                    9200 + appWidgetId,
+                    cycleIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_cycle_tap_zone, cyclePi)
+            } else {
+                views.setOnClickPendingIntent(R.id.widget_cycle_tap_zone, openPendingIntent)
+            }
 
             // Bottom Dhikr tap zone -> only shuffle when Dhikr is actually rendered on this widget
             val rendersDhikr = config.showDailyQuote &&

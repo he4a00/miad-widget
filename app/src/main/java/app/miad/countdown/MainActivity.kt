@@ -112,11 +112,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resolveDestination(intent: Intent?): String {
+        if (intent?.action == android.service.quicksettings.TileService.ACTION_QS_TILE_PREFERENCES) {
+            return DEST_PRAYER
+        }
         return intent?.getStringExtra(EXTRA_START_DESTINATION) ?: DEST_COUNTDOWN
     }
 
     companion object {
         const val EXTRA_START_DESTINATION = "start_destination"
+        const val EXTRA_OPEN_FOCUS_READER = "open_focus_reader"
         const val DEST_COUNTDOWN = "countdown"
         const val DEST_WEATHER = "weather"
         const val DEST_PRAYER = "prayer"

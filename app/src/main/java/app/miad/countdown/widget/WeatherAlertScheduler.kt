@@ -126,6 +126,44 @@ object WeatherAlertScheduler {
                 postWeatherNotification(context, 7002, title, body, mCfg.isArabic)
             }
         }
+
+        // 3. Weather-Reactive Smart Tomorrow Shift Alert (signal-only: max 1/day, quiet hours 22:00-07:00 respected)
+        val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val inQuietHours = currentHour < 7 || currentHour >= 22
+        val smartCooldownMs = 22L * 60L * 60L * 1000L
+        if ((wCfg.alertRain || wCfg.alertExtremeTemp) && !inQuietHours &&
+            (now - repo.getLastAlertTimestamp("smart_shift")) > smartCooldownMs
+        ) {
+            val today = report.daily.getOrNull(0)
+            val tomorrow = report.daily.getOrNull(1)
+            if (today != null && tomorrow != null) {
+                val tempDelta = tomorrow.maxTempC - today.maxTempC
+                val absDelta = kotlin.math.abs(tempDelta)
+                val reason = when {
+                    tomorrow.precipProb >= 50 || tomorrow.condition == WeatherCondition.STORM -> {
+                        val pStr = app.miad.countdown.data.CountdownCalculator.applyNumeralStyle("${tomorrow.precipProb}%", mCfg.numeralStyle)
+                        if (mCfg.isArabic) "احتمال أمطار غداً ($pStr) — جهّز مظلتك 🌧" else "Rain expected tomorrow ($pStr) — pack an umbrella 🌧"
+                    }
+                    report.windKmh >= 32.0 -> {
+                        if (mCfg.isArabic) "رياح نشطة وأتربة محتملة — انتبه أثناء الخروج 💨" else "Strong winds expected — stay prepared outdoors 💨"
+                    }
+                    absDelta >= 5.0 -> {
+                        val dStr = app.miad.countdown.data.CountdownCalculator.applyNumeralStyle("${absDelta.toInt()}°", mCfg.numeralStyle)
+                        if (tempDelta < 0) {
+                            if (mCfg.isArabic) "انخفاض ملحوظ $dStr غداً — خذ ملابس أثقل 🧥" else "Sharp $dStr drop tomorrow — bring an extra layer 🧥"
+                        } else {
+                            if (mCfg.isArabic) "ارتفاع ملحوظ $dStr غداً — جو أدفأ من اليوم ☀" else "Notable $dStr rise tomorrow — warmer day ahead ☀"
+                        }
+                    }
+                    else -> null
+                }
+                if (reason != null) {
+                    repo.setLastAlertTimestamp("smart_shift", now)
+                    val title = if (mCfg.isArabic) "تغيّر ملحوظ في طقس الغد · ${report.cityName}" else "Weather Shift Tomorrow · ${report.cityName}"
+                    postWeatherNotification(context, 7004, title, reason, mCfg.isArabic)
+                }
+            }
+        }
     }
 
     fun postWeatherNotification(

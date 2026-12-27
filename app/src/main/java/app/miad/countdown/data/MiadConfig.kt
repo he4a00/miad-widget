@@ -212,8 +212,8 @@ enum class WidgetTheme(
     ),
     DYNAMIC_WALLPAPER(
         id = "dynamic",
-        labelAr = "تلقائي",
-        labelEn = "Dynamic",
+        labelAr = "ألوان جهازك",
+        labelEn = "Material You",
         bgTop = Color.parseColor("#161922"),
         bgBottom = Color.parseColor("#0F1118"),
         borderTop = Color.parseColor("#38FFFFFF"),
@@ -229,28 +229,54 @@ enum class WidgetTheme(
     );
 
     fun resolvePalette(context: Context): ResolvedThemePalette {
-        if (this == DYNAMIC_WALLPAPER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            return try {
-                val accent = ContextCompat.getColor(context, android.R.color.system_accent1_200)
-                val bgTop = ContextCompat.getColor(context, android.R.color.system_neutral1_900)
-                val bgBottom = ContextCompat.getColor(context, android.R.color.system_neutral1_1000)
-                val primary = ContextCompat.getColor(context, android.R.color.system_neutral1_50)
-                val secondary = ContextCompat.getColor(context, android.R.color.system_neutral2_300)
-                ResolvedThemePalette(
-                    bgTop = bgTop,
-                    bgBottom = bgBottom,
-                    borderTop = Color.argb(64, Color.red(accent), Color.green(accent), Color.blue(accent)),
-                    borderBottom = Color.argb(24, 255, 255, 255),
-                    primaryText = primary,
-                    secondaryText = secondary,
-                    defaultAccent = accent,
-                    trackColor = Color.argb(46, 255, 255, 255),
-                    motifColor = accent,
-                    isLight = false
-                )
-            } catch (_: Exception) {
-                defaultPalette()
+        if (this == DYNAMIC_WALLPAPER) {
+            val isSystemNight = (context.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                return try {
+                    if (isSystemNight) {
+                        val accent = ContextCompat.getColor(context, android.R.color.system_accent1_200)
+                        val bgTop = ContextCompat.getColor(context, android.R.color.system_neutral1_900)
+                        val bgBottom = ContextCompat.getColor(context, android.R.color.system_neutral1_1000)
+                        val primary = ContextCompat.getColor(context, android.R.color.system_neutral1_50)
+                        val secondary = ContextCompat.getColor(context, android.R.color.system_neutral2_300)
+                        ResolvedThemePalette(
+                            bgTop = bgTop,
+                            bgBottom = bgBottom,
+                            borderTop = Color.argb(64, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                            borderBottom = Color.argb(24, 255, 255, 255),
+                            primaryText = primary,
+                            secondaryText = secondary,
+                            defaultAccent = accent,
+                            trackColor = Color.argb(46, 255, 255, 255),
+                            motifColor = accent,
+                            isLight = false
+                        )
+                    } else {
+                        val accent = ContextCompat.getColor(context, android.R.color.system_accent1_600)
+                        val bgTop = ContextCompat.getColor(context, android.R.color.system_neutral1_10)
+                        val bgBottom = ContextCompat.getColor(context, android.R.color.system_neutral1_100)
+                        val primary = ContextCompat.getColor(context, android.R.color.system_neutral1_900)
+                        val secondary = ContextCompat.getColor(context, android.R.color.system_neutral2_600)
+                        ResolvedThemePalette(
+                            bgTop = bgTop,
+                            bgBottom = bgBottom,
+                            borderTop = Color.argb(160, 255, 255, 255),
+                            borderBottom = Color.argb(38, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                            primaryText = primary,
+                            secondaryText = secondary,
+                            defaultAccent = accent,
+                            trackColor = Color.argb(36, Color.red(primary), Color.green(primary), Color.blue(primary)),
+                            motifColor = accent,
+                            isLight = true
+                        )
+                    }
+                } catch (_: Exception) {
+                    if (isSystemNight) defaultPalette() else PORCELAIN.defaultPalette()
+                }
             }
+            return if (isSystemNight) defaultPalette() else PORCELAIN.defaultPalette()
         }
         return defaultPalette()
     }

@@ -1305,6 +1305,107 @@ private fun ThemesPanel(
             onChange(config.copy(customAccentArgb = it))
         }
     )
+
+    // Shareable Theme Presets (MIAD-STYLE:...)
+    val ctx = LocalContext.current
+    var showImportStyleDialog by remember { mutableStateOf(false) }
+    var styleCodeInput by remember { mutableStateOf("") }
+
+    SectionLabel(if (isArabic) "مشاركة واستيراد ستايل الويدجت" else "Shareable Style Presets")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(StudioSurface)
+                .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    val code = app.miad.countdown.data.ThemePresetCodec.encode(config)
+                    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Miad Style", code))
+                    Toast.makeText(
+                        ctx,
+                        if (isArabic) "تم نسخ كود الستايل ✓" else "Style code copied ✓",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (isArabic) "نسخ كود الستايل 📋" else "Copy Style Code 📋",
+                style = MaterialTheme.typography.labelLarge,
+                color = StudioInk
+            )
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(StudioSurface)
+                .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    val clip = clipboard?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                    styleCodeInput = if (clip.startsWith("MIAD-STYLE:")) clip else ""
+                    showImportStyleDialog = true
+                }
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (isArabic) "استيراد كود ↙" else "Import Code ↙",
+                style = MaterialTheme.typography.labelLarge,
+                color = StudioInk
+            )
+        }
+    }
+
+    if (showImportStyleDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showImportStyleDialog = false },
+            title = { Text(if (isArabic) "استيراد ستايل ميعاد" else "Import Miad Style") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = styleCodeInput,
+                    onValueChange = { styleCodeInput = it },
+                    label = { Text("MIAD-STYLE:...") },
+                    singleLine = false,
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val decoded = app.miad.countdown.data.ThemePresetCodec.decode(styleCodeInput, config)
+                    if (decoded != null) {
+                        onChange(decoded)
+                        showImportStyleDialog = false
+                        Toast.makeText(
+                            ctx,
+                            if (isArabic) "تم تطبيق الستايل بنجاح ✓" else "Style applied ✓",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            ctx,
+                            if (isArabic) "كود الستايل غير صالح" else "Invalid style code",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }) {
+                    Text(if (isArabic) "تطبيق" else "Apply")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showImportStyleDialog = false }) {
+                    Text(if (isArabic) "إلغاء" else "Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
