@@ -28,13 +28,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Brightness3
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,12 +62,15 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.miad.countdown.data.CountdownCalculator
@@ -192,8 +200,8 @@ fun PrayerScreen(
         )
     )
     val bottomBg = Color(palette.bgBottom)
-    val cardBg = if (palette.isLight) Color.Black.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.075f)
-    val cardBorder = if (palette.isLight) Color.Black.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.14f)
+    val cardBg = if (palette.isLight) Color.Black.copy(alpha = 0.06f) else Color(0x52090D18)
+    val cardBorder = if (palette.isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
 
     val remMillis = schedule.remainingMillis(nowMillis)
     val remTotalSec = (remMillis / 1000L).coerceAtLeast(0L)
@@ -205,14 +213,12 @@ fun PrayerScreen(
     val qiblaDelta = if (qiblaRelativeAngle > 180f) abs(qiblaRelativeAngle - 360f) else qiblaRelativeAngle
     val isAlignedToQibla = hasCompassSensor && qiblaDelta <= 8f
 
-    // Haptic alignment pulse when phone locks onto Qibla direction
     LaunchedEffect(isAlignedToQibla) {
         if (isAlignedToQibla) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
 
-    // Living Prayer Day Arc progress (Fajr -> Isha)
     val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis ?: nowMillis
     val ishaMs = schedule.entryFor(PrayerName.ISHA)?.epochMillis ?: (nowMillis + 1L)
     val dayArcProgress = ((nowMillis - fajrMs).toFloat() / (ishaMs - fajrMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
@@ -243,11 +249,11 @@ fun PrayerScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Minimal contextual top bar
+            // Minimal top bar: City pill + Edit
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -295,16 +301,13 @@ fun PrayerScreen(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 1. Hero Next Prayer Card with Living Sun/Prayer Arc
+                // 1. Editorial Open Hero directly over the living sky painting (airy, zero heavy box!)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(cardBg)
-                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
-                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                        .padding(top = 4.dp, bottom = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -315,29 +318,27 @@ fun PrayerScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = accent
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    // Living Prayer Day Arc (Fajr -> Sunrise -> Dhuhr -> Asr -> Maghrib -> Isha)
+                    // Sleek Living Sun/Prayer Arc floating over the sky
                     Canvas(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(58.dp)
+                            .fillMaxWidth(0.86f)
+                            .height(50.dp)
                     ) {
-                        val padX = 16.dp.toPx()
+                        val padX = 12.dp.toPx()
                         val arcW = (size.width - padX * 2f).coerceAtLeast(40f)
-                        val horizonY = size.height - 10.dp.toPx()
-                        val arcRadiusY = (horizonY - 8.dp.toPx()).coerceAtLeast(20f)
+                        val horizonY = size.height - 8.dp.toPx()
+                        val arcRadiusY = (horizonY - 6.dp.toPx()).coerceAtLeast(18f)
                         val arcTopLeft = Offset(padX, horizonY - arcRadiusY)
                         val arcSize = Size(arcW, arcRadiusY * 2f)
 
-                        // Horizon line
                         drawLine(
-                            color = primaryText.copy(alpha = 0.16f),
+                            color = primaryText.copy(alpha = 0.14f),
                             start = Offset(padX, horizonY),
                             end = Offset(size.width - padX, horizonY),
                             strokeWidth = 1.dp.toPx()
                         )
-                        // Track semicircle
                         drawArc(
                             color = primaryText.copy(alpha = 0.18f),
                             startAngle = 180f,
@@ -345,9 +346,8 @@ fun PrayerScreen(
                             useCenter = false,
                             topLeft = arcTopLeft,
                             size = arcSize,
-                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
                         )
-                        // Active arc sweep
                         drawArc(
                             color = accent,
                             startAngle = 180f,
@@ -355,9 +355,8 @@ fun PrayerScreen(
                             useCenter = false,
                             topLeft = arcTopLeft,
                             size = arcSize,
-                            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
+                            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
                         )
-                        // Small prayer nodes along the arc
                         val span = (ishaMs - fajrMs).coerceAtLeast(1L).toFloat()
                         schedule.entries.forEach { entry ->
                             val frac = ((entry.epochMillis - fajrMs) / span).coerceIn(0f, 1f)
@@ -365,17 +364,16 @@ fun PrayerScreen(
                             val nx = padX + arcW / 2f + (arcW / 2f) * cos(rad).toFloat()
                             val ny = horizonY - arcRadiusY * sin(rad).toFloat()
                             drawCircle(
-                                color = if (entry.epochMillis <= nowMillis) accent else primaryText.copy(alpha = 0.32f),
-                                radius = 2.6.dp.toPx(),
+                                color = if (entry.epochMillis <= nowMillis) accent else primaryText.copy(alpha = 0.30f),
+                                radius = 2.3.dp.toPx(),
                                 center = Offset(nx, ny)
                             )
                         }
-                        // Glowing current sun/moon orb
                         val orbRad = PI * (1.0 - dayArcProgress)
                         val orbX = padX + arcW / 2f + (arcW / 2f) * cos(orbRad).toFloat()
                         val orbY = horizonY - arcRadiusY * sin(orbRad).toFloat()
-                        drawCircle(color = accent.copy(alpha = 0.28f), radius = 9.dp.toPx(), center = Offset(orbX, orbY))
-                        drawCircle(color = accent, radius = 4.5.dp.toPx(), center = Offset(orbX, orbY))
+                        drawCircle(color = accent.copy(alpha = 0.28f), radius = 8.dp.toPx(), center = Offset(orbX, orbY))
+                        drawCircle(color = accent, radius = 4.dp.toPx(), center = Offset(orbX, orbY))
                     }
 
                     val nextTitle = if (schedule.isNextPrayerTomorrow) {
@@ -388,45 +386,41 @@ fun PrayerScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = secondaryText
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    // Guaranteed LTR orientation so HH : MM : SS ALWAYS reads Hours : Minutes : Seconds!
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = "$remH : $remM : $remS",
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                fontSize = 48.sp,
+                                lineHeight = 52.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = primaryText
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(4.dp))
-                    // LTR bidi isolate so HH : MM : SS never flips in Arabic RTL
-                    Text(
-                        text = "\u2066$remH : $remM : $remS\u2069",
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = 44.sp,
-                            lineHeight = 48.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = primaryText
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = PrayerEngine.formatTime12h(
-                            schedule.nextPrayer.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = accent
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    // Smooth progress bar
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape)
-                            .background(primaryText.copy(alpha = 0.14f))
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(accent.copy(alpha = 0.16f))
+                            .border(1.dp, accent.copy(alpha = 0.40f), RoundedCornerShape(100.dp))
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(schedule.progressBetweenPrayers(nowMillis).coerceIn(0.02f, 1f))
-                                .height(5.dp)
-                                .clip(CircleShape)
-                                .background(accent)
+                        Text(
+                            text = PrayerEngine.formatTime12h(
+                                schedule.nextPrayer.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = accent
                         )
                     }
                 }
 
-                // 2. All 6 Daily Prayer Times
+                // 2. Translucent Glass 6-Prayer Schedule Card (fits cleanly on screen!)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -434,10 +428,12 @@ fun PrayerScreen(
                         .background(cardBg)
                         .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
                         .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -454,39 +450,53 @@ fun PrayerScreen(
                     }
 
                     schedule.entries.forEach { entry ->
-                        // Only highlight today's row if nextPrayer is actually today (not tomorrow's Fajr after Isha!)
                         val isNextToday = !schedule.isNextPrayerTomorrow && entry.name == schedule.nextPrayer.name
                         val passed = entry.epochMillis < nowMillis && !isNextToday
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isNextToday) accent.copy(alpha = 0.18f) else Color.Transparent)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(if (isNextToday) accent.copy(alpha = 0.20f) else Color.Transparent)
                                 .border(
                                     width = if (isNextToday) 1.dp else 0.dp,
-                                    color = if (isNextToday) accent.copy(alpha = 0.55f) else Color.Transparent,
-                                    shape = RoundedCornerShape(14.dp)
+                                    color = if (isNextToday) accent.copy(alpha = 0.60f) else Color.Transparent,
+                                    shape = RoundedCornerShape(13.dp)
                                 )
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (isArabic) entry.name.labelAr else entry.name.labelEn,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = when {
-                                    isNextToday -> primaryText
-                                    passed -> secondaryText.copy(alpha = 0.65f)
-                                    else -> primaryText
-                                }
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Icon(
+                                    imageVector = prayerIconFor(entry.name),
+                                    contentDescription = null,
+                                    tint = when {
+                                        isNextToday -> accent
+                                        passed -> secondaryText.copy(alpha = 0.50f)
+                                        else -> secondaryText
+                                    },
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isArabic) entry.name.labelAr else entry.name.labelEn,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = when {
+                                        isNextToday -> primaryText
+                                        passed -> secondaryText.copy(alpha = 0.60f)
+                                        else -> primaryText
+                                    }
+                                )
+                            }
                             Text(
                                 text = PrayerEngine.formatTime12h(
                                     entry.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
                                 ),
-                                style = MaterialTheme.typography.titleMedium.copy(
+                                style = MaterialTheme.typography.bodyLarge.copy(
                                     fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
                                 ),
                                 color = if (isNextToday) accent else secondaryText
@@ -575,7 +585,6 @@ fun PrayerScreen(
                                         )
                                     }
                                 }
-                                // Cardinal labels (N/E/S/W or ش/ق/ج/غ) around outer rim
                                 drawIntoCanvas { c ->
                                     val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                                         textSize = 11.dp.toPx()
@@ -599,7 +608,6 @@ fun PrayerScreen(
                                 }
                             }
 
-                            // Qibla pointer needle
                             rotate(qiblaRelativeAngle, pivot = Offset(cx, cy)) {
                                 val needlePath = Path().apply {
                                     moveTo(cx, cy - radius + 16.dp.toPx())
@@ -632,8 +640,17 @@ fun PrayerScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(96.dp))
+                Spacer(modifier = Modifier.height(104.dp))
             }
         }
     }
+}
+
+private fun prayerIconFor(name: PrayerName): ImageVector = when (name) {
+    PrayerName.FAJR -> Icons.Rounded.NightsStay
+    PrayerName.SUNRISE -> Icons.Rounded.WbTwilight
+    PrayerName.DHUHR -> Icons.Rounded.WbSunny
+    PrayerName.ASR -> Icons.Rounded.WbSunny
+    PrayerName.MAGHRIB -> Icons.Rounded.WbTwilight
+    PrayerName.ISHA -> Icons.Rounded.Brightness3
 }

@@ -114,14 +114,14 @@ class CompanionAlertReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        val isArabic = MiadPreferences.getInstance(context).readConfig().isArabic
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        val notification = app.miad.countdown.widget.NotificationStyleHelper
+            .applyIbmPlexStyle(context, builder, title, body, isArabic)
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)

@@ -62,12 +62,12 @@ class MilestoneAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(title)
-            .setContentText(body)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+        val notification = app.miad.countdown.widget.NotificationStyleHelper
+            .applyIbmPlexStyle(context, builder, title, body, config.isArabic)
             .build()
 
         try {

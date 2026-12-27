@@ -355,19 +355,51 @@ object PrayerEngine {
         val tzHours = tz.getOffset(dateCal.timeInMillis) / 3_600_000.0
 
         val jd = julianDate(year, month, day) - lon / (15.0 * 24.0)
-        val (decl, eqt) = sunPosition(jd + 0.5)
 
-        val dhuhr = fixHour(12.0 + tzHours - lon / 15.0 - eqt)
-        val sunrise = dhuhr - hourAngle(0.833, lat, decl)
-        val maghrib = dhuhr + hourAngle(0.833, lat, decl)
-        val fajr = dhuhr - hourAngle(config.method.fajrAngle, lat, decl)
+        fun midDay(dayFrac: Double): Double {
+            val (_, eqt) = sunPosition(jd + dayFrac)
+            return fixHour(12.0 - eqt)
+        }
+
+        fun sunAngleTime(angleBelowHorizon: Double, dayFrac: Double, ccw: Boolean): Double {
+            val (decl, _) = sunPosition(jd + dayFrac)
+            val noon = midDay(dayFrac)
+            val ha = hourAngle(angleBelowHorizon, lat, decl)
+            return noon + if (ccw) -ha else ha
+        }
+
+        fun asrTime(factor: Double, dayFrac: Double): Double {
+            val (decl, _) = sunPosition(jd + dayFrac)
+            // Sun is ABOVE horizon for Asr, so pass negative angleBelowHorizon
+            val altitudeDeg = Math.toDegrees(atan(1.0 / (factor + tan(Math.toRadians(abs(lat - decl))))))
+            return sunAngleTime(-altitudeDeg, dayFrac, ccw = false)
+        }
+
+        var tFajr = 5.0 / 24.0
+        var tSunrise = 6.0 / 24.0
+        var tDhuhr = 12.0 / 24.0
+        var tAsr = 15.0 / 24.0
+        var tMaghrib = 18.0 / 24.0
+        var tIsha = 19.0 / 24.0
         val asrFactor = if (config.hanafiAsr) 2.0 else 1.0
-        val asrAngle = -Math.toDegrees(atan(1.0 / (asrFactor + tan(Math.toRadians(abs(lat - decl))))))
-        val asr = dhuhr + hourAngle(-asrAngle, lat, decl)
-        val isha = if (config.method.ishaMinutesAfterMaghrib > 0) {
-            maghrib + config.method.ishaMinutesAfterMaghrib / 60.0
-        } else {
-            dhuhr + hourAngle(config.method.ishaAngle, lat, decl)
+
+        repeat(2) {
+            val f = sunAngleTime(config.method.fajrAngle, tFajr, ccw = true)
+            val sr = sunAngleTime(0.833, tSunrise, ccw = true)
+            val dh = midDay(tDhuhr)
+            val asr = asrTime(asrFactor, tAsr)
+            val mg = sunAngleTime(0.833, tMaghrib, ccw = false)
+            val ish = if (config.method.ishaMinutesAfterMaghrib > 0) {
+                mg + config.method.ishaMinutesAfterMaghrib / 60.0
+            } else {
+                sunAngleTime(config.method.ishaAngle, tIsha, ccw = false)
+            }
+            tFajr = f / 24.0
+            tSunrise = sr / 24.0
+            tDhuhr = dh / 24.0
+            tAsr = asr / 24.0
+            tMaghrib = mg / 24.0
+            tIsha = ish / 24.0
         }
 
         val startOfDay = (dateCal.clone() as Calendar).apply {
@@ -377,18 +409,19 @@ object PrayerEngine {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
-        fun toMillis(hours: Double): Long {
-            val totalMinutes = (hours * 60.0).roundToInt()
+        fun toMillis(dayFrac: Double): Long {
+            val localHours = fixHour(dayFrac * 24.0 + tzHours - lon / 15.0)
+            val totalMinutes = (localHours * 60.0).roundToInt()
             return startOfDay + totalMinutes * 60_000L
         }
 
         return listOf(
-            PrayerEntry(PrayerName.FAJR, toMillis(fajr)),
-            PrayerEntry(PrayerName.SUNRISE, toMillis(sunrise)),
-            PrayerEntry(PrayerName.DHUHR, toMillis(dhuhr)),
-            PrayerEntry(PrayerName.ASR, toMillis(asr)),
-            PrayerEntry(PrayerName.MAGHRIB, toMillis(maghrib)),
-            PrayerEntry(PrayerName.ISHA, toMillis(isha))
+            PrayerEntry(PrayerName.FAJR, toMillis(tFajr)),
+            PrayerEntry(PrayerName.SUNRISE, toMillis(tSunrise)),
+            PrayerEntry(PrayerName.DHUHR, toMillis(tDhuhr)),
+            PrayerEntry(PrayerName.ASR, toMillis(tAsr)),
+            PrayerEntry(PrayerName.MAGHRIB, toMillis(tMaghrib)),
+            PrayerEntry(PrayerName.ISHA, toMillis(tIsha))
         )
     }
 

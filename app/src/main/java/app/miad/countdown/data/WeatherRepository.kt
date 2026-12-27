@@ -231,19 +231,22 @@ class WeatherRepository(private val context: Context) {
 
         var targetCity = city
         if (city.isGps) {
+            // Only update saved GPS city if real device GPS succeeds; NEVER overwrite with IP fallback when Location is off!
             val isAr = MiadPreferences.getInstance(context).readConfig().isArabic
-            when (val res = LocationHelper.detectCurrentLocation(context, isAr, allowIpFallback = allowIpFallback)) {
+            when (val res = LocationHelper.detectCurrentLocation(context, isAr, allowIpFallback = false)) {
                 is LocationDetectionResult.Success -> {
-                    targetCity = city.copy(
-                        name = res.cityName,
-                        region = res.region,
-                        country = res.country,
-                        latitude = res.latitude,
-                        longitude = res.longitude
-                    )
-                    addOrSelectCity(targetCity)
+                    if (!res.usedIpFallback) {
+                        targetCity = city.copy(
+                            name = res.cityName,
+                            region = res.region,
+                            country = res.country,
+                            latitude = res.latitude,
+                            longitude = res.longitude
+                        )
+                        addOrSelectCity(targetCity)
+                    }
                 }
-                else -> Unit
+                else -> Unit // Preserve last allocated GPS city untouched!
             }
         }
 

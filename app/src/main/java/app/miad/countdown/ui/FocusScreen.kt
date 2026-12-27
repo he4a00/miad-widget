@@ -407,14 +407,18 @@ private fun LivingScenePage(
             color = accent
         )
         Spacer(modifier = Modifier.height(22.dp))
-        Text(
-            text = "\u2066$hStr : $mStr : $sStr\u2069",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontSize = 28.sp,
-                letterSpacing = 1.5.sp
-            ),
-            color = primaryText
-        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+        ) {
+            Text(
+                text = "$hStr : $mStr : $sStr",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 28.sp,
+                    letterSpacing = 1.5.sp
+                ),
+                color = primaryText
+            )
+        }
         Spacer(modifier = Modifier.height(28.dp))
         Text(
             text = dhikrText,

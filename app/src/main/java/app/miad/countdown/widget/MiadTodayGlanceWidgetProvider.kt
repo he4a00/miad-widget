@@ -39,6 +39,22 @@ class MiadTodayGlanceWidgetProvider : AppWidgetProvider() {
         updateSingleWidget(context, appWidgetManager, appWidgetId)
     }
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        MiadAlarmScheduler.scheduleNextMinuteTick(context)
+        WeatherAlertScheduler.scheduleWeatherRefresh(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        if (!MiadAlarmScheduler.hasActiveMinuteWidgets(context)) {
+            MiadAlarmScheduler.cancelMinuteTicks(context)
+        }
+        if (!WeatherAlertScheduler.hasActiveWeatherWidgets(context)) {
+            WeatherAlertScheduler.cancelWeatherRefresh(context)
+        }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {

@@ -51,7 +51,7 @@ object MiadAlarmScheduler {
             Calendar.getInstance().apply {
                 add(Calendar.MINUTE, 1)
                 set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 150)
+                set(Calendar.MILLISECOND, 100)
             }.timeInMillis
         } else {
             // Battery discipline: when screen is off, defer wakeups to 15-minute intervals
@@ -59,13 +59,15 @@ object MiadAlarmScheduler {
         }
 
         try {
-            if (!isScreenOn || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms())) {
+            if (!isScreenOn) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, nextTickMillis, pendingIntent)
+            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTickMillis, pendingIntent)
             } else {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, nextTickMillis, pendingIntent)
+                alarmManager.setWindow(AlarmManager.RTC_WAKEUP, nextTickMillis, 5_000L, pendingIntent)
             }
         } catch (_: SecurityException) {
-            alarmManager.set(AlarmManager.RTC, nextTickMillis, pendingIntent)
+            alarmManager.setWindow(AlarmManager.RTC, nextTickMillis, 10_000L, pendingIntent)
         }
     }
 
