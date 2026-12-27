@@ -825,27 +825,21 @@ private fun StudioScreen(
                                     ) {
                                         val notes = if (isArabic) {
                                             listOf(
-                                                "• نسخة Release موقّعة ومضغوطة بـ R8 لحجم أصغر وتشغيل أسرع.",
-                                                "• التحقق التلقائي من تحديثات GitHub من داخل الإعدادات.",
-                                                "• اختصار سريع (Quick Settings Tile) يعرض الصلاة القادمة ويفتح وضع التركيز.",
-                                                "• ثيم ألوان جهازك (Material You) المتكيّف مع الوضع الليلي والنهاري.",
-                                                "• تبديل المواعيد مباشرة من أعلى ويدجت العدّ التنازلي.",
-                                                "• ملاحظات وأيقونات ومحطات إنجاز تلقائية وبطاقة وصول للمواعيد.",
-                                                "• تنبيهات ذكية لتغيّرات طقس الغد ومشاركة أكواد ستايل الويدجت.",
-                                                "• آية اليوم وتفسيرها الميسّر بدون إنترنت + إشعارات يومية قابلة للضبط.",
-                                                "• بوصلة القبلة الحية وسجل الاستمرارية لآخر ٣٠ يوماً وأيقونة وشاشة بداية جديدة."
+                                                "• وضع السكون الليلي (OLED StandBy) بشاشة سوداء حقيقية مع ساعة كبيرة والصلاة القادمة وأصوات مطر ونسيم هادئة.",
+                                                "• نية / تركيز اليوم: سطر واحد هادئ ليومك يتجدد تلقائياً كل منتصف ليل.",
+                                                "• وقت الضحى والثلث الأخير من الليل محسوبَين تلقائياً لمدينتك في شاشة الصلاة.",
+                                                "• أفضل وقت للخروج اليوم في شاشة الطقس من تحليل توقعات الساعات القادمة.",
+                                                "• مسبحة تلقائية (سبحان الله ← الحمد لله ← الله أكبر ← تمام المائة) وبطاقة ملخّص الشهر للمشاركة.",
+                                                "• خط IBM Plex Sans Arabic في جميع النصوص، سجل استمرارية زجاجي عصري، ونسخة Release مضغوطة بـ R8."
                                             )
                                         } else {
                                             listOf(
-                                                "• Signed R8-optimized Release APK for smaller size & faster cold start.",
-                                                "• In-app GitHub Update Checker right inside Global Settings.",
-                                                "• Android Quick Settings Tile showing live next prayer + 1-tap Focus Reader.",
-                                                "• Material You adaptive Light/Dark dynamic theme.",
-                                                "• Tap-to-cycle multiple countdowns directly on the Home Screen widget.",
-                                                "• Per-countdown icons, notes, auto milestones & Arrival Share Card.",
-                                                "• Weather-reactive smart shift alerts & shareable MIAD-STYLE presets.",
-                                                "• 100% offline Daily Quran Ayah + Tafsir with adjustable daily notifications.",
-                                                "• Live Qibla Compass, 30-day consistency heatmap, new App Icon & Splash Screen."
+                                                "• Full-screen OLED StandBy / Nightstand Mode with burn-in drift, live clock, next prayer & procedural Rain/Wind/Brown Noise.",
+                                                "• Daily 1-Line Intention pill on Countdown that resets cleanly at midnight.",
+                                                "• Automatic Duha start & Last Third of the Night times on the Prayer screen.",
+                                                "• Offline Smart 'Best Window Today' outdoor advisor on the Weather screen.",
+                                                "• Auto-advancing Fatima Tasbih cycle & 1-tap Monthly Reflection share card.",
+                                                "• Full IBM Plex Sans Arabic typography, modern dark-glass heatmap & signed R8 Release build."
                                             )
                                         }
                                         notes.forEach { line ->

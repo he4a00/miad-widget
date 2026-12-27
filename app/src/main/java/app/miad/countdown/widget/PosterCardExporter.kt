@@ -502,6 +502,139 @@ object PosterCardExporter {
         return bitmap
     }
 
+    fun shareMonthlyReflectionCard(
+        context: Context,
+        config: MiadConfig,
+        activeDays30: Int,
+        streakDays: Int,
+        tasbihTotal: Int
+    ) {
+        val bitmap = renderMonthlyReflectionPoster(context, config, activeDays30, streakDays, tasbihTotal)
+        val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
+        val file = File(dir, "miad_monthly_reflection.png")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val title = if (config.isArabic) "مشاركة ملخّص الشهر" else "Share Monthly Reflection"
+        context.startActivity(Intent.createChooser(shareIntent, title))
+    }
+
+    private fun renderMonthlyReflectionPoster(
+        context: Context,
+        config: MiadConfig,
+        activeDays30: Int,
+        streakDays: Int,
+        tasbihTotal: Int
+    ): Bitmap {
+        val w = 1080
+        val h = 1920
+        val d = 3.0f
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val palette = config.theme.resolvePalette(context)
+        val accent = config.customAccentArgb ?: palette.defaultAccent
+        val phase = ThemeArtworkRenderer.currentDayPhase()
+
+        val bold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD
+        val medium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: Typeface.DEFAULT
+
+        val topColor = ThemeArtworkRenderer.applyDaylightTint(
+            palette.bgTop, palette.isLight, config.daylightAdaptive, phase
+        )
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, h.toFloat(), topColor, palette.bgBottom, Shader.TileMode.CLAMP)
+        })
+        ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
+        ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, 0.7f, d)
+
+        val cx = w / 2f
+        val isAr = config.isArabic
+        val daysStr = CountdownCalculator.applyNumeralStyle("$activeDays30 / 30", config.numeralStyle)
+        val streakStr = CountdownCalculator.applyNumeralStyle(streakDays.toString(), config.numeralStyle)
+        val tasbihStr = CountdownCalculator.applyNumeralStyle(tasbihTotal.toString(), config.numeralStyle)
+
+        canvas.drawText(
+            if (isAr) "ملخّص ميعاد الشهري" else "MONTHLY MIAD REFLECTION",
+            cx, 520f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 36f
+                color = accent
+                textAlign = Paint.Align.CENTER
+            }
+        )
+        canvas.drawText(
+            daysStr,
+            cx, 780f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = bold
+                textSize = 190f
+                color = palette.primaryText
+                textAlign = Paint.Align.CENTER
+            }
+        )
+        canvas.drawText(
+            if (isAr) "أيام استمرارية في آخر ٣٠ يوماً" else "Active Days in the Last 30 Days",
+            cx, 870f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 38f
+                color = palette.secondaryText
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        val statsLine = if (isAr) {
+            "السلسلة: $streakStr أيام   ·   التسبيح: $tasbihStr"
+        } else {
+            "Streak: $streakStr days   ·   Tasbih: $tasbihStr"
+        }
+        canvas.drawText(
+            statsLine,
+            cx, 1080f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = bold
+                textSize = 44f
+                color = accent
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        val snapshot = CountdownCalculator.compute(config)
+        val remDays = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
+        val unit = CountdownCalculator.dayUnitLabel(snapshot.days, isAr)
+        canvas.drawText(
+            "${config.title} · $remDays $unit",
+            cx, 1220f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = medium
+                textSize = 36f
+                color = palette.primaryText
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        canvas.drawText(
+            if (isAr) "ميعاد · رفيقك اليومي" else "MIAD · DAILY COMPANION",
+            cx, 1780f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = bold
+                textSize = 28f
+                color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 120)
+                letterSpacing = 0.2f
+                textAlign = Paint.Align.CENTER
+            }
+        )
+        return bitmap
+    }
+
     private fun drawMultilineCentered(
         canvas: Canvas,
         text: String,

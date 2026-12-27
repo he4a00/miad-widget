@@ -1,5 +1,12 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v15.0.0 (2026-12-27) — Daily Living Companion
+- **OLED StandBy / Nightstand Mode (`وضع السكون الليلي`):** Full-screen true-black (`#000000`) bedside display with subtle burn-in pixel drift, large IBM Plex clock, live Next Prayer, active Countdown, Today's Intention, and zero-bloat procedural **Ambient Soundscapes** (Soft Rain, Night Wind, Warm Brown Noise).
+- **Daily 1-Line Intention (`نية / تركيز اليوم`):** One calm daily priority pill on the Countdown screen that resets automatically at midnight and mirrors into OLED StandBy.
+- **Prayer Daily Windows (`الضحى والثلث الأخير`):** Automatic **Duha start** and **Last Third of the Night** times for your exact city.
+- **Weather Smart "Best Window Today" (`أفضل وقت للخروج`):** Offline hourly analyzer highlighting the most comfortable window to go outdoors today.
+- **Fatima Tasbih Cycle & Monthly Reflection Card:** Auto-advancing Tasbih phrases (`سبحان الله` → `الحمد لله` → `الله أكبر` → `تمام المائة`) and 1-tap shareable **Monthly Reflection Poster** inside the 30-Day Heatmap card.
+
 ## v14.2.1 (2026-12-27) — Visual Craft & Typography Polish
 - **IBM Plex Sans Arabic Everywhere:** Locked all 15 Material 3 text styles (`titleSmall`, `bodySmall`, `labelSmall`, etc.) to IBM Plex Sans Arabic so zero default system font leaks anywhere.
 - **Sleek Milestone Mini-Timeline:** Replaced the milestone pills below the Countdown title with a glowing horizontal mini-timeline track, 5 crisp dots, numeral-style-matched labels, and a subtle **Next Milestone** caption.

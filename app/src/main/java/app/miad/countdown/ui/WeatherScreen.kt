@@ -472,6 +472,47 @@ private fun CityWeatherPage(
             )
         }
 
+        // 2.25 Smart "Best Window Today" (أفضل وقت للخروج — 100% offline from hourly forecast)
+        val bestWindowText = remember(report, isArabic, config.tempUnit, config.numeralStyle) {
+            val candidates = report.hourly.take(16)
+            val best = candidates.minByOrNull { h ->
+                val tempPenalty = kotlin.math.abs(h.tempC - 22.0) * 2.2
+                val rainPenalty = h.precipProb * 1.4
+                val nightPenalty = if (!h.isDay) 12.0 else 0.0
+                tempPenalty + rainPenalty + nightPenalty
+            }
+            if (best != null) {
+                val startTime = best.hourLabel(config.language, config.numeralStyle)
+                val tempStr = app.miad.countdown.data.formatTempValue(best.tempC, config.tempUnit, config.numeralStyle)
+                val rainStr = app.miad.countdown.data.CountdownCalculator.applyNumeralStyle("${best.precipProb}%", config.numeralStyle)
+                if (isArabic) {
+                    "أفضل وقت للخروج اليوم: حوالي $startTime ($tempStr · احتمال مطر $rainStr)"
+                } else {
+                    "Best window outdoors: around $startTime ($tempStr · $rainStr rain)"
+                }
+            } else null
+        }
+        if (bestWindowText != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(accent.copy(alpha = 0.12f))
+                    .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
+                Text(
+                    text = bestWindowText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = primaryText,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
         // 2.5 Unique Signature Card: Sky Moments & Miad Target Date Weather Outlook
         SkyMomentsAndOutlookCard(
             countdownConfig = config,

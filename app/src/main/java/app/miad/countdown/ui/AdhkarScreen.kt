@@ -465,18 +465,24 @@ fun AdhkarScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val tasbihPhase = when (tasbihCount % 100) {
+                            in 0..32 -> if (isArabic) "سُبْحَانَ اللَّهِ" else "SubhanAllah"
+                            in 33..65 -> if (isArabic) "الْحَمْدُ لِلَّهِ" else "Alhamdulillah"
+                            in 66..98 -> if (isArabic) "اللَّهُ أَكْبَرُ" else "Allahu Akbar"
+                            else -> if (isArabic) "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ" else "La ilaha illallah (100th)"
+                        }
                         Text(
                             text = if (isCycleComplete) {
                                 if (isArabic) "تقبّل الله · اكتملت الدورة ✓" else "Cycle Complete ✓"
                             } else {
-                                if (isArabic) "المسبحة الهادئة" else "Calm Tasbih"
+                                tasbihPhase
                             },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (isCycleComplete) accent else primaryText
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = accent
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = if (isArabic) "اضغط في أي مكان بالبطاقة للتسبيح" else "Tap anywhere on this card to count",
+                            text = if (isArabic) "المسبحة الهادئة · اضغط في أي مكان للتسبيح" else "Calm Tasbih · Tap anywhere to count",
                             style = MaterialTheme.typography.bodyMedium,
                             color = secondaryText
                         )
@@ -570,18 +576,49 @@ fun AdhkarScreen(
                             style = MaterialTheme.typography.titleSmall,
                             color = primaryText
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(accent.copy(alpha = 0.14f))
-                                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(100.dp))
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = if (isArabic) "$activeDaysStr / $thirtyStr يوم" else "$activeDaysStr / $thirtyStr days",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = accent
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(accent.copy(alpha = 0.14f))
+                                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(100.dp))
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = if (isArabic) "$activeDaysStr / $thirtyStr" else "$activeDaysStr/$thirtyStr",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = accent
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(cardBg)
+                                    .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        PosterCardExporter.shareMonthlyReflectionCard(
+                                            context = context,
+                                            config = config,
+                                            activeDays30 = activeDaysCount,
+                                            streakDays = structuredRepo.readStreak(),
+                                            tasbihTotal = tasbihCount
+                                        )
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, tint = primaryText, modifier = Modifier.size(12.dp))
+                                Text(
+                                    text = if (isArabic) "ملخّص" else "Card",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primaryText
+                                )
+                            }
                         }
                     }
 

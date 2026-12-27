@@ -242,13 +242,13 @@ fun FocusScreen(
                             .border(1.dp, if (deskMode) accent else pillBorder, CircleShape)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                deskMode = !deskMode
+                                deskMode = true
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.BrightnessHigh,
-                            contentDescription = "Desk Mode",
+                            contentDescription = "OLED StandBy Mode",
                             tint = if (deskMode) accent else primaryText,
                             modifier = Modifier.size(18.dp)
                         )
@@ -360,6 +360,102 @@ fun FocusScreen(
                         color = accent
                     )
                 }
+            }
+
+            // Daily 1-Line Intention (نية / تركيز اليوم — auto-resets at midnight)
+            val intentionRepo = remember { app.miad.countdown.data.DailyIntentionRepository.getInstance(context) }
+            var todayIntention by remember { mutableStateOf(intentionRepo.readTodayIntention()) }
+            var showIntentionDialog by remember { mutableStateOf(false) }
+
+            if (deskMode) {
+                NightstandOverlay(
+                    config = effectiveConfig,
+                    snapshot = snapshot,
+                    intentionText = todayIntention,
+                    accent = accent,
+                    onDismiss = { deskMode = false }
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(if (todayIntention.isNotBlank()) accent.copy(alpha = 0.14f) else pillBg.copy(alpha = 0.65f))
+                        .border(
+                            1.dp,
+                            if (todayIntention.isNotBlank()) accent.copy(alpha = 0.45f) else pillBorder.copy(alpha = 0.6f),
+                            RoundedCornerShape(100.dp)
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showIntentionDialog = true
+                        }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (todayIntention.isNotBlank()) {
+                            "✦ $todayIntention"
+                        } else {
+                            if (effectiveConfig.isArabic) "✦ اكتب نية أو تركيز اليوم..." else "✦ Set today's 1-line intention..."
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (todayIntention.isNotBlank()) primaryText else secondaryText,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            if (showIntentionDialog) {
+                var draftIntention by remember { mutableStateOf(todayIntention) }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showIntentionDialog = false },
+                    title = { Text(if (effectiveConfig.isArabic) "نية / تركيز اليوم" else "Today's Intention") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = draftIntention,
+                                onValueChange = { draftIntention = it.take(72) },
+                                label = { Text(if (effectiveConfig.isArabic) "سطر واحد ليومك (يتجدد تلقائياً غداً)" else "One calm focus for today (resets at midnight)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            intentionRepo.saveTodayIntention(draftIntention)
+                            todayIntention = intentionRepo.readTodayIntention()
+                            showIntentionDialog = false
+                        }) {
+                            Text(if (effectiveConfig.isArabic) "حفظ" else "Save")
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            if (todayIntention.isNotBlank()) {
+                                intentionRepo.saveTodayIntention("")
+                                todayIntention = ""
+                            }
+                            showIntentionDialog = false
+                        }) {
+                            Text(
+                                if (todayIntention.isNotBlank()) {
+                                    if (effectiveConfig.isArabic) "مسح" else "Clear"
+                                } else {
+                                    if (effectiveConfig.isArabic) "إلغاء" else "Cancel"
+                                }
+                            )
+                        }
+                    }
+                )
             }
 
             // 3-page Horizontal Pager

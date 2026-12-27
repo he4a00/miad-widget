@@ -490,6 +490,66 @@ fun PrayerScreen(
                     }
                 }
 
+                // 1.25 Daily Spiritual Windows: Duha Start & Last Third of the Night (الضحى والثلث الأخير)
+                val sunriseMs = schedule.entryFor(PrayerName.SUNRISE)?.epochMillis
+                val maghribMs = schedule.entryFor(PrayerName.MAGHRIB)?.epochMillis
+                val fajrTodayMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis
+                if (sunriseMs != null && maghribMs != null && fajrTodayMs != null) {
+                    val duhaStartMs = sunriseMs + 15L * 60_000L
+                    val nextFajrMs = fajrTodayMs + 24L * 3600_000L
+                    val nightSpan = (nextFajrMs - maghribMs).coerceAtLeast(1L)
+                    val lastThirdMs = maghribMs + (nightSpan * 2L) / 3L
+
+                    val duhaText = PrayerEngine.formatTime12h(duhaStartMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds)
+                    val lastThirdText = PrayerEngine.formatTime12h(lastThirdMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(cardBg)
+                                .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "بداية الضحى ☀" else "Duha Starts ☀",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = secondaryText
+                            )
+                            Text(
+                                text = duhaText,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = accent
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(cardBg)
+                                .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "الثلث الأخير 🌙" else "Last Third 🌙",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = secondaryText
+                            )
+                            Text(
+                                text = lastThirdText,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = accent
+                            )
+                        }
+                    }
+                }
+
                 // 1.5 Serene Next Islamic Occasion Banner with 1-Tap Add to Countdowns
                 val nextOcc = remember(nowMillis / 3600_000L) {
                     app.miad.countdown.data.IslamicOccasions.nextOccasion(nowMillis)
