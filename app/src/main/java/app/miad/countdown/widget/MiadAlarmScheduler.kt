@@ -21,7 +21,18 @@ object MiadAlarmScheduler {
     const val MILESTONE_DAY = "day"
     const val MILESTONE_ARRIVAL = "arrival"
 
+    fun hasActiveMinuteWidgets(context: Context): Boolean {
+        val mgr = android.appwidget.AppWidgetManager.getInstance(context)
+        val countdownIds = mgr.getAppWidgetIds(android.content.ComponentName(context, MiadWidgetProvider::class.java))
+        val glanceIds = mgr.getAppWidgetIds(android.content.ComponentName(context, MiadTodayGlanceWidgetProvider::class.java))
+        return countdownIds.isNotEmpty() || glanceIds.isNotEmpty()
+    }
+
     fun scheduleNextMinuteTick(context: Context) {
+        if (!hasActiveMinuteWidgets(context)) {
+            cancelMinuteTicks(context)
+            return
+        }
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, MiadWidgetProvider::class.java).apply {
             action = ACTION_TICK
@@ -33,20 +44,28 @@ object MiadAlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val nextMinute = Calendar.getInstance().apply {
-            add(Calendar.MINUTE, 1)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 150)
-        }.timeInMillis
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val isScreenOn = powerManager?.isInteractive ?: true
+
+        val nextTickMillis = if (isScreenOn) {
+            Calendar.getInstance().apply {
+                add(Calendar.MINUTE, 1)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 150)
+            }.timeInMillis
+        } else {
+            // Battery discipline: when screen is off, defer wakeups to 15-minute intervals
+            System.currentTimeMillis() + 15L * 60_000L
+        }
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, nextMinute, pendingIntent)
+            if (!isScreenOn || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms())) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, nextTickMillis, pendingIntent)
             } else {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, nextMinute, pendingIntent)
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, nextTickMillis, pendingIntent)
             }
         } catch (_: SecurityException) {
-            alarmManager.set(AlarmManager.RTC, nextMinute, pendingIntent)
+            alarmManager.set(AlarmManager.RTC, nextTickMillis, pendingIntent)
         }
     }
 

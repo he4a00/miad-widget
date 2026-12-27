@@ -229,6 +229,7 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
                         AppRoute.PRAYER -> PrayerScreen(
                             config = config,
                             prayerConfig = prayerConfig,
+                            activeCityId = weatherConfig.activeCityId,
                             onOpenStudio = {
                                 studioScope = StudioScope.PRAYER
                                 route = AppRoute.STUDIO
@@ -253,13 +254,16 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
                                 prefs.saveConfig(updated)
                                 weatherRepo.saveWeatherWidgetConfig(updatedWeather)
                                 prayerRepo.saveConfig(updatedPrayer)
-                                MiadWidgetProvider.updateAllWidgets(context)
-                                MiadAlarmScheduler.scheduleMilestones(context, updated)
-                                MiadWeatherWidgetProvider.updateAllWidgets(context)
-                                MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                                WeatherAlertScheduler.scheduleMorningBrief(context, updatedWeather.alertMorningBrief)
-                                CompanionAlertScheduler.rescheduleAll(context)
+                                val appCtx = context.applicationContext
+                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                                    MiadWidgetProvider.updateAllWidgets(appCtx)
+                                    MiadAlarmScheduler.scheduleMilestones(appCtx, updated)
+                                    MiadWeatherWidgetProvider.updateAllWidgets(appCtx)
+                                    MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
+                                    MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
+                                    WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
+                                    CompanionAlertScheduler.rescheduleAll(appCtx)
+                                }
                             },
                             onResetDefaults = {
                                 config = prefs.resetToDefaults()
@@ -267,12 +271,17 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
                                 prayerConfig = PrayerConfig()
                                 weatherRepo.saveWeatherWidgetConfig(weatherConfig)
                                 prayerRepo.saveConfig(prayerConfig)
-                                MiadWidgetProvider.updateAllWidgets(context)
-                                MiadAlarmScheduler.scheduleMilestones(context, config)
-                                MiadWeatherWidgetProvider.updateAllWidgets(context)
-                                MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                                CompanionAlertScheduler.rescheduleAll(context)
+                                val appCtx = context.applicationContext
+                                val resetCfg = config
+                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                                    MiadWidgetProvider.updateAllWidgets(appCtx)
+                                    MiadAlarmScheduler.scheduleMilestones(appCtx, resetCfg)
+                                    MiadWeatherWidgetProvider.updateAllWidgets(appCtx)
+                                    MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
+                                    MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
+                                    WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
+                                    CompanionAlertScheduler.rescheduleAll(appCtx)
+                                }
                             },
                             onOpenAdhkar = { route = AppRoute.ADHKAR },
                             onCloseStudio = { targetScope ->
@@ -388,6 +397,12 @@ private fun StudioScreen(
     val isArabic = config.isArabic
     val isWeatherMode = scope == StudioScope.WEATHER
     val snapshot = remember(config, nowMillis) { CountdownCalculator.compute(config, nowMillis) }
+    var showGlobalSettings by remember { mutableStateOf(false) }
+    var confirmResetAll by remember { mutableStateOf(false) }
+
+    androidx.activity.compose.BackHandler {
+        onCloseStudio(scope)
+    }
 
     Column(
         modifier = Modifier
@@ -396,17 +411,18 @@ private fun StudioScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1. Single-line Scoped Studio Header
+        // 1. Single-line Scoped Studio Header (never crowds on 360dp Arabic screens)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = when (scope) {
@@ -417,13 +433,15 @@ private fun StudioScreen(
                     },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = StudioInk,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 Text(
                     text = if (savedPulse) {
-                        if (isArabic) "تم الحفظ ✓" else "Saved ✓"
+                        if (isArabic) "✓" else "Saved"
                     } else {
-                        if (isArabic) "جاري الحفظ..." else "Saving..."
+                        "..."
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (savedPulse) Color(0xFF6EE7B7) else StudioMuted,
@@ -431,7 +449,33 @@ private fun StudioScreen(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Global Settings Gear (Language, Numerals, Exact Alarm, Reset)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(StudioSurface)
+                        .border(1.dp, StudioBorder, CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showGlobalSettings = true
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsNone,
+                        contentDescription = null,
+                        tint = Color.Transparent,
+                        modifier = Modifier.size(1.dp)
+                    )
+                    Text(
+                        text = "⚙",
+                        color = StudioInk,
+                        fontSize = 15.sp
+                    )
+                }
+
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(100.dp))
@@ -441,7 +485,7 @@ private fun StudioScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCloseStudio(scope)
                         }
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -473,7 +517,7 @@ private fun StudioScreen(
                                 StudioScope.COUNTDOWN -> requestPinWidget(context, isArabic)
                             }
                         }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
@@ -485,10 +529,10 @@ private fun StudioScreen(
                     )
                     Text(
                         text = when (scope) {
-                            StudioScope.WEATHER -> if (isArabic) "أضف الطقس" else "Add Weather"
-                            StudioScope.PRAYER -> if (isArabic) "أضف اليوم" else "Add Glance"
-                            StudioScope.ADHKAR -> if (isArabic) "أضف الأذكار" else "Add Adhkar"
-                            StudioScope.COUNTDOWN -> if (isArabic) "أضف العدّاد" else "Add Widget"
+                            StudioScope.WEATHER -> if (isArabic) "أضف" else "Add"
+                            StudioScope.PRAYER -> if (isArabic) "أضف" else "Add"
+                            StudioScope.ADHKAR -> if (isArabic) "أضف" else "Add"
+                            StudioScope.COUNTDOWN -> if (isArabic) "أضف" else "Add"
                         },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = StudioBg,
@@ -497,6 +541,135 @@ private fun StudioScreen(
                     )
                 }
             }
+        }
+
+        if (showGlobalSettings) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showGlobalSettings = false },
+                title = { Text(if (isArabic) "الإعدادات العامة" else "Global Settings") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionLabel(if (isArabic) "اللغة" else "Language")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillOption(
+                                label = "العربية",
+                                selected = config.language == AppLanguage.ARABIC,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    val newTitle = if (config.title == MiadConfig.DEFAULT_TITLE_EN) MiadConfig.DEFAULT_TITLE_AR else config.title
+                                    val newMsg = if (config.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_EN) MiadConfig.DEFAULT_CELEBRATION_AR else config.celebrationMessage
+                                    onConfigChange(config.copy(language = AppLanguage.ARABIC, title = newTitle, celebrationMessage = newMsg))
+                                }
+                            )
+                            PillOption(
+                                label = "English",
+                                selected = config.language == AppLanguage.ENGLISH,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    val newTitle = if (config.title == MiadConfig.DEFAULT_TITLE_AR) MiadConfig.DEFAULT_TITLE_EN else config.title
+                                    val newMsg = if (config.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_AR) MiadConfig.DEFAULT_CELEBRATION_EN else config.celebrationMessage
+                                    onConfigChange(config.copy(language = AppLanguage.ENGLISH, title = newTitle, celebrationMessage = newMsg))
+                                }
+                            )
+                        }
+
+                        SectionLabel(if (isArabic) "شكل الأرقام" else "Numerals")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillOption(
+                                label = if (isArabic) "123" else "Western 123",
+                                selected = config.numeralStyle == NumeralStyle.WESTERN,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onConfigChange(config.copy(numeralStyle = NumeralStyle.WESTERN)) }
+                            )
+                            PillOption(
+                                label = if (isArabic) "١٢٣" else "Arabic ١٢٣",
+                                selected = config.numeralStyle == NumeralStyle.ARABIC_INDIC,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onConfigChange(config.copy(numeralStyle = NumeralStyle.ARABIC_INDIC)) }
+                            )
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            val alarmMgr = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                            val canExact = alarmMgr?.canScheduleExactAlarms() ?: true
+                            if (!canExact) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFF27272E))
+                                        .clickable {
+                                            try {
+                                                context.startActivity(
+                                                    android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                                )
+                                            } catch (_: Exception) { }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "تفعيل دقة منبّه الصلاة والويدجت ↗" else "Enable Exact Prayer & Widget Alarms ↗",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color(0xFFFBBF24)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(StudioSurface)
+                                .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    showGlobalSettings = false
+                                    confirmResetAll = true
+                                }
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = if (isArabic) "استعادة الإعدادات الافتراضية" else "Reset All to Defaults",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFFFCA5A5)
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { showGlobalSettings = false }) {
+                        Text(if (isArabic) "إغلاق" else "Close")
+                    }
+                }
+            )
+        }
+
+        if (confirmResetAll) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmResetAll = false },
+                title = { Text(if (isArabic) "استعادة الإعدادات؟" else "Reset All Settings?") },
+                text = {
+                    Text(
+                        if (isArabic) "سيتم إعادة ضبط جميع الثيمات والتاريخ وإعدادات الطقس والصلاة إلى الوضع الافتراضي."
+                        else "This will reset all themes, date, weather, and prayer settings to defaults."
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        confirmResetAll = false
+                        onResetDefaults()
+                    }) {
+                        Text(if (isArabic) "إعادة الضبط" else "Reset")
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { confirmResetAll = false }) {
+                        Text(if (isArabic) "إلغاء" else "Cancel")
+                    }
+                }
+            )
         }
 
         // 2. Sticky Live Preview Stage (Scoped to active pillar's widget!)
@@ -727,7 +900,34 @@ private fun StudioScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     when (tab) {
-                        StudioTab.THEMES -> ThemesPanel(config, isArabic, onConfigChange)
+                        StudioTab.THEMES -> {
+                            val editWeatherTheme = scope == StudioScope.WEATHER && !weatherConfig.syncWithCountdownTheme
+                            if (editWeatherTheme) {
+                                ThemesPanel(
+                                    config = config.copy(
+                                        theme = weatherConfig.customTheme,
+                                        customAccentArgb = weatherConfig.customAccentArgb
+                                    ),
+                                    isArabic = isArabic,
+                                    onChange = { updated ->
+                                        onWeatherConfigChange(
+                                            weatherConfig.copy(
+                                                customTheme = updated.theme,
+                                                customAccentArgb = updated.customAccentArgb
+                                            )
+                                        )
+                                        onConfigChange(
+                                            config.copy(
+                                                daylightAdaptive = updated.daylightAdaptive,
+                                                artVisibility = updated.artVisibility
+                                            )
+                                        )
+                                    }
+                                )
+                            } else {
+                                ThemesPanel(config, isArabic, onConfigChange)
+                            }
+                        }
                         StudioTab.LAYOUT -> LayoutPanel(config, isArabic, onConfigChange)
                         StudioTab.WEATHER -> WeatherStudioPanel(
                             context = context,
@@ -1337,14 +1537,6 @@ private fun WeatherStudioPanel(
             onWeatherConfigChange(weatherConfig.copy(alertExtremeTemp = it))
         }
     )
-    ToggleRow(
-        title = if (isArabic) "ملخص الصباح اليومي (7:30 ص)" else "Daily Morning Brief (7:30 AM)",
-        checked = weatherConfig.alertMorningBrief,
-        onCheckedChange = {
-            if (it) ensureNotifPerm()
-            onWeatherConfigChange(weatherConfig.copy(alertMorningBrief = it))
-        }
-    )
 }
 
 @Composable
@@ -1391,14 +1583,14 @@ private fun LayoutPanel(
 
     SliderRow(
         label = if (isArabic) "استدارة الزوايا" else "Corner Radius",
-        valueText = "${config.cornerRadiusDp.toInt()}dp",
+        valueText = CountdownCalculator.applyNumeralStyle("${config.cornerRadiusDp.toInt()}dp", config.numeralStyle),
         value = config.cornerRadiusDp,
         range = 10f..42f,
         onValueChange = { onChange(config.copy(cornerRadiusDp = it)) }
     )
     SliderRow(
         label = if (isArabic) "الشفافية" else "Opacity",
-        valueText = "${(config.glassOpacity * 100).toInt()}%",
+        valueText = CountdownCalculator.applyNumeralStyle("${(config.glassOpacity * 100).toInt()}%", config.numeralStyle),
         value = config.glassOpacity,
         range = 0.45f..1.0f,
         onValueChange = { onChange(config.copy(glassOpacity = it)) }
@@ -1422,6 +1614,24 @@ private fun DatePanel(
     isArabic: Boolean,
     onChange: (MiadConfig) -> Unit
 ) {
+    OutlinedTextField(
+        value = config.title,
+        onValueChange = { onChange(config.copy(title = it)) },
+        label = { Text(if (isArabic) "عنوان العدّاد" else "Countdown Title") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        colors = studioTextFieldColors(),
+        shape = RoundedCornerShape(12.dp)
+    )
+    OutlinedTextField(
+        value = config.celebrationMessage,
+        onValueChange = { onChange(config.copy(celebrationMessage = it)) },
+        label = { Text(if (isArabic) "رسالة يوم الوصول" else "Arrival Message") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        colors = studioTextFieldColors(),
+        shape = RoundedCornerShape(12.dp)
+    )
     DateActionRow(
         label = if (isArabic) "الموعد المستهدف" else "Target Date & Time",
         value = CountdownCalculator.formatDateTime(config.targetEpochMillis, config.language, config.numeralStyle),
@@ -1814,8 +2024,9 @@ private fun AlertsPanel(
         }
     }
 
+    val targetDateLabel = CountdownCalculator.formatDate(config.targetEpochMillis, config.language, config.numeralStyle)
     HorizontalDivider(color = StudioBorder)
-    SectionLabel(if (isArabic) "تنبيهات موعد 1 فبراير" else "Countdown Milestones")
+    SectionLabel(if (isArabic) "تنبيهات الموعد ($targetDateLabel)" else "Countdown Milestones ($targetDateLabel)")
     ToggleRow(
         title = if (isArabic) "قبل الموعد بـ 7 أيام" else "7 days before",
         checked = config.alertWeekBefore,
@@ -1833,7 +2044,7 @@ private fun AlertsPanel(
         }
     )
     ToggleRow(
-        title = if (isArabic) "عند وصول 1 فبراير" else "On arrival (Feb 1)",
+        title = if (isArabic) "عند وصول الموعد ($targetDateLabel)" else "On arrival ($targetDateLabel)",
         checked = config.alertOnArrival,
         onCheckedChange = {
             if (it) ensurePermission()
@@ -2302,7 +2513,8 @@ private fun LiveTodayGlanceBitmapPreview(
             report = report,
             widthPx = (widthDp.value * density).toInt(),
             heightPx = (heightDp.value * density).toInt(),
-            density = density
+            density = density,
+            prayerConfigOverride = prayerConfig
         )
     }
     Image(

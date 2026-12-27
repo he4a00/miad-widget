@@ -111,6 +111,8 @@ data class PrayerSchedule(
     val entries: List<PrayerEntry>,
     val nextPrayer: PrayerEntry,
     val previousPrayerMillis: Long,
+    val isNextPrayerTomorrow: Boolean,
+    val utcOffsetSeconds: Int,
     val qiblaDegrees: Double,
     val hijriDateAr: String,
     val hijriDateEn: String
@@ -201,17 +203,20 @@ object PrayerEngine {
 
     fun computeForContext(
         context: Context,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        configOverride: PrayerConfig? = null
     ): PrayerSchedule {
         val weatherRepo = WeatherRepository.getInstance(context)
         val city = weatherRepo.getActiveCity()
-        val config = PrayerRepository.getInstance(context).readConfig()
+        val config = configOverride ?: PrayerRepository.getInstance(context).readConfig()
+        val cityUtcOffset = weatherRepo.readCityUtcOffsetSeconds(city.id)
         return compute(
             cityName = city.name,
             latitude = city.latitude,
             longitude = city.longitude,
             config = config,
-            nowMillis = nowMillis
+            nowMillis = nowMillis,
+            utcOffsetSecondsOverride = cityUtcOffset
         )
     }
 
@@ -220,24 +225,34 @@ object PrayerEngine {
         latitude: Double,
         longitude: Double,
         config: PrayerConfig = PrayerConfig(),
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        utcOffsetSecondsOverride: Int? = null
     ): PrayerSchedule {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
-        val todayEntries = computeDayEntries(cal, latitude, longitude, config)
+        val tz = if (utcOffsetSecondsOverride != null) {
+            java.util.SimpleTimeZone(utcOffsetSecondsOverride * 1000, "CITY")
+        } else {
+            TimeZone.getDefault()
+        }
+        val effectiveOffsetSec = tz.getOffset(nowMillis) / 1000
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = nowMillis }
+        val todayEntries = computeDayEntries(cal, latitude, longitude, config, tz)
 
         val upcoming = todayEntries.firstOrNull { it.epochMillis > nowMillis }
+        val isTomorrow: Boolean
         val (nextPrayer, prevMillis) = if (upcoming != null) {
+            isTomorrow = false
             val idx = todayEntries.indexOf(upcoming)
             val prev = if (idx > 0) {
                 todayEntries[idx - 1].epochMillis
             } else {
                 val yesterday = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
-                computeDayEntries(yesterday, latitude, longitude, config).last().epochMillis
+                computeDayEntries(yesterday, latitude, longitude, config, tz).last().epochMillis
             }
             upcoming to prev
         } else {
+            isTomorrow = true
             val tomorrow = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
-            val tomorrowFajr = computeDayEntries(tomorrow, latitude, longitude, config).first()
+            val tomorrowFajr = computeDayEntries(tomorrow, latitude, longitude, config, tz).first()
             tomorrowFajr to todayEntries.last().epochMillis
         }
 
@@ -249,6 +264,8 @@ object PrayerEngine {
             entries = todayEntries,
             nextPrayer = nextPrayer,
             previousPrayerMillis = prevMillis,
+            isNextPrayerTomorrow = isTomorrow,
+            utcOffsetSeconds = effectiveOffsetSec,
             qiblaDegrees = computeQiblaBearing(latitude, longitude),
             hijriDateAr = hijriAr,
             hijriDateEn = hijriEn
@@ -284,9 +301,15 @@ object PrayerEngine {
     fun formatTime12h(
         epochMillis: Long,
         isArabic: Boolean,
-        numeralStyle: NumeralStyle
+        numeralStyle: NumeralStyle,
+        utcOffsetSeconds: Int? = null
     ): String {
-        val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
+        val tz = if (utcOffsetSeconds != null) {
+            java.util.SimpleTimeZone(utcOffsetSeconds * 1000, "CITY")
+        } else {
+            TimeZone.getDefault()
+        }
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = epochMillis }
         val h24 = cal.get(Calendar.HOUR_OF_DAY)
         val min = cal.get(Calendar.MINUTE)
         val h12 = when {
@@ -323,12 +346,13 @@ object PrayerEngine {
         dateCal: Calendar,
         lat: Double,
         lon: Double,
-        config: PrayerConfig
+        config: PrayerConfig,
+        tz: TimeZone
     ): List<PrayerEntry> {
         val year = dateCal.get(Calendar.YEAR)
         val month = dateCal.get(Calendar.MONTH) + 1
         val day = dateCal.get(Calendar.DAY_OF_MONTH)
-        val tzHours = TimeZone.getDefault().getOffset(dateCal.timeInMillis) / 3_600_000.0
+        val tzHours = tz.getOffset(dateCal.timeInMillis) / 3_600_000.0
 
         val jd = julianDate(year, month, day) - lon / (15.0 * 24.0)
         val (decl, eqt) = sunPosition(jd + 0.5)

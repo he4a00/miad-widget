@@ -306,11 +306,15 @@ fun FocusScreen(
             ) {
                 repeat(3) { index ->
                     val selected = pagerState.currentPage == index
+                    val dotW by androidx.compose.animation.core.animateDpAsState(
+                        targetValue = if (selected) 20.dp else 6.dp,
+                        label = "focus_dot"
+                    )
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
                             .height(6.dp)
-                            .width(if (selected) 20.dp else 6.dp)
+                            .width(dotW)
                             .clip(CircleShape)
                             .background(
                                 if (selected) accent else primaryText.copy(alpha = 0.25f)
@@ -358,7 +362,8 @@ private fun LivingScenePage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -403,7 +408,7 @@ private fun LivingScenePage(
         )
         Spacer(modifier = Modifier.height(22.dp))
         Text(
-            text = "$hStr : $mStr : $sStr",
+            text = "\u2066$hStr : $mStr : $sStr\u2069",
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontSize = 28.sp,
                 letterSpacing = 1.5.sp
@@ -438,6 +443,8 @@ private fun LivingScenePage(
                         adhkarRepo.shuffleNext()
                         shuffleTick = adhkarRepo.readShuffleOffset()
                         MiadWidgetProvider.updateAllWidgets(context)
+                        app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                        app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                     }
                     .padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,

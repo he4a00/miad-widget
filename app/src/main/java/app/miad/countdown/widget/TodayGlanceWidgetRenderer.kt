@@ -17,6 +17,7 @@ import app.miad.countdown.R
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.FullWeatherReport
 import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.data.PrayerConfig
 import app.miad.countdown.data.PrayerEngine
 import app.miad.countdown.data.ThemeQuotes
 import app.miad.countdown.data.WeatherCondition
@@ -24,14 +25,29 @@ import app.miad.countdown.data.formatTempValue
 
 object TodayGlanceWidgetRenderer {
 
+    private var tfRegularCache: Typeface? = null
+    private var tfMediumCache: Typeface? = null
+    private var tfSemiBoldCache: Typeface? = null
+    private var tfBoldCache: Typeface? = null
+
+    private fun ensureFonts(context: Context) {
+        if (tfRegularCache != null) return
+        tfRegularCache = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
+        tfMediumCache = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: tfRegularCache
+        tfSemiBoldCache = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: tfMediumCache
+        tfBoldCache = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: tfSemiBoldCache
+    }
+
     fun render(
         context: Context,
         config: MiadConfig,
         report: FullWeatherReport?,
         widthPx: Int,
         heightPx: Int,
-        density: Float
+        density: Float,
+        prayerConfigOverride: PrayerConfig? = null
     ): Bitmap {
+        ensureFonts(context)
         val safeW = widthPx.coerceAtLeast(360)
         val safeH = heightPx.coerceAtLeast(180)
         val bmp = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
@@ -82,13 +98,13 @@ object TodayGlanceWidgetRenderer {
         }
         canvas.drawRect(rect, scrimPaint)
 
-        val tfRegular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
-        val tfMedium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: tfRegular
-        val tfSemiBold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: tfMedium
-        val tfBold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: tfSemiBold
+        val tfRegular = tfRegularCache ?: Typeface.DEFAULT
+        val tfMedium = tfMediumCache ?: tfRegular
+        val tfSemiBold = tfSemiBoldCache ?: tfMedium
+        val tfBold = tfBoldCache ?: tfSemiBold
 
         val snapshot = CountdownCalculator.compute(config, nowMillis)
-        val prayerSchedule = PrayerEngine.computeForContext(context, nowMillis)
+        val prayerSchedule = PrayerEngine.computeForContext(context, nowMillis, prayerConfigOverride)
         val dhikrLine = CountdownCalculator.applyNumeralStyle(
             ThemeQuotes.getDailyLine(context, config, snapshot, nowMillis),
             config.numeralStyle
@@ -97,42 +113,13 @@ object TodayGlanceWidgetRenderer {
         val padH = 16f * d
         val padV = 13f * d
 
-        // ── ZONE 1 (Top Row): Weather (icon + temp + city) opposite Countdown pill ──
+        // ── ZONE 1 (Top Row): RTL-aware Weather opposite Countdown pill ──
         val iconSize = 26f * d
         val topRowCenterY = padV + iconSize * 0.52f
 
-        // Weather on physical left
-        val cond = report?.condition ?: WeatherCondition.PARTLY_CLOUDY
-        val isDay = report?.isDay ?: ThemeArtworkRenderer.isCurrentlyDay(nowMillis, null, context)
-        ThemeArtworkRenderer.drawWeatherIcon(
-            context, canvas, cond, isDay,
-            RectF(padH, padV, padH + iconSize, padV + iconSize)
-        )
-        val tempText = if (report != null) {
-            formatTempValue(report.temperatureC, config.tempUnit, config.numeralStyle)
-        } else "--°"
-        val tempPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfBold
-            color = palette.primaryText
-            textSize = 20f * d
-            textAlign = Paint.Align.LEFT
-        }
-        canvas.drawText(tempText, padH + iconSize + 7f * d, topRowCenterY + 6.5f * d, tempPaint)
-
-        val cityPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfMedium
-            color = palette.secondaryText
-            textSize = 11f * d
-            textAlign = Paint.Align.LEFT
-        }
-        val cityText = report?.cityName ?: prayerSchedule.cityName
-        val tempWidth = tempPaint.measureText(tempText)
-        canvas.drawText(cityText, padH + iconSize + 7f * d + tempWidth + 7f * d, topRowCenterY + 4f * d, cityPaint)
-
-        // Countdown Pill on physical right
         val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
         val dayUnit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
-        val countdownBadge = if (isArabic) "$daysStr $dayUnit" else "$daysStr $dayUnit"
+        val countdownBadge = "$daysStr $dayUnit"
         val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold
             color = palette.primaryText
@@ -141,7 +128,11 @@ object TodayGlanceWidgetRenderer {
         }
         val badgeW = badgeTextPaint.measureText(countdownBadge) + 20f * d
         val badgeH = 24f * d
-        val badgeRect = RectF(safeW - padH - badgeW, topRowCenterY - badgeH / 2f, safeW - padH, topRowCenterY + badgeH / 2f)
+        val badgeRect = if (isArabic) {
+            RectF(padH, topRowCenterY - badgeH / 2f, padH + badgeW, topRowCenterY + badgeH / 2f)
+        } else {
+            RectF(safeW - padH - badgeW, topRowCenterY - badgeH / 2f, safeW - padH, topRowCenterY + badgeH / 2f)
+        }
         val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (palette.isLight) Color.argb(30, 0, 0, 0) else Color.argb(46, 255, 255, 255)
         }
@@ -155,10 +146,52 @@ object TodayGlanceWidgetRenderer {
         canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, badgeBorder)
         canvas.drawText(countdownBadge, badgeRect.centerX(), badgeRect.centerY() + 4f * d, badgeTextPaint)
 
+        val cond = report?.condition ?: WeatherCondition.PARTLY_CLOUDY
+        val isDay = report?.isDay ?: ThemeArtworkRenderer.isCurrentlyDay(nowMillis, null, context)
+        val tempText = if (report != null) {
+            formatTempValue(report.temperatureC, config.tempUnit, config.numeralStyle)
+        } else "--°"
+        val tempPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tfBold
+            color = palette.primaryText
+            textSize = 20f * d
+        }
+        val cityPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tfMedium
+            color = palette.secondaryText
+            textSize = 11f * d
+        }
+        val cityRaw = report?.cityName ?: prayerSchedule.cityName
+        val tempWidth = tempPaint.measureText(tempText)
+
+        if (isArabic) {
+            // Weather on physical right, Countdown pill on physical left
+            val iconLeft = safeW - padH - iconSize
+            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, cond, isDay, RectF(iconLeft, padV, safeW - padH, padV + iconSize))
+            tempPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(tempText, iconLeft - 7f * d, topRowCenterY + 6.5f * d, tempPaint)
+            cityPaint.textAlign = Paint.Align.RIGHT
+            val cityRight = iconLeft - 7f * d - tempWidth - 7f * d
+            val maxCityW = (cityRight - badgeRect.right - 8f * d).coerceAtLeast(32f * d)
+            val ellipCity = TextUtils.ellipsize(cityRaw, cityPaint, maxCityW, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ellipCity, cityRight, topRowCenterY + 4f * d, cityPaint)
+        } else {
+            ThemeArtworkRenderer.drawWeatherIcon(context, canvas, cond, isDay, RectF(padH, padV, padH + iconSize, padV + iconSize))
+            tempPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(tempText, padH + iconSize + 7f * d, topRowCenterY + 6.5f * d, tempPaint)
+            cityPaint.textAlign = Paint.Align.LEFT
+            val cityLeft = padH + iconSize + 7f * d + tempWidth + 7f * d
+            val maxCityW = (badgeRect.left - cityLeft - 8f * d).coerceAtLeast(32f * d)
+            val ellipCity = TextUtils.ellipsize(cityRaw, cityPaint, maxCityW, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ellipCity, cityLeft, topRowCenterY + 4f * d, cityPaint)
+        }
+
         // ── ZONE 2 (Middle Row): Next Prayer + Remaining Time + Hijri Date ──
         val midY = safeH * 0.55f
         val nextName = if (isArabic) prayerSchedule.nextPrayer.name.labelAr else prayerSchedule.nextPrayer.name.labelEn
-        val nextTime = PrayerEngine.formatTime12h(prayerSchedule.nextPrayer.epochMillis, isArabic, config.numeralStyle)
+        val nextTime = PrayerEngine.formatTime12h(
+            prayerSchedule.nextPrayer.epochMillis, isArabic, config.numeralStyle, prayerSchedule.utcOffsetSeconds
+        )
         val remStr = PrayerEngine.formatRemainingCompact(prayerSchedule.remainingMillis(nowMillis), isArabic, config.numeralStyle)
         val prayerHeadline = if (isArabic) {
             "صلاة $nextName بعد $remStr · $nextTime"
@@ -166,26 +199,28 @@ object TodayGlanceWidgetRenderer {
             "$nextName in $remStr · $nextTime"
         }
 
-        val prayerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val prayerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold
             color = palette.primaryText
             textSize = 14f * d
             textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         }
         val midX = if (isArabic) safeW - padH else padH
-        canvas.drawText(prayerHeadline, midX, midY, prayerPaint)
+        val ellipPrayer = TextUtils.ellipsize(prayerHeadline, prayerPaint, safeW - padH * 2f, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(ellipPrayer, midX, midY, prayerPaint)
 
         val hijriStr = CountdownCalculator.applyNumeralStyle(
             if (isArabic) prayerSchedule.hijriDateAr else prayerSchedule.hijriDateEn,
             config.numeralStyle
         )
-        val hijriPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val hijriPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfRegular
             color = accent
             textSize = 10.5f * d
             textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         }
-        canvas.drawText(hijriStr, midX, midY + 15.5f * d, hijriPaint)
+        val ellipHijri = TextUtils.ellipsize(hijriStr, hijriPaint, safeW - padH * 2f, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(ellipHijri, midX, midY + 15.5f * d, hijriPaint)
 
         // Subtle divider line above Dhikr
         val divY = safeH - padV - 23f * d
@@ -195,16 +230,24 @@ object TodayGlanceWidgetRenderer {
         }
         canvas.drawLine(padH, divY, safeW - padH, divY, divPaint)
 
-        // ── ZONE 3 (Bottom Row): Diacritized Daily Dhikr (tap to shuffle) ──
+        // ── ZONE 3 (Bottom Row): Diacritized Daily Dhikr + subtle shuffle cue ──
         val dhikrPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfMedium
             color = palette.primaryText
             alpha = 235
             textSize = 11.5f * d
-            textAlign = Paint.Align.CENTER
+            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         }
-        val ellipsized = TextUtils.ellipsize(dhikrLine, dhikrPaint, safeW - padH * 2f, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(ellipsized, safeW / 2f, safeH - padV - 3f * d, dhikrPaint)
+        val baseY = safeH - padV - 3f * d
+        val ellipsized = TextUtils.ellipsize(dhikrLine, dhikrPaint, safeW - padH * 2f - 18f * d, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(ellipsized, if (isArabic) safeW - padH else padH, baseY, dhikrPaint)
+        val cuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tfMedium
+            textSize = 11.5f * d
+            color = ThemeArtworkRenderer.withAlpha(accent, 185)
+            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+        }
+        canvas.drawText("↻", if (isArabic) padH else safeW - padH, baseY, cuePaint)
 
         canvas.restore()
 

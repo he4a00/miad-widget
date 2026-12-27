@@ -23,6 +23,19 @@ import kotlin.math.min
 
 object AdhkarWidgetRenderer {
 
+    private var tfRegularCache: Typeface? = null
+    private var tfMediumCache: Typeface? = null
+    private var tfSemiBoldCache: Typeface? = null
+    private var tfBoldCache: Typeface? = null
+
+    private fun ensureFonts(context: Context) {
+        if (tfRegularCache != null) return
+        tfRegularCache = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
+        tfMediumCache = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: tfRegularCache
+        tfSemiBoldCache = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: tfMediumCache
+        tfBoldCache = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: tfSemiBoldCache
+    }
+
     fun render(
         context: Context,
         config: MiadConfig,
@@ -30,6 +43,7 @@ object AdhkarWidgetRenderer {
         heightPx: Int,
         density: Float
     ): Bitmap {
+        ensureFonts(context)
         val safeW = widthPx.coerceAtLeast(360)
         val safeH = heightPx.coerceAtLeast(180)
         val bmp = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
@@ -80,10 +94,10 @@ object AdhkarWidgetRenderer {
         }
         canvas.drawRect(rect, scrimPaint)
 
-        val tfRegular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
-        val tfMedium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: tfRegular
-        val tfSemiBold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: tfMedium
-        val tfBold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: tfSemiBold
+        val tfRegular = tfRegularCache ?: Typeface.DEFAULT
+        val tfMedium = tfMediumCache ?: tfRegular
+        val tfSemiBold = tfSemiBoldCache ?: tfMedium
+        val tfBold = tfBoldCache ?: tfSemiBold
 
         val repo = AdhkarRepository.getInstance(context)
         val dhikr = repo.currentDhikr(nowMillis)

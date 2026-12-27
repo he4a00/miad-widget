@@ -91,13 +91,15 @@ class AdhkarRepository(context: Context) {
             buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    val rawSrc = o.optString("source", "").trim()
+                    val cleanSrc = if (rawSrc == "ذِكْرٌ خَاصٌّ" || rawSrc == "Personal Du'aa") "" else rawSrc
                     add(
                         DhikrItem(
                             id = o.getString("id"),
                             textAr = o.getString("text"),
-                            sourceAr = o.optString("source", "ذِكْرٌ خَاصٌّ"),
+                            sourceAr = cleanSrc.ifBlank { "ذِكْرٌ خَاصٌّ" },
                             textEn = o.getString("text"),
-                            sourceEn = o.optString("source", "Personal Du'aa"),
+                            sourceEn = cleanSrc.ifBlank { "Personal Du'aa" },
                             category = DhikrCategory.CUSTOM,
                             isCustom = true
                         )
@@ -112,13 +114,14 @@ class AdhkarRepository(context: Context) {
     fun addCustomDhikr(text: String, source: String = ""): List<DhikrItem> {
         val clean = text.trim()
         if (clean.isEmpty()) return readCustomAdhkar()
+        val cleanSrc = source.trim()
         val list = readCustomAdhkar().toMutableList()
         val item = DhikrItem(
             id = "custom_${System.currentTimeMillis()}",
             textAr = clean,
-            sourceAr = source.trim().ifBlank { "ذِكْرٌ خَاصٌّ" },
+            sourceAr = cleanSrc.ifBlank { "ذِكْرٌ خَاصٌّ" },
             textEn = clean,
-            sourceEn = source.trim().ifBlank { "Personal Du'aa" },
+            sourceEn = cleanSrc.ifBlank { "Personal Du'aa" },
             category = DhikrCategory.CUSTOM,
             isCustom = true
         )
@@ -136,11 +139,12 @@ class AdhkarRepository(context: Context) {
     private fun saveCustomList(list: List<DhikrItem>) {
         val arr = JSONArray()
         list.forEach { item ->
+            val storedSource = if (item.sourceAr == "ذِكْرٌ خَاصٌّ") "" else item.sourceAr
             arr.put(
                 JSONObject().apply {
                     put("id", item.id)
                     put("text", item.textAr)
-                    put("source", item.sourceAr)
+                    put("source", storedSource)
                 }
             )
         }
@@ -167,7 +171,7 @@ class AdhkarRepository(context: Context) {
             }
             DhikrCategory.COMPREHENSIVE -> BUILT_IN_ADHKAR.filter { it.category == DhikrCategory.COMPREHENSIVE }
             DhikrCategory.TASBIH -> BUILT_IN_ADHKAR.filter { it.category == DhikrCategory.TASBIH }
-            DhikrCategory.CUSTOM -> custom.ifEmpty { BUILT_IN_ADHKAR.take(10) }
+            DhikrCategory.CUSTOM -> custom
         }
     }
 
@@ -179,9 +183,10 @@ class AdhkarRepository(context: Context) {
             DhikrRotation.HOURLY -> cal.get(Calendar.DAY_OF_YEAR) * 24 + cal.get(Calendar.HOUR_OF_DAY)
         }
         val offset = readShuffleOffset()
-        // Deterministic pseudo-random index that changes smoothly each day/hour or on shuffle
-        val mixed = ((timeSeed * 31 + offset * 17) and 0x7FFFFFFF)
-        return pool[mixed % pool.size]
+        // Step by +1 per shuffle offset so every tap is guaranteed to advance even when pool.size is a multiple of 17
+        val baseIndex = ((timeSeed * 31) and 0x7FFFFFFF) % pool.size
+        val idx = (baseIndex + (offset and 0x7FFFFFFF)) % pool.size
+        return pool[idx]
     }
 
     private fun isMorningHour(nowMillis: Long): Boolean {

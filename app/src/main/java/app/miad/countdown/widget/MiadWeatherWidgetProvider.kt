@@ -64,7 +64,9 @@ class MiadWeatherWidgetProvider : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WeatherAlertScheduler.cancelWeatherRefresh(context)
+        if (!WeatherAlertScheduler.hasActiveWeatherWidgets(context)) {
+            WeatherAlertScheduler.cancelWeatherRefresh(context)
+        }
     }
 
     private fun refreshWeatherAsync(context: Context, force: Boolean) {
@@ -76,7 +78,8 @@ class MiadWeatherWidgetProvider : AppWidgetProvider() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val report = repo.fetchFullReport(city, force = force)
+                // Never overwrite an accurate GPS city with an ISP IP fallback during background refreshes
+                val report = repo.fetchFullReport(city, force = force, allowIpFallback = false)
                 updateAllWidgets(appContext)
                 MiadWidgetProvider.updateAllWidgets(appContext)
                 MiadTodayGlanceWidgetProvider.updateAllWidgets(appContext)

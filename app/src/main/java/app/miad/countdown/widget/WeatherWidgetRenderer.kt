@@ -189,6 +189,17 @@ object WeatherWidgetRenderer {
             )
         }
 
+        // Subtle 12dp tap-zone cue aligned with weather_widget_refresh_zone (top|end)
+        val isRtlSys = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        val cueX = if (isRtlSys) 13f * d else rect.width() - 13f * d
+        val cuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedMedium
+            textSize = 11.5f * d
+            color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 165)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("↻", cueX, 17f * d, cuePaint)
+
         return bitmap
     }
 
@@ -433,7 +444,9 @@ object WeatherWidgetRenderer {
             color = accent
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("$skyLabel $skyDur", anchorX, padV + 44f * d, subPaint)
+        val skyMaxW = (anchorX - panelLeft).coerceAtLeast(80f * d)
+        val ellipSky = TextUtils.ellipsize("$skyLabel $skyDur", subPaint, skyMaxW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(ellipSky, anchorX, padV + 44f * d, subPaint)
 
         // Clean compact Sun/Moon Arc in bottom half of right panel
         val horizonY = rect.height() - 24f * d
@@ -515,7 +528,9 @@ object WeatherWidgetRenderer {
             color = palette.secondaryText
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("${report.cityName} · ${report.conditionLabel(isArabic)}", anchorX, padV + 48f * d, cityPaint)
+        val maxCityW = (anchorX - panelLeft).coerceAtLeast(80f * d)
+        val ellipCity = TextUtils.ellipsize("${report.cityName} · ${report.conditionLabel(isArabic)}", cityPaint, maxCityW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(ellipCity, anchorX, padV + 48f * d, cityPaint)
 
         // 3 clean metrics on bottom of right panel
         val metrics = listOf(

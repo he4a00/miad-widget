@@ -244,16 +244,31 @@ fun AdhkarScreen(
                 }
 
                 // 2. Calm Digital Tasbih Counter (المسبحة الهادئة)
+                var confirmResetTasbih by remember { mutableStateOf(false) }
+                var pendingDeleteItem by remember { mutableStateOf<DhikrItem?>(null) }
+
+                val targetSweep = if (tasbihCount > 0 && tasbihCount % 33 == 0) 360f else 360f * ((tasbihCount % 33) / 33f)
+                val animatedSweep by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = targetSweep,
+                    label = "tasbih_sweep"
+                )
+                val isCycleComplete = tasbihCount > 0 && tasbihCount % 33 == 0
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
                         .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
+                        .border(1.dp, if (isCycleComplete) accent else cardBorder, RoundedCornerShape(22.dp))
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            tasbihCount += 1
-                            repo.saveTasbihCount(tasbihCount)
+                            val nextCount = tasbihCount + 1
+                            tasbihCount = nextCount
+                            repo.saveTasbihCount(nextCount)
+                            if (nextCount % 33 == 0) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                             app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
                         }
                         .padding(18.dp),
@@ -262,9 +277,13 @@ fun AdhkarScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isArabic) "المسبحة الهادئة" else "Calm Tasbih",
+                            text = if (isCycleComplete) {
+                                if (isArabic) "تقبّل الله · اكتملت الدورة ✓" else "Cycle Complete ✓"
+                            } else {
+                                if (isArabic) "المسبحة الهادئة" else "Calm Tasbih"
+                            },
                             style = MaterialTheme.typography.titleMedium,
-                            color = primaryText
+                            color = if (isCycleComplete) accent else primaryText
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
@@ -280,9 +299,13 @@ fun AdhkarScreen(
                                 .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    tasbihCount = 0
-                                    repo.saveTasbihCount(0)
-                                    app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                    if (tasbihCount > 33) {
+                                        confirmResetTasbih = true
+                                    } else {
+                                        tasbihCount = 0
+                                        repo.saveTasbihCount(0)
+                                        app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                    }
                                 }
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -297,8 +320,7 @@ fun AdhkarScreen(
                         }
                     }
 
-                    // Circular 33-cycle progress ring
-                    val cycleProgress = (tasbihCount % 33) / 33f
+                    // Animated circular 33-cycle progress ring
                     Box(
                         modifier = Modifier.size(78.dp),
                         contentAlignment = Alignment.Center
@@ -314,7 +336,7 @@ fun AdhkarScreen(
                             drawArc(
                                 color = accent,
                                 startAngle = -90f,
-                                sweepAngle = if (tasbihCount > 0 && tasbihCount % 33 == 0) 360f else 360f * cycleProgress,
+                                sweepAngle = animatedSweep,
                                 useCenter = false,
                                 style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
                             )
@@ -327,7 +349,7 @@ fun AdhkarScreen(
                     }
                 }
 
-                // 3. Category Filter Pills (saves active widget category!)
+                // 3. Category Filter Pills (syncs all 3 Dhikr widgets!)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -346,6 +368,8 @@ fun AdhkarScreen(
                                     selectedCategory = cat
                                     repo.saveCategory(cat)
                                     MiadWidgetProvider.updateAllWidgets(context)
+                                    app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                    app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
@@ -424,6 +448,8 @@ fun AdhkarScreen(
                                         newDhikrSource = ""
                                         customListVersion += 1
                                         MiadWidgetProvider.updateAllWidgets(context)
+                                        app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                        app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                                     }
                                 },
                             contentAlignment = Alignment.Center
@@ -433,30 +459,108 @@ fun AdhkarScreen(
                     }
                 }
 
-                // 5. Curated & Personal Adhkar List
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listItems.forEach { item ->
-                        DhikrListRow(
-                            item = item,
-                            isArabic = isArabic,
-                            primaryText = primaryText,
-                            secondaryText = secondaryText,
-                            accent = accent,
-                            cardBg = cardBg,
-                            cardBorder = cardBorder,
-                            onShare = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                PosterCardExporter.shareDhikrPosterCard(context, config, item)
-                            },
-                            onDelete = if (item.isCustom) {
-                                {
-                                    repo.removeCustomDhikr(item.id)
-                                    customListVersion += 1
-                                    MiadWidgetProvider.updateAllWidgets(context)
-                                }
-                            } else null
+                // 5. Curated & Personal Adhkar List (with helpful empty state for Personal)
+                if (listItems.isEmpty() && selectedCategory == DhikrCategory.CUSTOM) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                            .padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "لا توجد أذكار خاصة بعد" else "No personal Adhkar yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = primaryText
+                        )
+                        Text(
+                            text = if (isArabic) "اكتب دعاءك أو ذكرك المفضل في الحقل أعلاه ليظهر هنا وعلى الويدجت" else "Write your favorite Du'aa above to see it here and on your widgets",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = secondaryText,
+                            textAlign = TextAlign.Center
                         )
                     }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listItems.forEach { item ->
+                            DhikrListRow(
+                                item = item,
+                                isArabic = isArabic,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText,
+                                accent = accent,
+                                cardBg = cardBg,
+                                cardBorder = cardBorder,
+                                onShare = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    PosterCardExporter.shareDhikrPosterCard(context, config, item)
+                                },
+                                onDelete = if (item.isCustom) {
+                                    {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        pendingDeleteItem = item
+                                    }
+                                } else null
+                            )
+                        }
+                    }
+                }
+
+                if (confirmResetTasbih) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { confirmResetTasbih = false },
+                        title = { Text(if (isArabic) "تصفير المسبحة؟" else "Reset Tasbih?") },
+                        text = {
+                            Text(
+                                if (isArabic) "سيتم تصفير العداد الحالي ($tasbihCount)."
+                                else "This will reset your current count ($tasbihCount) to zero."
+                            )
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                confirmResetTasbih = false
+                                tasbihCount = 0
+                                repo.saveTasbihCount(0)
+                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                            }) {
+                                Text(if (isArabic) "تصفير" else "Reset")
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = { confirmResetTasbih = false }) {
+                                Text(if (isArabic) "إلغاء" else "Cancel")
+                            }
+                        }
+                    )
+                }
+
+                val toDelete = pendingDeleteItem
+                if (toDelete != null) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { pendingDeleteItem = null },
+                        title = { Text(if (isArabic) "حذف الذكر؟" else "Delete Dhikr?") },
+                        text = { Text(toDelete.text(isArabic)) },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                pendingDeleteItem = null
+                                repo.removeCustomDhikr(toDelete.id)
+                                customListVersion += 1
+                                MiadWidgetProvider.updateAllWidgets(context)
+                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                            }) {
+                                Text(if (isArabic) "حذف" else "Delete")
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = { pendingDeleteItem = null }) {
+                                Text(if (isArabic) "إلغاء" else "Cancel")
+                            }
+                        }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))

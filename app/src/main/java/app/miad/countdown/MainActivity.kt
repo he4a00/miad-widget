@@ -18,6 +18,9 @@ import app.miad.countdown.widget.MiadTodayGlanceWidgetProvider
 import app.miad.countdown.widget.MiadWeatherWidgetProvider
 import app.miad.countdown.widget.MiadWidgetProvider
 import app.miad.countdown.widget.WeatherAlertScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var startDestination by mutableStateOf(DEST_COUNTDOWN)
@@ -27,17 +30,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         startDestination = resolveDestination(intent)
 
-        // Ensure all 4 widgets, prayer/brief alarms, and weather sync stay active on launch
-        val config = MiadPreferences.getInstance(this).readConfig()
-        val weatherConfig = WeatherRepository.getInstance(this).readWeatherWidgetConfig()
-        MiadWidgetProvider.updateAllWidgets(this)
-        MiadAlarmScheduler.scheduleMilestones(this, config)
-        MiadWeatherWidgetProvider.updateAllWidgets(this)
-        MiadAdhkarWidgetProvider.updateAllWidgets(this)
-        MiadTodayGlanceWidgetProvider.updateAllWidgets(this)
-        WeatherAlertScheduler.scheduleWeatherRefresh(this)
-        WeatherAlertScheduler.scheduleMorningBrief(this, weatherConfig.alertMorningBrief)
-        CompanionAlertScheduler.rescheduleAll(this)
+        // Offload widget rendering & alarm scheduling off main thread for instant cold start
+        val appCtx = applicationContext
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            val config = MiadPreferences.getInstance(appCtx).readConfig()
+            MiadWidgetProvider.updateAllWidgets(appCtx)
+            MiadAlarmScheduler.scheduleMilestones(appCtx, config)
+            MiadWeatherWidgetProvider.updateAllWidgets(appCtx)
+            MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
+            MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
+            WeatherAlertScheduler.scheduleWeatherRefresh(appCtx)
+            WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
+            CompanionAlertScheduler.rescheduleAll(appCtx)
+        }
 
         setContent {
             MiadApp(initialDestination = startDestination)

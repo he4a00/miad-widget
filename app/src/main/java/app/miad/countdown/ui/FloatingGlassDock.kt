@@ -107,7 +107,7 @@ fun FloatingGlassDock(
                                 onSelect(tab)
                             }
                         }
-                        .padding(vertical = 9.dp, horizontal = 6.dp),
+                        .padding(vertical = 9.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -120,13 +120,14 @@ fun FloatingGlassDock(
                     Text(
                         text = if (isArabic) tab.labelAr else tab.labelEn,
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                         ),
                         color = if (selected) activeInk else inactiveInk,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.padding(start = 4.dp)
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 3.dp)
                     )
                 }
             }

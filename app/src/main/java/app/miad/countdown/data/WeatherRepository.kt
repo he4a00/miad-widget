@@ -10,6 +10,7 @@ import android.location.Location
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -212,10 +213,16 @@ class WeatherRepository(private val context: Context) {
         return fetchFullReport(getActiveCity(), force = force)?.toSnapshot()
     }
 
+    fun readCityUtcOffsetSeconds(cityId: String): Int? {
+        val key = "city_utc_offset_$cityId"
+        return if (prefs.contains(key)) prefs.getInt(key, 0) else null
+    }
+
     @SuppressLint("MissingPermission")
     suspend fun fetchFullReport(
         city: SavedCity = getActiveCity(),
-        force: Boolean = false
+        force: Boolean = false,
+        allowIpFallback: Boolean = true
     ): FullWeatherReport? = withContext(Dispatchers.IO) {
         val cached = readCachedReport(city.id)
         if (!force && cached != null && !isCacheStale(city.id)) {
@@ -225,7 +232,7 @@ class WeatherRepository(private val context: Context) {
         var targetCity = city
         if (city.isGps) {
             val isAr = MiadPreferences.getInstance(context).readConfig().isArabic
-            when (val res = LocationHelper.detectCurrentLocation(context, isAr, allowIpFallback = true)) {
+            when (val res = LocationHelper.detectCurrentLocation(context, isAr, allowIpFallback = allowIpFallback)) {
                 is LocationDetectionResult.Success -> {
                     targetCity = city.copy(
                         name = res.cityName,
@@ -249,15 +256,21 @@ class WeatherRepository(private val context: Context) {
                     "&hourly=temperature_2m,precipitation_probability,weather_code,is_day,visibility,uv_index" +
                     "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max" +
                     "&forecast_days=7&timezone=auto&timeformat=unixtime"
+            val aqiUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi"
 
-            val forecastRaw = httpGet(forecastUrl) ?: return@withContext cached
-            val aqiRaw = try {
-                httpGet("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi")
-            } catch (_: Exception) {
-                null
+            val (forecastRaw, aqiRaw) = kotlinx.coroutines.coroutineScope {
+                val fJob = async { httpGet(forecastUrl) }
+                val aJob = async {
+                    try { httpGet(aqiUrl) } catch (_: Exception) { null }
+                }
+                fJob.await() to aJob.await()
             }
+            if (forecastRaw == null) return@withContext cached
 
             val root = JSONObject(forecastRaw)
+            if (root.has("utc_offset_seconds")) {
+                prefs.edit().putInt("city_utc_offset_${targetCity.id}", root.optInt("utc_offset_seconds", 0)).apply()
+            }
             val current = root.getJSONObject("current")
             val nowMillis = System.currentTimeMillis()
             val tempC = current.getDouble("temperature_2m")

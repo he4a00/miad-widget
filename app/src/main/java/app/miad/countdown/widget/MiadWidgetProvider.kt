@@ -72,7 +72,9 @@ class MiadWidgetProvider : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        MiadAlarmScheduler.cancelMinuteTicks(context)
+        if (!MiadAlarmScheduler.hasActiveMinuteWidgets(context)) {
+            MiadAlarmScheduler.cancelMinuteTicks(context)
+        }
     }
 
     private fun refreshWeatherAsyncIfNeeded(context: Context, force: Boolean = false) {
@@ -158,8 +160,12 @@ class MiadWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
 
-            // Bottom Dhikr tap zone -> instant shuffle right on home screen
-            if (config.showDailyQuote && sizeMode != WidgetSizeMode.WIDE_4X1) {
+            // Bottom Dhikr tap zone -> only shuffle when Dhikr is actually rendered on this widget
+            val rendersDhikr = config.showDailyQuote &&
+                !config.minimalMode &&
+                sizeMode == WidgetSizeMode.MEDIUM_4X2 &&
+                config.layoutStyle != app.miad.countdown.data.WidgetLayoutStyle.DAYS_DOT_GRID
+            if (rendersDhikr) {
                 val shuffleIntent = Intent(context, MiadWidgetProvider::class.java).apply {
                     action = ACTION_SHUFFLE_DHIKR
                 }

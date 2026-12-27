@@ -25,7 +25,18 @@ object WeatherAlertScheduler {
     private const val THIRTY_MINUTES_MS = 30L * 60L * 1000L
     private const val ALERT_COOLDOWN_MS = 6L * 60L * 60L * 1000L
 
+    fun hasActiveWeatherWidgets(context: Context): Boolean {
+        val mgr = android.appwidget.AppWidgetManager.getInstance(context)
+        val weatherIds = mgr.getAppWidgetIds(android.content.ComponentName(context, MiadWeatherWidgetProvider::class.java))
+        val glanceIds = mgr.getAppWidgetIds(android.content.ComponentName(context, MiadTodayGlanceWidgetProvider::class.java))
+        return weatherIds.isNotEmpty() || glanceIds.isNotEmpty()
+    }
+
     fun scheduleWeatherRefresh(context: Context) {
+        if (!hasActiveWeatherWidgets(context)) {
+            cancelWeatherRefresh(context)
+            return
+        }
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, MiadWeatherWidgetProvider::class.java).apply {
             action = MiadWeatherWidgetProvider.ACTION_WEATHER_TICK
@@ -58,7 +69,11 @@ object WeatherAlertScheduler {
         alarmManager.cancel(pi)
     }
 
-    fun scheduleMorningBrief(context: Context, enabled: Boolean) {
+    /**
+     * Legacy morning brief alarm is now unified into CompanionAlertScheduler to prevent duplicate 7:30 AM notifications.
+     * Calling this always cancels any lingering legacy alarm cleanly.
+     */
+    fun scheduleMorningBrief(context: Context, @Suppress("UNUSED_PARAMETER") enabled: Boolean) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, WeatherAlertReceiver::class.java).apply {
             action = ACTION_MORNING_BRIEF
@@ -70,23 +85,6 @@ object WeatherAlertScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         alarmManager.cancel(pi)
-        if (!enabled) return
-
-        val next = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 7)
-            set(Calendar.MINUTE, 30)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) {
-                add(Calendar.DAY_OF_YEAR, 1)
-            }
-        }.timeInMillis
-
-        try {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
-        } catch (_: SecurityException) {
-            alarmManager.set(AlarmManager.RTC_WAKEUP, next, pi)
-        }
     }
 
     fun evaluateLiveAlerts(context: Context, report: FullWeatherReport) {

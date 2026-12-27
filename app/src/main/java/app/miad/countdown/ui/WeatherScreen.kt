@@ -112,13 +112,20 @@ fun WeatherScreen(
     val scope = rememberCoroutineScope()
     val repo = remember { WeatherRepository.getInstance(context) }
 
-    val cities = remember { repo.readSavedCities() }
+    val cities = remember(weatherConfig.activeCityId) { repo.readSavedCities() }
     val activeCityIdx = remember(cities, weatherConfig.activeCityId) {
         cities.indexOfFirst { it.id == weatherConfig.activeCityId }.coerceAtLeast(0)
     }
     val pagerState = rememberPagerState(initialPage = activeCityIdx, pageCount = { cities.size.coerceAtLeast(1) })
     val reports = remember { mutableStateMapOf<String, FullWeatherReport>() }
     var refreshing by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activeCityIdx) {
+        if (pagerState.currentPage != activeCityIdx && activeCityIdx < cities.size) {
+            pagerState.scrollToPage(activeCityIdx)
+        }
+    }
 
     // Seed cached reports & fetch fresh data for active page
     LaunchedEffect(cities) {
@@ -130,10 +137,13 @@ fun WeatherScreen(
     val currentCity = cities.getOrNull(pagerState.currentPage) ?: cities.first()
     LaunchedEffect(currentCity.id) {
         refreshing = true
+        loadFailed = false
         val fresh = repo.fetchFullReport(currentCity, force = false)
         if (fresh != null) {
             reports[currentCity.id] = fresh
             MiadWeatherWidgetProvider.updateAllWidgets(context)
+        } else if (reports[currentCity.id] == null) {
+            loadFailed = true
         }
         refreshing = false
     }
@@ -276,11 +286,15 @@ fun WeatherScreen(
                 ) {
                     cities.forEachIndexed { idx, _ ->
                         val selected = pagerState.currentPage == idx
+                        val dotWidth by androidx.compose.animation.core.animateDpAsState(
+                            targetValue = if (selected) 18.dp else 5.dp,
+                            label = "city_dot"
+                        )
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 3.dp)
                                 .height(5.dp)
-                                .width(if (selected) 18.dp else 5.dp)
+                                .width(dotWidth)
                                 .clip(CircleShape)
                                 .background(if (selected) accent else primaryText.copy(alpha = 0.25f))
                         )
@@ -299,6 +313,21 @@ fun WeatherScreen(
                 CityWeatherPage(
                     city = city,
                     report = report,
+                    loadFailed = loadFailed && city.id == currentCity.id,
+                    onRetry = {
+                        scope.launch {
+                            refreshing = true
+                            loadFailed = false
+                            val fresh = repo.fetchFullReport(city, force = true)
+                            if (fresh != null) {
+                                reports[city.id] = fresh
+                                MiadWeatherWidgetProvider.updateAllWidgets(context)
+                            } else {
+                                loadFailed = true
+                            }
+                            refreshing = false
+                        }
+                    },
                     config = effective,
                     primaryText = primaryText,
                     secondaryText = secondaryText,
@@ -315,6 +344,8 @@ fun WeatherScreen(
 private fun CityWeatherPage(
     city: SavedCity,
     report: FullWeatherReport?,
+    loadFailed: Boolean,
+    onRetry: () -> Unit,
     config: MiadConfig,
     primaryText: Color,
     secondaryText: Color,
@@ -325,11 +356,41 @@ private fun CityWeatherPage(
     val isArabic = config.isArabic
     if (report == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = if (isArabic) "جاري تحميل طقس ${city.name}..." else "Loading ${city.name} weather...",
-                style = MaterialTheme.typography.titleMedium,
-                color = secondaryText
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = 32.dp)
+            ) {
+                Text(
+                    text = if (loadFailed) {
+                        if (isArabic) "تعذّر تحميل طقس ${city.name}. تحقق من الاتصال." else "Couldn't load weather for ${city.name}."
+                    } else {
+                        if (isArabic) "جاري تحميل طقس ${city.name}..." else "Loading ${city.name} weather..."
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = secondaryText,
+                    textAlign = TextAlign.Center
+                )
+                if (loadFailed) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(accent.copy(alpha = 0.22f))
+                            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(100.dp))
+                            .clickable(onClick = onRetry)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = primaryText, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = if (isArabic) "إعادة المحاولة" else "Retry",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = primaryText
+                        )
+                    }
+                }
+            }
         }
         return
     }
@@ -503,7 +564,8 @@ private fun CityWeatherPage(
                                 text = day.dayName(idx, isArabic),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = primaryText,
-                                modifier = Modifier.width(64.dp)
+                                maxLines = 1,
+                                modifier = Modifier.width(70.dp)
                             )
                             Image(
                                 painter = painterResource(id = day.condition.iconResId(true)),
@@ -515,7 +577,8 @@ private fun CityWeatherPage(
                                 text = formatTempValue(day.minTempC, config.tempUnit, config.numeralStyle),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = secondaryText,
-                                modifier = Modifier.width(34.dp),
+                                maxLines = 1,
+                                modifier = Modifier.width(38.dp),
                                 textAlign = TextAlign.End
                             )
                             Box(
@@ -528,10 +591,16 @@ private fun CityWeatherPage(
                                 val startFrac = ((day.minTempC - weekMin) / (weekMax - weekMin)).toFloat().coerceIn(0f, 0.9f)
                                 val endFrac = ((day.maxTempC - weekMin) / (weekMax - weekMin)).toFloat().coerceIn(startFrac + 0.1f, 1f)
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val x1 = size.width * startFrac
-                                    val x2 = size.width * endFrac
+                                    // Mirror bar in RTL so min aligns toward the right (min label) and max toward the left (max label)
+                                    val x1 = if (isArabic) size.width * (1f - endFrac) else size.width * startFrac
+                                    val x2 = if (isArabic) size.width * (1f - startFrac) else size.width * endFrac
+                                    val grad = if (isArabic) {
+                                        listOf(accent, accent.copy(alpha = 0.55f))
+                                    } else {
+                                        listOf(accent.copy(alpha = 0.55f), accent)
+                                    }
                                     drawLine(
-                                        brush = Brush.horizontalGradient(listOf(accent.copy(alpha = 0.55f), accent)),
+                                        brush = Brush.horizontalGradient(grad),
                                         start = Offset(x1, size.height / 2f),
                                         end = Offset(x2, size.height / 2f),
                                         strokeWidth = size.height,
@@ -543,7 +612,8 @@ private fun CityWeatherPage(
                                 text = formatTempValue(day.maxTempC, config.tempUnit, config.numeralStyle),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = primaryText,
-                                modifier = Modifier.width(34.dp)
+                                maxLines = 1,
+                                modifier = Modifier.width(38.dp)
                             )
                         }
                     }
@@ -609,64 +679,96 @@ private fun CityWeatherPage(
             }
         }
 
-        // 6. Full 2×3 Metric Bento Grid
+        // 6. Unified 2×3 Glass Bento Metrics Card (calmer hierarchy, zero box clutter)
         val num = { s: String -> CountdownCalculator.applyNumeralStyle(s, config.numeralStyle) }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricTile(
-                icon = Icons.Rounded.WaterDrop,
-                label = if (isArabic) "الرطوبة" else "Humidity",
-                value = num("${report.humidity}%"),
-                sub = if (report.humidity > 70) (if (isArabic) "رطب" else "Humid") else (if (isArabic) "مريح" else "Comfortable"),
-                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
-                modifier = Modifier.weight(1f)
-            )
-            MetricTile(
-                icon = Icons.Rounded.Air,
-                label = if (isArabic) "الرياح" else "Wind",
-                value = num("${report.windKmh.roundToInt()}") + if (isArabic) " كم/س" else " km/h",
-                sub = WeatherAdvisor.windCompass(report.windDirDeg, isArabic),
-                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricTile(
-                icon = Icons.Rounded.WbSunny,
-                label = if (isArabic) "الأشعة UV" else "UV Index",
-                value = num(String.format("%.1f", report.uvIndex)),
-                sub = WeatherAdvisor.uvLabel(report.uvIndex, isArabic),
-                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
-                modifier = Modifier.weight(1f)
-            )
-            MetricTile(
-                icon = Icons.Rounded.Thermostat,
-                label = if (isArabic) "جودة الهواء" else "Air Quality",
-                value = num("${report.aqiUs}"),
-                sub = WeatherAdvisor.aqiLabel(report.aqiUs, isArabic),
-                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricTile(
-                icon = Icons.Rounded.Visibility,
-                label = if (isArabic) "الرؤية" else "Visibility",
-                value = num("${report.visibilityKm.roundToInt()}") + if (isArabic) " كم" else " km",
-                sub = if (report.visibilityKm >= 8.0) (if (isArabic) "واضحة" else "Clear") else (if (isArabic) "محدودة" else "Hazy"),
-                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
-                modifier = Modifier.weight(1f)
-            )
-            MetricTile(
-                icon = Icons.Rounded.Compress,
-                label = if (isArabic) "الضغط الجوي" else "Pressure",
-                value = num("${report.pressureHpa.roundToInt()}"),
-                sub = "hPa",
-                cardBg = cardBg, cardBorder = cardBorder, primary = primaryText, secondary = secondaryText, accent = accent,
-                modifier = Modifier.weight(1f)
-            )
+        WeatherCard(cardBg, cardBorder) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BentoMetricCell(
+                        icon = Icons.Rounded.WaterDrop,
+                        label = if (isArabic) "الرطوبة" else "Humidity",
+                        value = num("${report.humidity}%"),
+                        sub = if (report.humidity > 70) (if (isArabic) "رطب" else "Humid") else (if (isArabic) "مريح" else "Comfortable"),
+                        primary = primaryText, secondary = secondaryText, accent = accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoMetricCell(
+                        icon = Icons.Rounded.Air,
+                        label = if (isArabic) "الرياح" else "Wind",
+                        value = num("${report.windKmh.roundToInt()}") + if (isArabic) " كم/س" else " km/h",
+                        sub = WeatherAdvisor.windCompass(report.windDirDeg, isArabic),
+                        primary = primaryText, secondary = secondaryText, accent = accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BentoMetricCell(
+                        icon = Icons.Rounded.WbSunny,
+                        label = if (isArabic) "الأشعة UV" else "UV Index",
+                        value = num(String.format("%.1f", report.uvIndex)),
+                        sub = WeatherAdvisor.uvLabel(report.uvIndex, isArabic),
+                        primary = primaryText, secondary = secondaryText, accent = accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoMetricCell(
+                        icon = Icons.Rounded.Thermostat,
+                        label = if (isArabic) "جودة الهواء" else "Air Quality",
+                        value = num("${report.aqiUs}"),
+                        sub = WeatherAdvisor.aqiLabel(report.aqiUs, isArabic),
+                        primary = primaryText, secondary = secondaryText, accent = accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BentoMetricCell(
+                        icon = Icons.Rounded.Visibility,
+                        label = if (isArabic) "الرؤية" else "Visibility",
+                        value = num("${report.visibilityKm.roundToInt()}") + if (isArabic) " كم" else " km",
+                        sub = if (report.visibilityKm >= 8.0) (if (isArabic) "واضحة" else "Clear") else (if (isArabic) "محدودة" else "Hazy"),
+                        primary = primaryText, secondary = secondaryText, accent = accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoMetricCell(
+                        icon = Icons.Rounded.Compress,
+                        label = if (isArabic) "الضغط الجوي" else "Pressure",
+                        value = num("${report.pressureHpa.roundToInt()}"),
+                        sub = "hPa",
+                        primary = primaryText, secondary = secondaryText, accent = accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(92.dp))
+    }
+}
+
+@Composable
+private fun BentoMetricCell(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    sub: String,
+    primary: Color,
+    secondary: Color,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = secondary, maxLines = 1)
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
+            color = primary,
+            maxLines = 1
+        )
+        Text(text = sub, style = MaterialTheme.typography.labelMedium, color = secondary, maxLines = 1)
     }
 }
 
@@ -730,6 +832,7 @@ private fun HourlyCurveCanvas(
     modifier: Modifier = Modifier
 ) {
     val pts = report.hourly.take(12)
+    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Canvas(modifier = modifier) {
         if (pts.size < 2) return@Canvas
         val minT = pts.minOf { it.tempC }
@@ -739,7 +842,7 @@ private fun HourlyCurveCanvas(
         val usableH = (size.height - padV * 2f).coerceAtLeast(10f)
 
         val coords = pts.mapIndexed { idx, p ->
-            val x = idx * step
+            val x = if (isRtl) size.width - idx * step else idx * step
             val norm = ((p.tempC - minT) / (maxT - minT)).toFloat().coerceIn(0f, 1f)
             val y = size.height - padV - norm * usableH
             Offset(x, y)

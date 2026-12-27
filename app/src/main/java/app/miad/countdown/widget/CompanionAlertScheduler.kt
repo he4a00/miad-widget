@@ -46,15 +46,19 @@ object CompanionAlertScheduler {
             cancelAlarm(context, REQ_MORNING)
         }
 
+        val tomorrowMillis = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.DAY_OF_YEAR, 1)
+        }.timeInMillis
+        val tomorrowSchedule = PrayerEngine.computeForContext(context, tomorrowMillis)
+
         // 2. Evening Companion Brief synced to city's Maghrib time
         if (prayerConfig.eveningBriefEnabled) {
             val todayMaghrib = schedule.entryFor(PrayerName.MAGHRIB)?.epochMillis
             val targetMillis = if (todayMaghrib != null && todayMaghrib > now + 30_000L) {
                 todayMaghrib
             } else {
-                val tomorrowSchedule = PrayerEngine.computeForContext(context, now + 24L * 3600_000L)
-                tomorrowSchedule.entryFor(PrayerName.MAGHRIB)?.epochMillis
-                    ?: (now + 24L * 3600_000L)
+                tomorrowSchedule.entryFor(PrayerName.MAGHRIB)?.epochMillis ?: tomorrowMillis
             }
             scheduleOneShot(context, REQ_EVENING, targetMillis, KIND_EVENING_BRIEF, null)
         } else {
@@ -63,7 +67,6 @@ object CompanionAlertScheduler {
 
         // 3. Optional Prayer Reminders (off by default, per-prayer chips)
         val obligatory = PrayerName.entries.filter { it.isObligatory }
-        val tomorrowSchedule = PrayerEngine.computeForContext(context, now + 24L * 3600_000L)
         obligatory.forEachIndexed { idx, prayer ->
             val reqCode = REQ_PRAYER_BASE + idx
             if (prayerConfig.isPrayerReminderEnabled(prayer)) {

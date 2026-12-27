@@ -410,14 +410,26 @@ object WidgetBitmapRenderer {
                 ThemeQuotes.getDailyLine(context, config, snapshot),
                 config.numeralStyle
             )
+            val showCue = config.customQuote.isBlank() && !snapshot.isCelebrationActive
+            val cueReserve = if (showCue) 18f * d else 0f
             val qPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = cachedMedium
                 textSize = 11f * d
                 color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 218)
                 textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
             }
-            val ellipsized = TextUtils.ellipsize(quote, qPaint, rect.width() - padH * 2f, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(ellipsized, if (isArabic) rect.width() - padH else padH, rect.height() - padBottom + 2f * d, qPaint)
+            val baseY = rect.height() - padBottom + 2f * d
+            val ellipsized = TextUtils.ellipsize(quote, qPaint, rect.width() - padH * 2f - cueReserve, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ellipsized, if (isArabic) rect.width() - padH else padH, baseY, qPaint)
+            if (showCue) {
+                val cuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = cachedMedium
+                    textSize = 11.5f * d
+                    color = ThemeArtworkRenderer.withAlpha(accent, 185)
+                    textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+                }
+                canvas.drawText("↻", if (isArabic) padH else rect.width() - padH, baseY, cuePaint)
+            }
         }
     }
 
@@ -453,7 +465,13 @@ object WidgetBitmapRenderer {
         }
 
         val hasProgress = config.progressStyle != ProgressStyle.HIDDEN
-        val bottomReserve = if (hasProgress) 28f * d else 8f * d
+        val hasQuote = config.showDailyQuote && !config.minimalMode
+        val bottomReserve = when {
+            hasProgress && hasQuote -> 48f * d
+            hasProgress -> 28f * d
+            hasQuote -> 24f * d
+            else -> 8f * d
+        }
         val centerY = (contentTop + (rect.height() - padBottom - bottomReserve)) / 2f
 
         val entries = listOf(

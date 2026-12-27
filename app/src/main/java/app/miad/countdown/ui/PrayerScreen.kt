@@ -1,6 +1,7 @@
 package app.miad.countdown.ui
 
 import android.content.Context
+import android.graphics.Paint
 import android.graphics.RectF
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -45,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -65,23 +69,29 @@ import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.PrayerConfig
 import app.miad.countdown.data.PrayerEngine
+import app.miad.countdown.data.PrayerName
 import app.miad.countdown.data.WeatherRepository
 import app.miad.countdown.widget.ThemeArtworkRenderer
 import kotlinx.coroutines.delay
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun PrayerScreen(
     config: MiadConfig,
     prayerConfig: PrayerConfig,
+    activeCityId: String,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     val weatherRepo = remember { WeatherRepository.getInstance(context) }
-    val activeCity = remember { weatherRepo.getActiveCity() }
+    val activeCity = remember(activeCityId) { weatherRepo.getActiveCity() }
+    val cityUtcOffset = remember(activeCity.id) { weatherRepo.readCityUtcOffsetSeconds(activeCity.id) }
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -91,13 +101,14 @@ fun PrayerScreen(
         }
     }
 
-    val schedule = remember(activeCity.id, prayerConfig, nowMillis / 60_000L) {
+    val schedule = remember(activeCity.id, activeCity.latitude, activeCity.longitude, cityUtcOffset, prayerConfig, nowMillis / 60_000L) {
         PrayerEngine.compute(
             cityName = activeCity.name,
             latitude = activeCity.latitude,
             longitude = activeCity.longitude,
             config = prayerConfig,
-            nowMillis = nowMillis
+            nowMillis = nowMillis,
+            utcOffsetSecondsOverride = cityUtcOffset
         )
     }
 
@@ -148,7 +159,6 @@ fun PrayerScreen(
                         else -> null
                     }
                     if (rawDeg != null) {
-                        // Shortest-angle low-pass smoothing
                         var delta = rawDeg - smoothAz
                         while (delta > 180f) delta -= 360f
                         while (delta < -180f) delta += 360f
@@ -195,6 +205,18 @@ fun PrayerScreen(
     val qiblaDelta = if (qiblaRelativeAngle > 180f) abs(qiblaRelativeAngle - 360f) else qiblaRelativeAngle
     val isAlignedToQibla = hasCompassSensor && qiblaDelta <= 8f
 
+    // Haptic alignment pulse when phone locks onto Qibla direction
+    LaunchedEffect(isAlignedToQibla) {
+        if (isAlignedToQibla) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+
+    // Living Prayer Day Arc progress (Fajr -> Isha)
+    val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis ?: nowMillis
+    val ishaMs = schedule.entryFor(PrayerName.ISHA)?.epochMillis ?: (nowMillis + 1L)
+    val dayArcProgress = ((nowMillis - fajrMs).toFloat() / (ishaMs - fajrMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -219,6 +241,7 @@ fun PrayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
             // Minimal contextual top bar
             Row(
@@ -274,7 +297,7 @@ fun PrayerScreen(
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. Hero Next Prayer Card
+                // 1. Hero Next Prayer Card with Living Sun/Prayer Arc
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -292,19 +315,83 @@ fun PrayerScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = accent
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Living Prayer Day Arc (Fajr -> Sunrise -> Dhuhr -> Asr -> Maghrib -> Isha)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(58.dp)
+                    ) {
+                        val padX = 16.dp.toPx()
+                        val arcW = (size.width - padX * 2f).coerceAtLeast(40f)
+                        val horizonY = size.height - 10.dp.toPx()
+                        val arcRadiusY = (horizonY - 8.dp.toPx()).coerceAtLeast(20f)
+                        val arcTopLeft = Offset(padX, horizonY - arcRadiusY)
+                        val arcSize = Size(arcW, arcRadiusY * 2f)
+
+                        // Horizon line
+                        drawLine(
+                            color = primaryText.copy(alpha = 0.16f),
+                            start = Offset(padX, horizonY),
+                            end = Offset(size.width - padX, horizonY),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                        // Track semicircle
+                        drawArc(
+                            color = primaryText.copy(alpha = 0.18f),
+                            startAngle = 180f,
+                            sweepAngle = 180f,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        // Active arc sweep
+                        drawArc(
+                            color = accent,
+                            startAngle = 180f,
+                            sweepAngle = 180f * dayArcProgress,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        // Small prayer nodes along the arc
+                        val span = (ishaMs - fajrMs).coerceAtLeast(1L).toFloat()
+                        schedule.entries.forEach { entry ->
+                            val frac = ((entry.epochMillis - fajrMs) / span).coerceIn(0f, 1f)
+                            val rad = PI * (1.0 - frac)
+                            val nx = padX + arcW / 2f + (arcW / 2f) * cos(rad).toFloat()
+                            val ny = horizonY - arcRadiusY * sin(rad).toFloat()
+                            drawCircle(
+                                color = if (entry.epochMillis <= nowMillis) accent else primaryText.copy(alpha = 0.32f),
+                                radius = 2.6.dp.toPx(),
+                                center = Offset(nx, ny)
+                            )
+                        }
+                        // Glowing current sun/moon orb
+                        val orbRad = PI * (1.0 - dayArcProgress)
+                        val orbX = padX + arcW / 2f + (arcW / 2f) * cos(orbRad).toFloat()
+                        val orbY = horizonY - arcRadiusY * sin(orbRad).toFloat()
+                        drawCircle(color = accent.copy(alpha = 0.28f), radius = 9.dp.toPx(), center = Offset(orbX, orbY))
+                        drawCircle(color = accent, radius = 4.5.dp.toPx(), center = Offset(orbX, orbY))
+                    }
+
+                    val nextTitle = if (schedule.isNextPrayerTomorrow) {
+                        if (isArabic) "غداً · صلاة ${schedule.nextPrayer.name.labelAr}" else "Tomorrow · ${schedule.nextPrayer.name.labelEn}"
+                    } else {
+                        if (isArabic) "الصلاة القادمة · ${schedule.nextPrayer.name.labelAr}" else "Next Prayer · ${schedule.nextPrayer.name.labelEn}"
+                    }
                     Text(
-                        text = if (isArabic) {
-                            "الصلاة القادمة · ${schedule.nextPrayer.name.labelAr}"
-                        } else {
-                            "Next Prayer · ${schedule.nextPrayer.name.labelEn}"
-                        },
+                        text = nextTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = secondaryText
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    // LTR bidi isolate so HH : MM : SS never flips in Arabic RTL
                     Text(
-                        text = "$remH : $remM : $remS",
+                        text = "\u2066$remH : $remM : $remS\u2069",
                         style = MaterialTheme.typography.displayLarge.copy(
                             fontSize = 44.sp,
                             lineHeight = 48.sp,
@@ -314,7 +401,9 @@ fun PrayerScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = PrayerEngine.formatTime12h(schedule.nextPrayer.epochMillis, isArabic, config.numeralStyle),
+                        text = PrayerEngine.formatTime12h(
+                            schedule.nextPrayer.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         color = accent
                     )
@@ -365,16 +454,17 @@ fun PrayerScreen(
                     }
 
                     schedule.entries.forEach { entry ->
-                        val isNext = entry.name == schedule.nextPrayer.name
-                        val passed = entry.epochMillis < nowMillis && !isNext
+                        // Only highlight today's row if nextPrayer is actually today (not tomorrow's Fajr after Isha!)
+                        val isNextToday = !schedule.isNextPrayerTomorrow && entry.name == schedule.nextPrayer.name
+                        val passed = entry.epochMillis < nowMillis && !isNextToday
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (isNext) accent.copy(alpha = 0.18f) else Color.Transparent)
+                                .background(if (isNextToday) accent.copy(alpha = 0.18f) else Color.Transparent)
                                 .border(
-                                    width = if (isNext) 1.dp else 0.dp,
-                                    color = if (isNext) accent.copy(alpha = 0.55f) else Color.Transparent,
+                                    width = if (isNextToday) 1.dp else 0.dp,
+                                    color = if (isNextToday) accent.copy(alpha = 0.55f) else Color.Transparent,
                                     shape = RoundedCornerShape(14.dp)
                                 )
                                 .padding(horizontal = 14.dp, vertical = 11.dp),
@@ -384,26 +474,28 @@ fun PrayerScreen(
                             Text(
                                 text = if (isArabic) entry.name.labelAr else entry.name.labelEn,
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
                                 ),
                                 color = when {
-                                    isNext -> primaryText
+                                    isNextToday -> primaryText
                                     passed -> secondaryText.copy(alpha = 0.65f)
                                     else -> primaryText
                                 }
                             )
                             Text(
-                                text = PrayerEngine.formatTime12h(entry.epochMillis, isArabic, config.numeralStyle),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
+                                text = PrayerEngine.formatTime12h(
+                                    entry.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
                                 ),
-                                color = if (isNext) accent else secondaryText
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (isNextToday) accent else secondaryText
                             )
                         }
                     }
                 }
 
-                // 3. Live Qibla Compass Card
+                // 3. Live Qibla Compass Card with Cardinal Labels & Alignment Pulse
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -447,28 +539,33 @@ fun PrayerScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Box(
-                        modifier = Modifier.size(148.dp),
+                        modifier = Modifier.size(164.dp),
                         contentAlignment = Alignment.Center
                     ) {
+                        val cardinalNorth = if (isArabic) "ش" else "N"
+                        val cardinalEast = if (isArabic) "ق" else "E"
+                        val cardinalSouth = if (isArabic) "ج" else "S"
+                        val cardinalWest = if (isArabic) "غ" else "W"
+                        val accentArgb = accent.toArgb()
+                        val secArgb = secondaryText.toArgb()
+
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val cx = size.width / 2f
                             val cy = size.height / 2f
-                            val radius = size.minDimension / 2f - 6.dp.toPx()
+                            val radius = size.minDimension / 2f - 14.dp.toPx()
 
-                            // Outer compass ring
                             drawCircle(
                                 color = if (isAlignedToQibla) accent else primaryText.copy(alpha = 0.22f),
                                 radius = radius,
                                 style = Stroke(width = if (isAlignedToQibla) 3.dp.toPx() else 1.5.dp.toPx())
                             )
 
-                            // Cardinal tick marks rotated by -deviceAzimuth
                             rotate(-deviceAzimuth, pivot = Offset(cx, cy)) {
                                 for (i in 0 until 12) {
                                     val angle = i * 30f
                                     rotate(angle, pivot = Offset(cx, cy)) {
                                         val isCardinal = i % 3 == 0
-                                        val tickLen = if (isCardinal) 10.dp.toPx() else 5.dp.toPx()
+                                        val tickLen = if (isCardinal) 9.dp.toPx() else 4.5.dp.toPx()
                                         drawLine(
                                             color = if (i == 0) accent else primaryText.copy(alpha = 0.35f),
                                             start = Offset(cx, cy - radius + 2.dp.toPx()),
@@ -476,6 +573,28 @@ fun PrayerScreen(
                                             strokeWidth = if (isCardinal) 2.2.dp.toPx() else 1.2.dp.toPx(),
                                             cap = StrokeCap.Round
                                         )
+                                    }
+                                }
+                                // Cardinal labels (N/E/S/W or ش/ق/ج/غ) around outer rim
+                                drawIntoCanvas { c ->
+                                    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                        textSize = 11.dp.toPx()
+                                        textAlign = Paint.Align.CENTER
+                                        isFakeBoldText = true
+                                    }
+                                    val labelR = radius + 10.dp.toPx()
+                                    val labels = listOf(
+                                        Triple(cardinalNorth, 0.0, accentArgb),
+                                        Triple(cardinalEast, 90.0, secArgb),
+                                        Triple(cardinalSouth, 180.0, secArgb),
+                                        Triple(cardinalWest, 270.0, secArgb)
+                                    )
+                                    labels.forEach { (txt, deg, col) ->
+                                        val rad = Math.toRadians(deg - 90.0)
+                                        val lx = cx + labelR * cos(rad).toFloat()
+                                        val ly = cy + labelR * sin(rad).toFloat() + 4.dp.toPx()
+                                        labelPaint.color = col
+                                        c.nativeCanvas.drawText(txt, lx, ly, labelPaint)
                                     }
                                 }
                             }
@@ -492,17 +611,20 @@ fun PrayerScreen(
                                 drawPath(needlePath, color = accent)
                             }
 
-                            // Center dot
                             drawCircle(color = primaryText, radius = 4.dp.toPx(), center = Offset(cx, cy))
                         }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
+                    val degNum = CountdownCalculator.applyNumeralStyle(
+                        "${schedule.qiblaDegrees.roundToInt()}°",
+                        config.numeralStyle
+                    )
                     Text(
                         text = when {
-                            !hasCompassSensor -> if (isArabic) "بوصلة الجهاز غير متوفرة — اتجاه القبلة ${schedule.qiblaDegrees.roundToInt()}° من الشمال" else "Compass sensor unavailable — Qibla is ${schedule.qiblaDegrees.roundToInt()}° from North"
+                            !hasCompassSensor -> if (isArabic) "بوصلة الجهاز غير متوفرة — اتجاه القبلة $degNum من الشمال" else "Compass unavailable — Qibla is $degNum from North"
                             isAlignedToQibla -> if (isArabic) "أنت الآن باتجاه القبلة ✓" else "Aligned with Qibla ✓"
-                            else -> if (isArabic) "أدر الهاتف حتى يشير السهم للأعلى نحو الكعبة" else "Rotate phone until the pointer aligns straight up"
+                            else -> if (isArabic) "أدر الهاتف حتى يشير السهم للأعلى نحو الكعبة (حرّكه بشكل 8 للمعايرة)" else "Rotate phone until pointer faces up (figure-8 to calibrate)"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isAlignedToQibla) accent else secondaryText,

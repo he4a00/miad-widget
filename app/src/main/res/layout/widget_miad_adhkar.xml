@@ -11,7 +11,7 @@
         android:scaleType="fitXY"
         android:contentDescription="@string/adhkar_widget_name" />
 
-    <!-- Ultra-clean 3 tap zones: top header opens App, Dhikr area shuffles, Tasbih ring increments +1 -->
+    <!-- Proportional 3 tap zones: top header opens App, left 34% Tasbih (+1), right 66% Dhikr (Shuffle) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -28,19 +28,21 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:layoutDirection="ltr"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:weightSum="1">
 
             <FrameLayout
                 android:id="@+id/adhkar_tasbih_zone"
-                android:layout_width="112dp"
+                android:layout_width="0dp"
                 android:layout_height="match_parent"
+                android:layout_weight="0.34"
                 android:contentDescription="@string/tasbih_increment" />
 
             <FrameLayout
                 android:id="@+id/adhkar_shuffle_zone"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
+                android:layout_weight="0.66"
                 android:contentDescription="@string/shuffle_dhikr" />
 
         </LinearLayout>
