@@ -1678,6 +1678,78 @@ private fun DatePanel(
             color = StudioInk
         )
     }
+
+    // Per-widget event assignment when user has multiple countdowns & placed widgets
+    val eventsRepo = remember { app.miad.countdown.data.CountdownEventsRepository.getInstance(context) }
+    val allEvents = remember(config) { eventsRepo.readEvents(config) }
+    val widgetIds = remember {
+        AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, MiadWidgetProvider::class.java))
+            .toList()
+    }
+    if (allEvents.size > 1 && widgetIds.isNotEmpty()) {
+        var bindingTick by remember { mutableIntStateOf(0) }
+        HorizontalDivider(color = StudioBorder)
+        SectionLabel(if (isArabic) "تخصيص موعد لكل ويدجت على الشاشة" else "Assign Event per Home-Screen Widget")
+        widgetIds.forEachIndexed { idx, wId ->
+            val currentPinned = remember(bindingTick, wId) { eventsRepo.readWidgetEventId(wId) }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = if (isArabic) "ويدجت العدّاد #${idx + 1}" else "Countdown Widget #${idx + 1}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = StudioMuted
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val followSelected = currentPinned == null
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(if (followSelected) Color(0xFF27272E) else StudioSurface)
+                            .border(1.dp, if (followSelected) StudioInk else StudioBorder, RoundedCornerShape(100.dp))
+                            .clickable {
+                                eventsRepo.setWidgetEventId(wId, null)
+                                bindingTick++
+                                MiadWidgetProvider.updateAllWidgets(context)
+                            }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "الموعد النشط" else "Follow Active",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (followSelected) StudioInk else StudioMuted
+                        )
+                    }
+                    allEvents.forEach { evt ->
+                        val selected = currentPinned == evt.id
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (selected) Color(0xFF27272E) else StudioSurface)
+                                .border(1.dp, if (selected) StudioInk else StudioBorder, RoundedCornerShape(100.dp))
+                                .clickable {
+                                    eventsRepo.setWidgetEventId(wId, evt.id)
+                                    bindingTick++
+                                    MiadWidgetProvider.updateAllWidgets(context)
+                                }
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = evt.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) StudioInk else StudioMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -130,7 +130,10 @@ class MiadWidgetProvider : AppWidgetProvider() {
             widthPx *= scale
             heightPx *= scale
 
-            val config = MiadPreferences.getInstance(context).readConfig()
+            val baseConfig = MiadPreferences.getInstance(context).readConfig()
+            val config = app.miad.countdown.data.CountdownEventsRepository
+                .getInstance(context)
+                .resolveConfigForWidget(appWidgetId, baseConfig)
             val snapshot = CountdownCalculator.compute(config)
             val cachedWeather = WeatherRepository.getInstance(context).readCachedWeather()
 

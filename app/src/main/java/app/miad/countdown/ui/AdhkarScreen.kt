@@ -108,6 +108,8 @@ fun AdhkarScreen(
     val cardBg = if (palette.isLight) Color.Black.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.075f)
     val cardBorder = if (palette.isLight) Color.Black.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.13f)
 
+    var adhkarTab by remember { mutableIntStateOf(0) } // 0 = Daily & Tasbih, 1 = Morning & Evening Checklist
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -173,13 +175,65 @@ fun AdhkarScreen(
                 }
             }
 
+            // 2-Mode Segmented Pill: الذكر والمسبحة | أذكار الصباح والمساء
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(cardBg)
+                    .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    0 to (if (isArabic) "الذكر والمسبحة" else "Dhikr & Tasbih"),
+                    1 to (if (isArabic) "الصباح والمساء" else "Morning & Evening")
+                ).forEach { (idx, label) ->
+                    val selected = adhkarTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                adhkarTab = idx
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = if (selected) primaryText else secondaryText,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 92.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (adhkarTab == 1) {
+                    StructuredAdhkarView(
+                        config = config,
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                        accent = accent,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    return@Column
+                }
                 // 1. Featured Daily Dhikr Card (synced live with Countdown Widget!)
                 Column(
                     modifier = Modifier

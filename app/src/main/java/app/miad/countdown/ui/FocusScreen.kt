@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,12 +91,24 @@ fun FocusScreen(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     val weatherRepo = remember { WeatherRepository.getInstance(context) }
+    val eventsRepo = remember { app.miad.countdown.data.CountdownEventsRepository.getInstance(context) }
     var weather by remember { mutableStateOf(weatherRepo.readCachedWeather()) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var deskMode by remember { mutableStateOf(false) }
 
-    LaunchedEffect(config.showWeather) {
-        if (config.showWeather) {
+    var eventsVersion by remember { mutableIntStateOf(0) }
+    val events = remember(config, eventsVersion) { eventsRepo.readEvents(config) }
+    var activeEventId by remember(eventsVersion) { mutableStateOf(eventsRepo.readActiveEventId()) }
+    val activeEvent = events.firstOrNull { it.id == activeEventId } ?: events.first()
+    val effectiveConfig = remember(config, activeEvent) {
+        eventsRepo.resolveConfigForEvent(config, activeEvent)
+    }
+
+    var showAddEventDialog by remember { mutableStateOf(false) }
+    var pendingDeleteEvent by remember { mutableStateOf<app.miad.countdown.data.CountdownEvent?>(null) }
+
+    LaunchedEffect(effectiveConfig.showWeather) {
+        if (effectiveConfig.showWeather) {
             weather = weatherRepo.fetchWeatherIfNeeded()
         }
     }
@@ -120,19 +133,19 @@ fun FocusScreen(
         }
     }
 
-    val snapshot = remember(config, nowMillis) { CountdownCalculator.compute(config, nowMillis) }
-    val palette = remember(config.theme) { config.theme.resolvePalette(context) }
-    val accent = Color(config.customAccentArgb ?: palette.defaultAccent)
+    val snapshot = remember(effectiveConfig, nowMillis) { CountdownCalculator.compute(effectiveConfig, nowMillis) }
+    val palette = remember(effectiveConfig.theme) { effectiveConfig.theme.resolvePalette(context) }
+    val accent = Color(effectiveConfig.customAccentArgb ?: palette.defaultAccent)
     val primaryText = Color(palette.primaryText)
     val secondaryText = Color(palette.secondaryText)
     val dayPhase = remember(nowMillis / 60000L) { ThemeArtworkRenderer.currentDayPhase(nowMillis, context) }
-    val hijriLabel = remember(nowMillis / 3600000L, config.isArabic, config.numeralStyle) {
+    val hijriLabel = remember(nowMillis / 3600000L, effectiveConfig.isArabic, effectiveConfig.numeralStyle) {
         val (ar, en) = app.miad.countdown.data.PrayerEngine.formatHijriDate(nowMillis)
-        CountdownCalculator.applyNumeralStyle(if (config.isArabic) ar else en, config.numeralStyle)
+        CountdownCalculator.applyNumeralStyle(if (effectiveConfig.isArabic) ar else en, effectiveConfig.numeralStyle)
     }
     val topBg = Color(
         ThemeArtworkRenderer.applyDaylightTint(
-            palette.bgTop, palette.isLight, config.daylightAdaptive, dayPhase
+            palette.bgTop, palette.isLight, effectiveConfig.daylightAdaptive, dayPhase
         )
     )
     val bottomBg = Color(palette.bgBottom)
@@ -157,21 +170,19 @@ fun FocusScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(colors = listOf(topBg, bottomBg)))
     ) {
-        // Living animated background scene across full screen
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawIntoCanvas { canvas ->
                 val rect = RectF(0f, 0f, size.width, size.height)
                 ThemeArtworkRenderer.drawSurfaceFinish(
-                    canvas.nativeCanvas, rect, config.surfaceFinish, palette,
-                    config.customAccentArgb ?: palette.defaultAccent, density
+                    canvas.nativeCanvas, rect, effectiveConfig.surfaceFinish, palette,
+                    effectiveConfig.customAccentArgb ?: palette.defaultAccent, density
                 )
                 ThemeArtworkRenderer.drawLivingMotif(
-                    context, canvas.nativeCanvas, rect, config, palette,
-                    config.customAccentArgb ?: palette.defaultAccent,
+                    context, canvas.nativeCanvas, rect, effectiveConfig, palette,
+                    effectiveConfig.customAccentArgb ?: palette.defaultAccent,
                     snapshot.progress, density, animPhase, nowMillis, weather
                 )
             }
-            // Subtle celebratory confetti dots on arrival day
             if (snapshot.isCelebrationActive) {
                 val spots = listOf(
                     0.12f to 0.18f, 0.28f to 0.12f, 0.72f to 0.15f, 0.88f to 0.24f,
@@ -198,7 +209,7 @@ fun FocusScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -249,7 +260,7 @@ fun FocusScreen(
                             .border(1.dp, pillBorder, CircleShape)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                PosterCardExporter.sharePosterCard(context, config)
+                                PosterCardExporter.sharePosterCard(context, effectiveConfig)
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -282,6 +293,74 @@ fun FocusScreen(
                 }
             }
 
+            // Multi-Countdown Event Switcher Strip (Feb 1 + Custom + Islamic Occasions)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                events.forEach { evt ->
+                    val selected = evt.id == activeEvent.id
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(if (selected) accent.copy(alpha = 0.24f) else pillBg)
+                            .border(1.dp, if (selected) accent else pillBorder, RoundedCornerShape(100.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                activeEventId = evt.id
+                                eventsRepo.setActiveEventId(evt.id)
+                                MiadWidgetProvider.updateAllWidgets(context)
+                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = CountdownCalculator.applyNumeralStyle(evt.title, effectiveConfig.numeralStyle),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = if (selected) primaryText else secondaryText,
+                            maxLines = 1
+                        )
+                        if (!evt.isPrimary) {
+                            Text(
+                                text = "×",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = secondaryText,
+                                modifier = Modifier.clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    pendingDeleteEvent = evt
+                                }
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(pillBg)
+                        .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showAddEventDialog = true
+                        }
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (effectiveConfig.isArabic) "+ موعد" else "+ Event",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = accent
+                    )
+                }
+            }
+
             // 3-page Horizontal Pager
             HorizontalPager(
                 state = pagerState,
@@ -290,10 +369,152 @@ fun FocusScreen(
                     .fillMaxWidth()
             ) { page ->
                 when (page) {
-                    0 -> LivingScenePage(config, snapshot, weather, primaryText, secondaryText, accent, pillBg, pillBorder, nowMillis)
-                    1 -> MinimalZenPage(config, snapshot, primaryText, secondaryText, accent)
-                    2 -> JourneyTimelinePage(config, snapshot, primaryText, secondaryText, accent, pillBg, pillBorder)
+                    0 -> LivingScenePage(effectiveConfig, snapshot, weather, primaryText, secondaryText, accent, pillBg, pillBorder, nowMillis)
+                    1 -> MinimalZenPage(effectiveConfig, snapshot, primaryText, secondaryText, accent)
+                    2 -> JourneyTimelinePage(effectiveConfig, snapshot, primaryText, secondaryText, accent, pillBg, pillBorder)
                 }
+            }
+
+            // Add Countdown Event Dialog (with 1-tap Islamic Occasions!)
+            if (showAddEventDialog) {
+                var newTitle by remember { mutableStateOf("") }
+                var newTargetMillis by remember {
+                    mutableLongStateOf(System.currentTimeMillis() + 30L * 24L * 3600_000L)
+                }
+                val occasions = remember { app.miad.countdown.data.IslamicOccasions.upcomingOccasions() }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showAddEventDialog = false },
+                    title = { Text(if (effectiveConfig.isArabic) "إضافة موعد جديد" else "Add New Countdown") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = newTitle,
+                                onValueChange = { newTitle = it },
+                                label = { Text(if (effectiveConfig.isArabic) "اسم الموعد" else "Event Title") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        val cal = java.util.Calendar.getInstance().apply { timeInMillis = newTargetMillis }
+                                        android.app.DatePickerDialog(
+                                            context,
+                                            { _, y, m, d ->
+                                                val picked = java.util.Calendar.getInstance().apply {
+                                                    set(y, m, d, 0, 0, 0)
+                                                    set(java.util.Calendar.MILLISECOND, 0)
+                                                }.timeInMillis
+                                                newTargetMillis = picked
+                                            },
+                                            cal.get(java.util.Calendar.YEAR),
+                                            cal.get(java.util.Calendar.MONTH),
+                                            cal.get(java.util.Calendar.DAY_OF_MONTH)
+                                        ).show()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(if (effectiveConfig.isArabic) "التاريخ:" else "Date:")
+                                Text(
+                                    CountdownCalculator.formatDate(newTargetMillis, effectiveConfig.language, effectiveConfig.numeralStyle),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (occasions.isNotEmpty()) {
+                                Text(
+                                    text = if (effectiveConfig.isArabic) "أو أضف مناسبة إسلامية بضغطة واحدة:" else "Or quick-add an Islamic occasion:",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    occasions.take(4).forEach { occ ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(100.dp))
+                                                .background(accent.copy(alpha = 0.18f))
+                                                .clickable {
+                                                    val added = eventsRepo.addEvent(
+                                                        title = if (effectiveConfig.isArabic) occ.titleAr else occ.titleEn,
+                                                        targetEpochMillis = occ.targetEpochMillis,
+                                                        celebrationMessage = if (effectiveConfig.isArabic) occ.celebrationAr else occ.celebrationEn,
+                                                        explicitId = occ.id
+                                                    )
+                                                    activeEventId = added.id
+                                                    eventsVersion++
+                                                    showAddEventDialog = false
+                                                    MiadWidgetProvider.updateAllWidgets(context)
+                                                    app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                                }
+                                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = if (effectiveConfig.isArabic) occ.titleAr else occ.titleEn,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = accent
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            if (newTitle.isNotBlank()) {
+                                val added = eventsRepo.addEvent(
+                                    title = newTitle.trim(),
+                                    targetEpochMillis = newTargetMillis
+                                )
+                                activeEventId = added.id
+                                eventsVersion++
+                                showAddEventDialog = false
+                                MiadWidgetProvider.updateAllWidgets(context)
+                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                            }
+                        }) {
+                            Text(if (effectiveConfig.isArabic) "إضافة" else "Add")
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { showAddEventDialog = false }) {
+                            Text(if (effectiveConfig.isArabic) "إلغاء" else "Cancel")
+                        }
+                    }
+                )
+            }
+
+            val toDel = pendingDeleteEvent
+            if (toDel != null) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { pendingDeleteEvent = null },
+                    title = { Text(if (effectiveConfig.isArabic) "حذف الموعد؟" else "Delete Countdown?") },
+                    text = { Text(toDel.title) },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            eventsRepo.deleteEvent(toDel.id)
+                            activeEventId = eventsRepo.readActiveEventId()
+                            eventsVersion++
+                            pendingDeleteEvent = null
+                            MiadWidgetProvider.updateAllWidgets(context)
+                            app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                        }) {
+                            Text(if (effectiveConfig.isArabic) "حذف" else "Delete")
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { pendingDeleteEvent = null }) {
+                            Text(if (effectiveConfig.isArabic) "إلغاء" else "Cancel")
+                        }
+                    }
+                )
             }
 
             // Quiet Page Indicator Dots above Floating Glass Dock

@@ -103,11 +103,14 @@ object TodayGlanceWidgetRenderer {
         val tfSemiBold = tfSemiBoldCache ?: tfMedium
         val tfBold = tfBoldCache ?: tfSemiBold
 
-        val snapshot = CountdownCalculator.compute(config, nowMillis)
+        val activeEvent = app.miad.countdown.data.CountdownEventsRepository.getInstance(context).getActiveEvent(config)
+        val effectiveConfig = app.miad.countdown.data.CountdownEventsRepository.getInstance(context)
+            .resolveConfigForEvent(config, activeEvent)
+        val snapshot = CountdownCalculator.compute(effectiveConfig, nowMillis)
         val prayerSchedule = PrayerEngine.computeForContext(context, nowMillis, prayerConfigOverride)
         val dhikrLine = CountdownCalculator.applyNumeralStyle(
-            ThemeQuotes.getDailyLine(context, config, snapshot, nowMillis),
-            config.numeralStyle
+            ThemeQuotes.getDailyLine(context, effectiveConfig, snapshot, nowMillis),
+            effectiveConfig.numeralStyle
         )
 
         val padH = 16f * d
@@ -186,17 +189,24 @@ object TodayGlanceWidgetRenderer {
             canvas.drawText(ellipCity, cityLeft, topRowCenterY + 4f * d, cityPaint)
         }
 
-        // ── ZONE 2 (Middle Row): Next Prayer + Remaining Time + Hijri Date ──
+        // ── ZONE 2 (Middle Row): Next Prayer (or Ramadan Iftar/Suhoor) + Hijri Date ──
         val midY = safeH * 0.55f
-        val nextName = if (isArabic) prayerSchedule.nextPrayer.name.labelAr else prayerSchedule.nextPrayer.name.labelEn
-        val nextTime = PrayerEngine.formatTime12h(
-            prayerSchedule.nextPrayer.epochMillis, isArabic, config.numeralStyle, prayerSchedule.utcOffsetSeconds
-        )
-        val remStr = PrayerEngine.formatRemainingCompact(prayerSchedule.remainingMillis(nowMillis), isArabic, config.numeralStyle)
-        val prayerHeadline = if (isArabic) {
-            "صلاة $nextName بعد $remStr · $nextTime"
+        val ramadan = app.miad.countdown.data.IslamicOccasions.ramadanStatus(prayerSchedule, nowMillis)
+        val prayerHeadline = if (ramadan != null) {
+            val ramRem = PrayerEngine.formatRemainingCompact(
+                (ramadan.targetEpochMillis - nowMillis).coerceAtLeast(0L), isArabic, config.numeralStyle
+            )
+            val ramTime = PrayerEngine.formatTime12h(
+                ramadan.targetEpochMillis, isArabic, config.numeralStyle, prayerSchedule.utcOffsetSeconds
+            )
+            if (isArabic) "${ramadan.labelAr}: $ramRem · $ramTime" else "${ramadan.labelEn}: $ramRem · $ramTime"
         } else {
-            "$nextName in $remStr · $nextTime"
+            val nextName = if (isArabic) prayerSchedule.nextPrayer.name.labelAr else prayerSchedule.nextPrayer.name.labelEn
+            val nextTime = PrayerEngine.formatTime12h(
+                prayerSchedule.nextPrayer.epochMillis, isArabic, config.numeralStyle, prayerSchedule.utcOffsetSeconds
+            )
+            val remStr = PrayerEngine.formatRemainingCompact(prayerSchedule.remainingMillis(nowMillis), isArabic, config.numeralStyle)
+            if (isArabic) "صلاة $nextName بعد $remStr · $nextTime" else "$nextName in $remStr · $nextTime"
         }
 
         val prayerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

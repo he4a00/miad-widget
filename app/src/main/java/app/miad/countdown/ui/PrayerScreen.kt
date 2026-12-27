@@ -418,6 +418,94 @@ fun PrayerScreen(
                             color = accent
                         )
                     }
+                    val ramadan = remember(schedule, nowMillis / 60_000L) {
+                        app.miad.countdown.data.IslamicOccasions.ramadanStatus(schedule, nowMillis)
+                    }
+                    if (ramadan != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val ramRem = PrayerEngine.formatRemainingCompact(
+                            (ramadan.targetEpochMillis - nowMillis).coerceAtLeast(0L),
+                            isArabic,
+                            config.numeralStyle
+                        )
+                        val dayNum = CountdownCalculator.applyNumeralStyle(ramadan.hijriDay.toString(), config.numeralStyle)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(Color(0x33F59E0B))
+                                .border(1.dp, Color(0x99F59E0B), RoundedCornerShape(100.dp))
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) "رمضان $dayNum · ${ramadan.labelAr}: $ramRem"
+                                else "Ramadan Day $dayNum · ${ramadan.labelEn}: $ramRem",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFFFDE68A)
+                            )
+                        }
+                    }
+                }
+
+                // 1.5 Serene Next Islamic Occasion Banner with 1-Tap Add to Countdowns
+                val nextOcc = remember(nowMillis / 3600_000L) {
+                    app.miad.countdown.data.IslamicOccasions.nextOccasion(nowMillis)
+                }
+                var occasionAdded by remember(nextOcc?.id) { mutableStateOf(false) }
+                if (nextOcc != null) {
+                    val occDays = CountdownCalculator.applyNumeralStyle(nextOcc.daysRemaining.toString(), config.numeralStyle)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "المناسبة القادمة · ${nextOcc.titleAr}" else "Upcoming · ${nextOcc.titleEn}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = primaryText
+                            )
+                            Text(
+                                text = if (isArabic) "باقي $occDays يوماً" else "$occDays days remaining",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accent
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(accent.copy(alpha = 0.20f))
+                                .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(100.dp))
+                                .clickable(enabled = !occasionAdded) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    app.miad.countdown.data.CountdownEventsRepository.getInstance(context).addEvent(
+                                        title = if (isArabic) nextOcc.titleAr else nextOcc.titleEn,
+                                        targetEpochMillis = nextOcc.targetEpochMillis,
+                                        celebrationMessage = if (isArabic) nextOcc.celebrationAr else nextOcc.celebrationEn,
+                                        explicitId = nextOcc.id
+                                    )
+                                    occasionAdded = true
+                                    app.miad.countdown.widget.MiadWidgetProvider.updateAllWidgets(context)
+                                    app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = if (occasionAdded) {
+                                    if (isArabic) "تمت الإضافة ✓" else "Added ✓"
+                                } else {
+                                    if (isArabic) "+ أضف للعدّادات" else "+ Add Countdown"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = primaryText
+                            )
+                        }
+                    }
                 }
 
                 // 2. Translucent Glass 6-Prayer Schedule Card (fits cleanly on screen!)
