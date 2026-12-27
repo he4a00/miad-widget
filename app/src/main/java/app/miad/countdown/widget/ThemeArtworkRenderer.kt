@@ -30,7 +30,29 @@ object ThemeArtworkRenderer {
 
     private val bitmapCache = ConcurrentHashMap<Int, Bitmap>()
 
-    fun currentDayPhase(nowMillis: Long = System.currentTimeMillis()): DayPhase {
+    fun currentDayPhase(
+        nowMillis: Long = System.currentTimeMillis(),
+        context: Context? = null
+    ): DayPhase {
+        if (context != null) {
+            try {
+                val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, nowMillis)
+                val fajr = schedule.entryFor(app.miad.countdown.data.PrayerName.FAJR)?.epochMillis
+                val sunrise = schedule.entryFor(app.miad.countdown.data.PrayerName.SUNRISE)?.epochMillis
+                val maghrib = schedule.entryFor(app.miad.countdown.data.PrayerName.MAGHRIB)?.epochMillis
+                val isha = schedule.entryFor(app.miad.countdown.data.PrayerName.ISHA)?.epochMillis
+                if (fajr != null && sunrise != null && maghrib != null && isha != null) {
+                    return when {
+                        nowMillis in fajr until (sunrise + 45L * 60_000L) -> DayPhase.DAWN
+                        nowMillis in (sunrise + 45L * 60_000L) until (maghrib - 45L * 60_000L) -> DayPhase.DAY
+                        nowMillis in (maghrib - 45L * 60_000L) until isha -> DayPhase.SUNSET
+                        else -> DayPhase.NIGHT
+                    }
+                }
+            } catch (_: Exception) {
+                // Fall back to clock hours
+            }
+        }
         val hour = Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.HOUR_OF_DAY)
         return when (hour) {
             in 5..7 -> DayPhase.DAWN
@@ -42,9 +64,14 @@ object ThemeArtworkRenderer {
 
     fun isCurrentlyDay(
         nowMillis: Long = System.currentTimeMillis(),
-        weather: WeatherSnapshot? = null
+        weather: WeatherSnapshot? = null,
+        context: Context? = null
     ): Boolean {
         if (weather != null) return weather.isDay
+        if (context != null) {
+            val phase = currentDayPhase(nowMillis, context)
+            return phase == DayPhase.DAWN || phase == DayPhase.DAY
+        }
         val hour = Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.HOUR_OF_DAY)
         return hour in 6..18
     }

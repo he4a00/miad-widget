@@ -1,0 +1,411 @@
+package app.miad.countdown.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.icu.util.IslamicCalendar
+import java.util.Calendar
+import java.util.TimeZone
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.atan
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tan
+
+enum class PrayerCalcMethod(
+    val labelAr: String,
+    val labelEn: String,
+    val fajrAngle: Double,
+    val ishaAngle: Double,
+    val ishaMinutesAfterMaghrib: Int = 0
+) {
+    EGYPT("الهيئة المصرية", "Egyptian Authority", 19.5, 17.5),
+    UMM_AL_QURA("أم القرى (مكة)", "Umm al-Qura", 18.5, 0.0, 90),
+    MWL("رابطة العالم الإسلامي", "Muslim World League", 18.0, 17.0),
+    ISNA("أمريكا الشمالية", "ISNA", 15.0, 15.0);
+
+    companion object {
+        fun fromName(name: String?): PrayerCalcMethod =
+            entries.firstOrNull { it.name == name } ?: EGYPT
+    }
+}
+
+enum class PrayerName(
+    val labelAr: String,
+    val labelEn: String,
+    val sunnahDhikrAr: String,
+    val sunnahDhikrEn: String,
+    val isObligatory: Boolean = true
+) {
+    FAJR(
+        "الفجر", "Fajr",
+        "اللَّهُمَّ بَارِكْ لِأُمَّتِي فِي بُكُورِهَا",
+        "O Allah, bless my Ummah in its early mornings."
+    ),
+    SUNRISE(
+        "الشروق", "Sunrise",
+        "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ",
+        "We have reached the morning and all sovereignty belongs to Allah.",
+        isObligatory = false
+    ),
+    DHUHR(
+        "الظهر", "Dhuhr",
+        "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي",
+        "My Lord, expand my chest and ease my task for me."
+    ),
+    ASR(
+        "العصر", "Asr",
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
+        "Glory and praise be to Allah, Glory be to Allah the Supreme."
+    ),
+    MAGHRIB(
+        "المغرب", "Maghrib",
+        "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ وَالْحَمْدُ لِلَّهِ",
+        "We have reached the evening and all sovereignty belongs to Allah."
+    ),
+    ISHA(
+        "العشاء", "Isha",
+        "بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا",
+        "In Your name, O Allah, I die and I live."
+    )
+}
+
+data class PrayerConfig(
+    val method: PrayerCalcMethod = PrayerCalcMethod.EGYPT,
+    val hanafiAsr: Boolean = false,
+    val remindersEnabled: Boolean = false,
+    val remindFajr: Boolean = true,
+    val remindDhuhr: Boolean = true,
+    val remindAsr: Boolean = true,
+    val remindMaghrib: Boolean = true,
+    val remindIsha: Boolean = true,
+    val morningBriefEnabled: Boolean = true,
+    val eveningBriefEnabled: Boolean = true
+) {
+    fun isPrayerReminderEnabled(prayer: PrayerName): Boolean {
+        if (!remindersEnabled || !prayer.isObligatory) return false
+        return when (prayer) {
+            PrayerName.FAJR -> remindFajr
+            PrayerName.DHUHR -> remindDhuhr
+            PrayerName.ASR -> remindAsr
+            PrayerName.MAGHRIB -> remindMaghrib
+            PrayerName.ISHA -> remindIsha
+            PrayerName.SUNRISE -> false
+        }
+    }
+}
+
+data class PrayerEntry(
+    val name: PrayerName,
+    val epochMillis: Long
+)
+
+data class PrayerSchedule(
+    val cityName: String,
+    val latitude: Double,
+    val longitude: Double,
+    val entries: List<PrayerEntry>,
+    val nextPrayer: PrayerEntry,
+    val previousPrayerMillis: Long,
+    val qiblaDegrees: Double,
+    val hijriDateAr: String,
+    val hijriDateEn: String
+) {
+    fun remainingMillis(nowMillis: Long = System.currentTimeMillis()): Long =
+        (nextPrayer.epochMillis - nowMillis).coerceAtLeast(0L)
+
+    fun progressBetweenPrayers(nowMillis: Long = System.currentTimeMillis()): Float {
+        val span = (nextPrayer.epochMillis - previousPrayerMillis).coerceAtLeast(1L)
+        return ((nowMillis - previousPrayerMillis).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun entryFor(name: PrayerName): PrayerEntry? = entries.firstOrNull { it.name == name }
+}
+
+class PrayerRepository private constructor(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun readConfig(): PrayerConfig = PrayerConfig(
+        method = PrayerCalcMethod.fromName(prefs.getString(KEY_METHOD, null)),
+        hanafiAsr = prefs.getBoolean(KEY_HANAFI_ASR, false),
+        remindersEnabled = prefs.getBoolean(KEY_REMINDERS_ENABLED, false),
+        remindFajr = prefs.getBoolean(KEY_REMIND_FAJR, true),
+        remindDhuhr = prefs.getBoolean(KEY_REMIND_DHUHR, true),
+        remindAsr = prefs.getBoolean(KEY_REMIND_ASR, true),
+        remindMaghrib = prefs.getBoolean(KEY_REMIND_MAGHRIB, true),
+        remindIsha = prefs.getBoolean(KEY_REMIND_ISHA, true),
+        morningBriefEnabled = prefs.getBoolean(KEY_MORNING_BRIEF, true),
+        eveningBriefEnabled = prefs.getBoolean(KEY_EVENING_BRIEF, true)
+    )
+
+    fun saveConfig(config: PrayerConfig) {
+        prefs.edit()
+            .putString(KEY_METHOD, config.method.name)
+            .putBoolean(KEY_HANAFI_ASR, config.hanafiAsr)
+            .putBoolean(KEY_REMINDERS_ENABLED, config.remindersEnabled)
+            .putBoolean(KEY_REMIND_FAJR, config.remindFajr)
+            .putBoolean(KEY_REMIND_DHUHR, config.remindDhuhr)
+            .putBoolean(KEY_REMIND_ASR, config.remindAsr)
+            .putBoolean(KEY_REMIND_MAGHRIB, config.remindMaghrib)
+            .putBoolean(KEY_REMIND_ISHA, config.remindIsha)
+            .putBoolean(KEY_MORNING_BRIEF, config.morningBriefEnabled)
+            .putBoolean(KEY_EVENING_BRIEF, config.eveningBriefEnabled)
+            .apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "miad_prayer_prefs"
+        private const val KEY_METHOD = "calc_method"
+        private const val KEY_HANAFI_ASR = "hanafi_asr"
+        private const val KEY_REMINDERS_ENABLED = "reminders_enabled"
+        private const val KEY_REMIND_FAJR = "remind_fajr"
+        private const val KEY_REMIND_DHUHR = "remind_dhuhr"
+        private const val KEY_REMIND_ASR = "remind_asr"
+        private const val KEY_REMIND_MAGHRIB = "remind_maghrib"
+        private const val KEY_REMIND_ISHA = "remind_isha"
+        private const val KEY_MORNING_BRIEF = "morning_brief_enabled"
+        private const val KEY_EVENING_BRIEF = "evening_brief_enabled"
+
+        @Volatile
+        private var instance: PrayerRepository? = null
+
+        fun getInstance(context: Context): PrayerRepository {
+            return instance ?: synchronized(this) {
+                instance ?: PrayerRepository(context).also { instance = it }
+            }
+        }
+    }
+}
+
+object PrayerEngine {
+
+    private const val KAABA_LAT = 21.422487
+    private const val KAABA_LON = 39.826206
+
+    private val HIJRI_MONTHS_AR = arrayOf(
+        "محرّم", "صفر", "ربيع الأول", "ربيع الآخر",
+        "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان",
+        "رمضان", "شوّال", "ذو القعدة", "ذو الحجة"
+    )
+
+    private val HIJRI_MONTHS_EN = arrayOf(
+        "Muharram", "Safar", "Rabi' I", "Rabi' II",
+        "Jumada I", "Jumada II", "Rajab", "Sha'ban",
+        "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"
+    )
+
+    fun computeForContext(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis()
+    ): PrayerSchedule {
+        val weatherRepo = WeatherRepository.getInstance(context)
+        val city = weatherRepo.getActiveCity()
+        val config = PrayerRepository.getInstance(context).readConfig()
+        return compute(
+            cityName = city.name,
+            latitude = city.latitude,
+            longitude = city.longitude,
+            config = config,
+            nowMillis = nowMillis
+        )
+    }
+
+    fun compute(
+        cityName: String,
+        latitude: Double,
+        longitude: Double,
+        config: PrayerConfig = PrayerConfig(),
+        nowMillis: Long = System.currentTimeMillis()
+    ): PrayerSchedule {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val todayEntries = computeDayEntries(cal, latitude, longitude, config)
+
+        val upcoming = todayEntries.firstOrNull { it.epochMillis > nowMillis }
+        val (nextPrayer, prevMillis) = if (upcoming != null) {
+            val idx = todayEntries.indexOf(upcoming)
+            val prev = if (idx > 0) {
+                todayEntries[idx - 1].epochMillis
+            } else {
+                val yesterday = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+                computeDayEntries(yesterday, latitude, longitude, config).last().epochMillis
+            }
+            upcoming to prev
+        } else {
+            val tomorrow = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+            val tomorrowFajr = computeDayEntries(tomorrow, latitude, longitude, config).first()
+            tomorrowFajr to todayEntries.last().epochMillis
+        }
+
+        val (hijriAr, hijriEn) = formatHijriDate(nowMillis)
+        return PrayerSchedule(
+            cityName = cityName,
+            latitude = latitude,
+            longitude = longitude,
+            entries = todayEntries,
+            nextPrayer = nextPrayer,
+            previousPrayerMillis = prevMillis,
+            qiblaDegrees = computeQiblaBearing(latitude, longitude),
+            hijriDateAr = hijriAr,
+            hijriDateEn = hijriEn
+        )
+    }
+
+    fun computeQiblaBearing(latitude: Double, longitude: Double): Double {
+        val lat1 = Math.toRadians(latitude)
+        val lat2 = Math.toRadians(KAABA_LAT)
+        val dLon = Math.toRadians(KAABA_LON - longitude)
+        val y = sin(dLon) * cos(lat2)
+        val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
+        return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
+    }
+
+    fun formatHijriDate(nowMillis: Long = System.currentTimeMillis()): Pair<String, String> {
+        return try {
+            val ic = IslamicCalendar().apply {
+                calculationType = IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
+                timeInMillis = nowMillis
+            }
+            val day = ic.get(IslamicCalendar.DAY_OF_MONTH)
+            val month = ic.get(IslamicCalendar.MONTH).coerceIn(0, 11)
+            val year = ic.get(IslamicCalendar.YEAR)
+            val ar = "$day ${HIJRI_MONTHS_AR[month]} $year هـ"
+            val en = "$day ${HIJRI_MONTHS_EN[month]} $year AH"
+            ar to en
+        } catch (_: Exception) {
+            "" to ""
+        }
+    }
+
+    fun formatTime12h(
+        epochMillis: Long,
+        isArabic: Boolean,
+        numeralStyle: NumeralStyle
+    ): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
+        val h24 = cal.get(Calendar.HOUR_OF_DAY)
+        val min = cal.get(Calendar.MINUTE)
+        val h12 = when {
+            h24 == 0 -> 12
+            h24 > 12 -> h24 - 12
+            else -> h24
+        }
+        val suffix = if (h24 < 12) {
+            if (isArabic) "ص" else "AM"
+        } else {
+            if (isArabic) "م" else "PM"
+        }
+        val raw = String.format("%d:%02d %s", h12, min, suffix)
+        return CountdownCalculator.applyNumeralStyle(raw, numeralStyle)
+    }
+
+    fun formatRemainingCompact(
+        remainingMillis: Long,
+        isArabic: Boolean,
+        numeralStyle: NumeralStyle
+    ): String {
+        val totalMin = (remainingMillis / 60_000L).coerceAtLeast(0L)
+        val hours = totalMin / 60L
+        val mins = totalMin % 60L
+        val raw = when {
+            hours > 0 && mins > 0 -> if (isArabic) "${hours}س ${mins}د" else "${hours}h ${mins}m"
+            hours > 0 -> if (isArabic) "${hours}س" else "${hours}h"
+            else -> if (isArabic) "${mins}د" else "${mins}m"
+        }
+        return CountdownCalculator.applyNumeralStyle(raw, numeralStyle)
+    }
+
+    private fun computeDayEntries(
+        dateCal: Calendar,
+        lat: Double,
+        lon: Double,
+        config: PrayerConfig
+    ): List<PrayerEntry> {
+        val year = dateCal.get(Calendar.YEAR)
+        val month = dateCal.get(Calendar.MONTH) + 1
+        val day = dateCal.get(Calendar.DAY_OF_MONTH)
+        val tzHours = TimeZone.getDefault().getOffset(dateCal.timeInMillis) / 3_600_000.0
+
+        val jd = julianDate(year, month, day) - lon / (15.0 * 24.0)
+        val (decl, eqt) = sunPosition(jd + 0.5)
+
+        val dhuhr = fixHour(12.0 + tzHours - lon / 15.0 - eqt)
+        val sunrise = dhuhr - hourAngle(0.833, lat, decl)
+        val maghrib = dhuhr + hourAngle(0.833, lat, decl)
+        val fajr = dhuhr - hourAngle(config.method.fajrAngle, lat, decl)
+        val asrFactor = if (config.hanafiAsr) 2.0 else 1.0
+        val asrAngle = -Math.toDegrees(atan(1.0 / (asrFactor + tan(Math.toRadians(abs(lat - decl))))))
+        val asr = dhuhr + hourAngle(-asrAngle, lat, decl)
+        val isha = if (config.method.ishaMinutesAfterMaghrib > 0) {
+            maghrib + config.method.ishaMinutesAfterMaghrib / 60.0
+        } else {
+            dhuhr + hourAngle(config.method.ishaAngle, lat, decl)
+        }
+
+        val startOfDay = (dateCal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        fun toMillis(hours: Double): Long {
+            val totalMinutes = (hours * 60.0).roundToInt()
+            return startOfDay + totalMinutes * 60_000L
+        }
+
+        return listOf(
+            PrayerEntry(PrayerName.FAJR, toMillis(fajr)),
+            PrayerEntry(PrayerName.SUNRISE, toMillis(sunrise)),
+            PrayerEntry(PrayerName.DHUHR, toMillis(dhuhr)),
+            PrayerEntry(PrayerName.ASR, toMillis(asr)),
+            PrayerEntry(PrayerName.MAGHRIB, toMillis(maghrib)),
+            PrayerEntry(PrayerName.ISHA, toMillis(isha))
+        )
+    }
+
+    private fun julianDate(year: Int, month: Int, day: Int): Double {
+        var y = year
+        var m = month
+        if (m <= 2) {
+            y -= 1
+            m += 12
+        }
+        val a = floor(y / 100.0)
+        val b = 2.0 - a + floor(a / 4.0)
+        return floor(365.25 * (y + 4716)) + floor(30.6001 * (m + 1)) + day + b - 1524.5
+    }
+
+    private fun sunPosition(jd: Double): Pair<Double, Double> {
+        val d = jd - 2451545.0
+        val g = fixAngle(357.529 + 0.98560028 * d)
+        val q = fixAngle(280.459 + 0.98564736 * d)
+        val l = fixAngle(q + 1.915 * sin(Math.toRadians(g)) + 0.020 * sin(Math.toRadians(2.0 * g)))
+        val e = 23.439 - 0.00000036 * d
+        val ra = Math.toDegrees(atan2(cos(Math.toRadians(e)) * sin(Math.toRadians(l)), cos(Math.toRadians(l)))) / 15.0
+        val eqt = q / 15.0 - fixHour(ra)
+        val decl = Math.toDegrees(kotlin.math.asin(sin(Math.toRadians(e)) * sin(Math.toRadians(l))))
+        return decl to eqt
+    }
+
+    private fun hourAngle(angleBelowHorizon: Double, lat: Double, decl: Double): Double {
+        val num = -sin(Math.toRadians(angleBelowHorizon)) - sin(Math.toRadians(lat)) * sin(Math.toRadians(decl))
+        val den = cos(Math.toRadians(lat)) * cos(Math.toRadians(decl))
+        val cosVal = (num / den).coerceIn(-1.0, 1.0)
+        return Math.toDegrees(acos(cosVal)) / 15.0
+    }
+
+    private fun fixAngle(a: Double): Double {
+        val r = a - 360.0 * floor(a / 360.0)
+        return if (r < 0) r + 360.0 else r
+    }
+
+    private fun fixHour(h: Double): Double {
+        val r = h - 24.0 * floor(h / 24.0)
+        return if (r < 0) r + 24.0 else r
+    }
+}

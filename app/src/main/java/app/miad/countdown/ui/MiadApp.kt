@@ -109,6 +109,10 @@ import app.miad.countdown.data.LocationHelper
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.MiadPreferences
 import app.miad.countdown.data.NumeralStyle
+import app.miad.countdown.data.PrayerCalcMethod
+import app.miad.countdown.data.PrayerConfig
+import app.miad.countdown.data.PrayerName
+import app.miad.countdown.data.PrayerRepository
 import app.miad.countdown.data.ProgressStyle
 import app.miad.countdown.data.SavedCity
 import app.miad.countdown.data.SurfaceFinish
@@ -120,10 +124,15 @@ import app.miad.countdown.data.WeatherWidgetConfig
 import app.miad.countdown.data.WidgetLayoutStyle
 import app.miad.countdown.data.WidgetTheme
 import app.miad.countdown.ui.theme.MiadTheme
+import app.miad.countdown.widget.AdhkarWidgetRenderer
+import app.miad.countdown.widget.CompanionAlertScheduler
+import app.miad.countdown.widget.MiadAdhkarWidgetProvider
 import app.miad.countdown.widget.MiadAlarmScheduler
+import app.miad.countdown.widget.MiadTodayGlanceWidgetProvider
 import app.miad.countdown.widget.MiadWeatherWidgetProvider
 import app.miad.countdown.widget.MiadWidgetProvider
 import app.miad.countdown.widget.ThemeArtworkRenderer
+import app.miad.countdown.widget.TodayGlanceWidgetRenderer
 import app.miad.countdown.widget.WeatherAlertScheduler
 import app.miad.countdown.widget.WeatherWidgetRenderer
 import app.miad.countdown.widget.WeatherWidgetSizeMode
@@ -133,7 +142,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private enum class AppRoute { COUNTDOWN, WEATHER, ADHKAR, STUDIO }
+private enum class AppRoute { COUNTDOWN, WEATHER, PRAYER, ADHKAR, STUDIO }
+
+private enum class StudioScope { COUNTDOWN, WEATHER, PRAYER, ADHKAR }
 
 private enum class StudioTab(
     val icon: ImageVector,
@@ -143,8 +154,9 @@ private enum class StudioTab(
     THEMES(Icons.Rounded.AutoAwesome, "الثيمات", "Themes"),
     LAYOUT(Icons.Rounded.GridView, "التصميم", "Layout"),
     WEATHER(Icons.Rounded.Cloud, "الطقس", "Weather"),
+    PRAYER(Icons.Rounded.Schedule, "المواقيت", "Prayer"),
     DATE(Icons.Rounded.CalendarMonth, "التاريخ", "Date"),
-    TEXT(Icons.Rounded.TextFields, "النص", "Text"),
+    TEXT(Icons.Rounded.TextFields, "الأذكار", "Adhkar"),
     ALERTS(Icons.Rounded.NotificationsNone, "التنبيهات", "Alerts")
 }
 
@@ -165,88 +177,138 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
     val context = LocalContext.current
     val prefs = remember { MiadPreferences.getInstance(context) }
     val weatherRepo = remember { WeatherRepository.getInstance(context) }
+    val prayerRepo = remember { PrayerRepository.getInstance(context) }
 
     var config by remember { mutableStateOf(prefs.readConfig()) }
     var weatherConfig by remember { mutableStateOf(weatherRepo.readWeatherWidgetConfig()) }
-    var route by remember {
-        mutableStateOf(
-            if (initialDestination == MainActivity.DEST_WEATHER) AppRoute.WEATHER else AppRoute.COUNTDOWN
-        )
-    }
-    var studioInitialTab by remember { mutableStateOf(StudioTab.THEMES) }
+    var prayerConfig by remember { mutableStateOf(prayerRepo.readConfig()) }
 
-    // Update destination if user taps the other widget while app is open
+    fun destToRoute(dest: String): AppRoute = when (dest) {
+        MainActivity.DEST_WEATHER -> AppRoute.WEATHER
+        MainActivity.DEST_PRAYER -> AppRoute.PRAYER
+        MainActivity.DEST_ADHKAR -> AppRoute.ADHKAR
+        else -> AppRoute.COUNTDOWN
+    }
+
+    var route by remember { mutableStateOf(destToRoute(initialDestination)) }
+    var studioScope by remember { mutableStateOf(StudioScope.COUNTDOWN) }
+
     LaunchedEffect(initialDestination) {
-        route = if (initialDestination == MainActivity.DEST_WEATHER) {
-            AppRoute.WEATHER
-        } else {
-            AppRoute.COUNTDOWN
-        }
+        route = destToRoute(initialDestination)
     }
 
+    val palette = remember(config.theme) { config.theme.resolvePalette(context) }
+    val accent = Color(config.customAccentArgb ?: palette.defaultAccent)
     val layoutDirection = if (config.isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         MiadTheme {
-            AnimatedContent(
-                targetState = route,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "root_route"
-            ) { currentRoute ->
-                when (currentRoute) {
-                    AppRoute.COUNTDOWN -> FocusScreen(
-                        config = config,
-                        onSwitchToWeather = { route = AppRoute.WEATHER },
-                        onSwitchToAdhkar = { route = AppRoute.ADHKAR },
-                        onOpenStudio = {
-                            studioInitialTab = StudioTab.THEMES
-                            route = AppRoute.STUDIO
-                        }
-                    )
-                    AppRoute.WEATHER -> WeatherScreen(
-                        countdownConfig = config,
-                        weatherConfig = weatherConfig,
-                        onSwitchToCountdown = { route = AppRoute.COUNTDOWN },
-                        onSwitchToAdhkar = { route = AppRoute.ADHKAR },
-                        onOpenStudio = {
-                            studioInitialTab = StudioTab.WEATHER
-                            route = AppRoute.STUDIO
-                        }
-                    )
-                    AppRoute.ADHKAR -> AdhkarScreen(
-                        config = config,
-                        onSwitchToCountdown = { route = AppRoute.COUNTDOWN },
-                        onSwitchToWeather = { route = AppRoute.WEATHER },
-                        onOpenStudio = {
-                            studioInitialTab = StudioTab.TEXT
-                            route = AppRoute.STUDIO
-                        }
-                    )
-                    AppRoute.STUDIO -> StudioScreen(
-                        initialTab = studioInitialTab,
-                        config = config,
-                        weatherConfig = weatherConfig,
-                        onConfigChange = { config = it },
-                        onWeatherConfigChange = { weatherConfig = it },
-                        onSaveNow = { updated, updatedWeather ->
-                            prefs.saveConfig(updated)
-                            weatherRepo.saveWeatherWidgetConfig(updatedWeather)
-                            MiadWidgetProvider.updateAllWidgets(context)
-                            MiadAlarmScheduler.scheduleMilestones(context, updated)
-                            MiadWeatherWidgetProvider.updateAllWidgets(context)
-                            WeatherAlertScheduler.scheduleMorningBrief(context, updatedWeather.alertMorningBrief)
+            Box(modifier = Modifier.fillMaxSize()) {
+                AnimatedContent(
+                    targetState = route,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "root_route",
+                    modifier = Modifier.fillMaxSize()
+                ) { currentRoute ->
+                    when (currentRoute) {
+                        AppRoute.COUNTDOWN -> FocusScreen(
+                            config = config,
+                            onOpenStudio = {
+                                studioScope = StudioScope.COUNTDOWN
+                                route = AppRoute.STUDIO
+                            }
+                        )
+                        AppRoute.WEATHER -> WeatherScreen(
+                            countdownConfig = config,
+                            weatherConfig = weatherConfig,
+                            onOpenStudio = {
+                                studioScope = StudioScope.WEATHER
+                                route = AppRoute.STUDIO
+                            }
+                        )
+                        AppRoute.PRAYER -> PrayerScreen(
+                            config = config,
+                            prayerConfig = prayerConfig,
+                            onOpenStudio = {
+                                studioScope = StudioScope.PRAYER
+                                route = AppRoute.STUDIO
+                            }
+                        )
+                        AppRoute.ADHKAR -> AdhkarScreen(
+                            config = config,
+                            onOpenStudio = {
+                                studioScope = StudioScope.ADHKAR
+                                route = AppRoute.STUDIO
+                            }
+                        )
+                        AppRoute.STUDIO -> StudioScreen(
+                            scope = studioScope,
+                            config = config,
+                            weatherConfig = weatherConfig,
+                            prayerConfig = prayerConfig,
+                            onConfigChange = { config = it },
+                            onWeatherConfigChange = { weatherConfig = it },
+                            onPrayerConfigChange = { prayerConfig = it },
+                            onSaveNow = { updated, updatedWeather, updatedPrayer ->
+                                prefs.saveConfig(updated)
+                                weatherRepo.saveWeatherWidgetConfig(updatedWeather)
+                                prayerRepo.saveConfig(updatedPrayer)
+                                MiadWidgetProvider.updateAllWidgets(context)
+                                MiadAlarmScheduler.scheduleMilestones(context, updated)
+                                MiadWeatherWidgetProvider.updateAllWidgets(context)
+                                MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                WeatherAlertScheduler.scheduleMorningBrief(context, updatedWeather.alertMorningBrief)
+                                CompanionAlertScheduler.rescheduleAll(context)
+                            },
+                            onResetDefaults = {
+                                config = prefs.resetToDefaults()
+                                weatherConfig = WeatherWidgetConfig()
+                                prayerConfig = PrayerConfig()
+                                weatherRepo.saveWeatherWidgetConfig(weatherConfig)
+                                prayerRepo.saveConfig(prayerConfig)
+                                MiadWidgetProvider.updateAllWidgets(context)
+                                MiadAlarmScheduler.scheduleMilestones(context, config)
+                                MiadWeatherWidgetProvider.updateAllWidgets(context)
+                                MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                CompanionAlertScheduler.rescheduleAll(context)
+                            },
+                            onOpenAdhkar = { route = AppRoute.ADHKAR },
+                            onCloseStudio = { targetScope ->
+                                route = when (targetScope) {
+                                    StudioScope.WEATHER -> AppRoute.WEATHER
+                                    StudioScope.PRAYER -> AppRoute.PRAYER
+                                    StudioScope.ADHKAR -> AppRoute.ADHKAR
+                                    StudioScope.COUNTDOWN -> AppRoute.COUNTDOWN
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // Unified Floating Glass Bottom Dock across the 4 main sanctuary screens
+                if (route != AppRoute.STUDIO) {
+                    val activeTab = when (route) {
+                        AppRoute.WEATHER -> MainTab.WEATHER
+                        AppRoute.PRAYER -> MainTab.PRAYER
+                        AppRoute.ADHKAR -> MainTab.ADHKAR
+                        else -> MainTab.COUNTDOWN
+                    }
+                    FloatingGlassDock(
+                        activeTab = activeTab,
+                        isArabic = config.isArabic,
+                        isLightTheme = palette.isLight,
+                        accent = accent,
+                        onSelect = { tab ->
+                            route = when (tab) {
+                                MainTab.COUNTDOWN -> AppRoute.COUNTDOWN
+                                MainTab.WEATHER -> AppRoute.WEATHER
+                                MainTab.PRAYER -> AppRoute.PRAYER
+                                MainTab.ADHKAR -> AppRoute.ADHKAR
+                            }
                         },
-                        onResetDefaults = {
-                            config = prefs.resetToDefaults()
-                            weatherConfig = WeatherWidgetConfig()
-                            weatherRepo.saveWeatherWidgetConfig(weatherConfig)
-                            MiadWidgetProvider.updateAllWidgets(context)
-                            MiadAlarmScheduler.scheduleMilestones(context, config)
-                            MiadWeatherWidgetProvider.updateAllWidgets(context)
-                        },
-                        onOpenAdhkar = { route = AppRoute.ADHKAR },
-                        onCloseStudio = { targetWeather ->
-                            route = if (targetWeather) AppRoute.WEATHER else AppRoute.COUNTDOWN
-                        }
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
             }
@@ -256,25 +318,36 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
 
 @Composable
 private fun StudioScreen(
-    initialTab: StudioTab,
+    scope: StudioScope,
     config: MiadConfig,
     weatherConfig: WeatherWidgetConfig,
+    prayerConfig: PrayerConfig,
     onConfigChange: (MiadConfig) -> Unit,
     onWeatherConfigChange: (WeatherWidgetConfig) -> Unit,
-    onSaveNow: (MiadConfig, WeatherWidgetConfig) -> Unit,
+    onPrayerConfigChange: (PrayerConfig) -> Unit,
+    onSaveNow: (MiadConfig, WeatherWidgetConfig, PrayerConfig) -> Unit,
     onResetDefaults: () -> Unit,
     onOpenAdhkar: () -> Unit,
-    onCloseStudio: (Boolean) -> Unit
+    onCloseStudio: (StudioScope) -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val weatherRepo = remember { WeatherRepository.getInstance(context) }
 
+    val scopedTabs = remember(scope) {
+        when (scope) {
+            StudioScope.COUNTDOWN -> listOf(StudioTab.THEMES, StudioTab.LAYOUT, StudioTab.DATE, StudioTab.ALERTS)
+            StudioScope.WEATHER -> listOf(StudioTab.WEATHER, StudioTab.THEMES)
+            StudioScope.PRAYER -> listOf(StudioTab.PRAYER, StudioTab.ALERTS, StudioTab.THEMES)
+            StudioScope.ADHKAR -> listOf(StudioTab.TEXT, StudioTab.ALERTS, StudioTab.THEMES)
+        }
+    }
+
     var savedCities by remember { mutableStateOf(weatherRepo.readSavedCities()) }
     var fullReport by remember { mutableStateOf(weatherRepo.readCachedReport(weatherRepo.getActiveCity().id)) }
     var previewSize by remember { mutableStateOf(WidgetSizeMode.MEDIUM_4X2) }
     var weatherPreviewSize by remember { mutableStateOf(WeatherWidgetSizeMode.MEDIUM_4X2) }
-    var activeTab by remember { mutableStateOf(initialTab) }
+    var activeTab by remember(scope) { mutableStateOf(scopedTabs.first()) }
     var backdrop by remember { mutableStateOf(WallpaperBackdrop.NIGHT) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var savedPulse by remember { mutableStateOf(true) }
@@ -285,11 +358,11 @@ private fun StudioScreen(
         fullReport = weatherRepo.readCachedReport(city.id) ?: weatherRepo.fetchFullReport(city, force = false)
     }
 
-    // Live auto-save (debounced) pushing directly to both Home Screen widgets
-    LaunchedEffect(config, weatherConfig) {
+    // Live auto-save (debounced) pushing directly to all 4 Home Screen widgets
+    LaunchedEffect(config, weatherConfig, prayerConfig) {
         savedPulse = false
         delay(240L)
-        onSaveNow(config, weatherConfig)
+        onSaveNow(config, weatherConfig, prayerConfig)
         savedPulse = true
     }
 
@@ -313,7 +386,7 @@ private fun StudioScreen(
     }
 
     val isArabic = config.isArabic
-    val isWeatherMode = activeTab == StudioTab.WEATHER
+    val isWeatherMode = scope == StudioScope.WEATHER
     val snapshot = remember(config, nowMillis) { CountdownCalculator.compute(config, nowMillis) }
 
     Column(
@@ -323,7 +396,7 @@ private fun StudioScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1. Single-line Studio Header
+        // 1. Single-line Scoped Studio Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -336,8 +409,13 @@ private fun StudioScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = if (isArabic) "ميعاد" else "Miad",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = when (scope) {
+                        StudioScope.COUNTDOWN -> if (isArabic) "تعديل العدّاد" else "Edit Miad"
+                        StudioScope.WEATHER -> if (isArabic) "تعديل الطقس" else "Edit Weather"
+                        StudioScope.PRAYER -> if (isArabic) "الصلاة واليوم" else "Prayer & Glance"
+                        StudioScope.ADHKAR -> if (isArabic) "الأذكار والمسبحة" else "Edit Adhkar"
+                    },
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = StudioInk,
                     maxLines = 1
                 )
@@ -361,7 +439,7 @@ private fun StudioScreen(
                         .border(1.dp, StudioBorder, RoundedCornerShape(100.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onCloseStudio(isWeatherMode)
+                            onCloseStudio(scope)
                         }
                         .padding(horizontal = 11.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -374,7 +452,7 @@ private fun StudioScreen(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = if (isArabic) "عرض" else "View",
+                        text = if (isArabic) "عرض" else "Done",
                         style = MaterialTheme.typography.labelMedium,
                         color = StudioInk,
                         maxLines = 1,
@@ -388,10 +466,11 @@ private fun StudioScreen(
                         .background(StudioInk)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (isWeatherMode) {
-                                requestPinWeatherWidget(context, isArabic)
-                            } else {
-                                requestPinWidget(context, isArabic)
+                            when (scope) {
+                                StudioScope.WEATHER -> requestPinWeatherWidget(context, isArabic)
+                                StudioScope.PRAYER -> requestPinGlanceWidget(context, isArabic)
+                                StudioScope.ADHKAR -> requestPinAdhkarWidget(context, isArabic)
+                                StudioScope.COUNTDOWN -> requestPinWidget(context, isArabic)
                             }
                         }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -405,10 +484,11 @@ private fun StudioScreen(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = if (isWeatherMode) {
-                            if (isArabic) "أضف الطقس" else "Add Weather"
-                        } else {
-                            if (isArabic) "أضف" else "Add"
+                        text = when (scope) {
+                            StudioScope.WEATHER -> if (isArabic) "أضف الطقس" else "Add Weather"
+                            StudioScope.PRAYER -> if (isArabic) "أضف اليوم" else "Add Glance"
+                            StudioScope.ADHKAR -> if (isArabic) "أضف الأذكار" else "Add Adhkar"
+                            StudioScope.COUNTDOWN -> if (isArabic) "أضف العدّاد" else "Add Widget"
                         },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = StudioBg,
@@ -419,7 +499,7 @@ private fun StudioScreen(
             }
         }
 
-        // 2. Sticky Live Preview Stage (Switches automatically between Countdown & Weather Widget!)
+        // 2. Sticky Live Preview Stage (Scoped to active pillar's widget!)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -470,15 +550,24 @@ private fun StudioScreen(
                     }
                 }
 
-                if (isWeatherMode) {
-                    LiveWeatherWidgetBitmapPreview(
+                when (scope) {
+                    StudioScope.WEATHER -> LiveWeatherWidgetBitmapPreview(
                         countdownConfig = config,
                         weatherConfig = weatherConfig,
                         report = fullReport,
                         sizeMode = weatherPreviewSize
                     )
-                } else {
-                    LiveWidgetBitmapPreview(
+                    StudioScope.PRAYER -> LiveTodayGlanceBitmapPreview(
+                        config = config,
+                        report = fullReport,
+                        prayerConfig = prayerConfig,
+                        dhikrRefreshKey = dhikrRefreshKey
+                    )
+                    StudioScope.ADHKAR -> LiveAdhkarWidgetBitmapPreview(
+                        config = config,
+                        dhikrRefreshKey = dhikrRefreshKey
+                    )
+                    StudioScope.COUNTDOWN -> LiveWidgetBitmapPreview(
                         config = config,
                         snapshot = snapshot,
                         weather = fullReport?.toSnapshot(),
@@ -503,52 +592,83 @@ private fun StudioScreen(
                         .border(1.dp, StudioBorder, RoundedCornerShape(100.dp))
                         .padding(3.dp)
                 ) {
-                    if (isWeatherMode) {
-                        listOf(
-                            WeatherWidgetSizeMode.MEDIUM_4X2 to "4×2",
-                            WeatherWidgetSizeMode.LARGE_4X3 to "4×3",
-                            WeatherWidgetSizeMode.COMPACT_2X2 to "2×2",
-                            WeatherWidgetSizeMode.WIDE_4X1 to "4×1"
-                        ).forEach { (mode, label) ->
-                            val selected = mode == weatherPreviewSize
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(if (selected) Color(0xFF27272E) else Color.Transparent)
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        weatherPreviewSize = mode
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) StudioInk else StudioMuted
-                                )
+                    when (scope) {
+                        StudioScope.WEATHER -> {
+                            listOf(
+                                WeatherWidgetSizeMode.MEDIUM_4X2 to "4×2",
+                                WeatherWidgetSizeMode.LARGE_4X3 to "4×3",
+                                WeatherWidgetSizeMode.COMPACT_2X2 to "2×2",
+                                WeatherWidgetSizeMode.WIDE_4X1 to "4×1"
+                            ).forEach { (mode, label) ->
+                                val selected = mode == weatherPreviewSize
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(if (selected) Color(0xFF27272E) else Color.Transparent)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            weatherPreviewSize = mode
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) StudioInk else StudioMuted
+                                    )
+                                }
                             }
                         }
-                    } else {
-                        listOf(
-                            WidgetSizeMode.MEDIUM_4X2 to "4×2",
-                            WidgetSizeMode.COMPACT_2X2 to "2×2",
-                            WidgetSizeMode.WIDE_4X1 to "4×1"
-                        ).forEach { (mode, label) ->
-                            val selected = mode == previewSize
+                        StudioScope.COUNTDOWN -> {
+                            listOf(
+                                WidgetSizeMode.MEDIUM_4X2 to "4×2",
+                                WidgetSizeMode.COMPACT_2X2 to "2×2",
+                                WidgetSizeMode.WIDE_4X1 to "4×1"
+                            ).forEach { (mode, label) ->
+                                val selected = mode == previewSize
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(if (selected) Color(0xFF27272E) else Color.Transparent)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            previewSize = mode
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) StudioInk else StudioMuted
+                                    )
+                                }
+                            }
+                        }
+                        StudioScope.PRAYER -> {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(100.dp))
-                                    .background(if (selected) Color(0xFF27272E) else Color.Transparent)
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        previewSize = mode
-                                    }
+                                    .background(Color(0xFF27272E))
                                     .padding(horizontal = 12.dp, vertical = 5.dp)
                             ) {
                                 Text(
-                                    text = label,
+                                    text = if (isArabic) "نظرة اليوم · 4×2" else "Today Glance · 4×2",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) StudioInk else StudioMuted
+                                    color = StudioInk
+                                )
+                            }
+                        }
+                        StudioScope.ADHKAR -> {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(Color(0xFF27272E))
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (isArabic) "أذكار ومسبحة · 4×2" else "Adhkar & Tasbih · 4×2",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = StudioInk
                                 )
                             }
                         }
@@ -588,7 +708,7 @@ private fun StudioScreen(
         Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = StudioBorder)
 
-        // 3. Active Studio Tab Content
+        // 3. Active Scoped Studio Tab Content
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -622,6 +742,7 @@ private fun StudioScreen(
                                 fullReport = fresh
                                 MiadWeatherWidgetProvider.updateAllWidgets(context)
                                 MiadWidgetProvider.updateAllWidgets(context)
+                                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                             },
                             onConfigChange = onConfigChange,
                             onWeatherConfigChange = onWeatherConfigChange,
@@ -630,6 +751,11 @@ private fun StudioScreen(
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             }
+                        )
+                        StudioTab.PRAYER -> PrayerStudioPanel(
+                            prayerConfig = prayerConfig,
+                            isArabic = isArabic,
+                            onChange = onPrayerConfigChange
                         )
                         StudioTab.DATE -> DatePanel(context, config, isArabic, onConfigChange)
                         StudioTab.TEXT -> TextPanel(
@@ -640,6 +766,8 @@ private fun StudioScreen(
                             onDhikrChanged = {
                                 dhikrRefreshKey++
                                 MiadWidgetProvider.updateAllWidgets(context)
+                                MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                             },
                             onOpenAdhkar = onOpenAdhkar,
                             onResetDefaults = onResetDefaults
@@ -647,29 +775,31 @@ private fun StudioScreen(
                         StudioTab.ALERTS -> AlertsPanel(
                             context = context,
                             config = config,
+                            prayerConfig = prayerConfig,
                             isArabic = isArabic,
                             onRequestPermission = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             },
-                            onChange = onConfigChange
+                            onChange = onConfigChange,
+                            onPrayerConfigChange = onPrayerConfigChange
                         )
                     }
                 }
             }
         }
 
-        // 4. Compact Bottom Tab Bar
+        // 4. Scoped Contextual Bottom Tab Bar (Only 2–4 relevant tabs!)
         HorizontalDivider(color = StudioBorder)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(StudioBg)
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            StudioTab.entries.forEach { tab ->
+            scopedTabs.forEach { tab ->
                 val selected = tab == activeTab
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1556,13 +1686,49 @@ private fun TextPanel(
 }
 
 @Composable
+private fun PrayerStudioPanel(
+    prayerConfig: PrayerConfig,
+    isArabic: Boolean,
+    onChange: (PrayerConfig) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    SectionLabel(if (isArabic) "طريقة حساب المواقيت" else "Calculation Method")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrayerCalcMethod.entries.chunked(2).forEach { pair ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { method ->
+                    PillOption(
+                        label = if (isArabic) method.labelAr else method.labelEn,
+                        selected = prayerConfig.method == method,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onChange(prayerConfig.copy(method = method))
+                        }
+                    )
+                }
+            }
+        }
+    }
+    HorizontalDivider(color = StudioBorder)
+    ToggleRow(
+        title = if (isArabic) "مذهب العصر الحنفي" else "Hanafi Asr Method",
+        checked = prayerConfig.hanafiAsr,
+        onCheckedChange = { onChange(prayerConfig.copy(hanafiAsr = it)) }
+    )
+}
+
+@Composable
 private fun AlertsPanel(
     context: Context,
     config: MiadConfig,
+    prayerConfig: PrayerConfig,
     isArabic: Boolean,
     onRequestPermission: () -> Unit,
-    onChange: (MiadConfig) -> Unit
+    onChange: (MiadConfig) -> Unit,
+    onPrayerConfigChange: (PrayerConfig) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val ensurePermission = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -1572,6 +1738,84 @@ private fun AlertsPanel(
             if (!granted) onRequestPermission()
         }
     }
+
+    SectionLabel(if (isArabic) "ملخصات ميعاد الذكية" else "Smart Daily Briefs")
+    ToggleRow(
+        title = if (isArabic) "ملخص الصباح (7:30 ص · العدّاد والطقس والذكر)" else "Morning Brief (7:30 AM · Days, Weather & Dhikr)",
+        checked = prayerConfig.morningBriefEnabled,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            onPrayerConfigChange(prayerConfig.copy(morningBriefEnabled = it))
+        }
+    )
+    ToggleRow(
+        title = if (isArabic) "ملخص المساء (عند المغرب · أذكار المساء)" else "Evening Brief (At Maghrib · Evening Adhkar)",
+        checked = prayerConfig.eveningBriefEnabled,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            onPrayerConfigChange(prayerConfig.copy(eveningBriefEnabled = it))
+        }
+    )
+
+    HorizontalDivider(color = StudioBorder)
+    SectionLabel(if (isArabic) "تنبيهات مواقيت الصلاة" else "Prayer Reminders")
+    ToggleRow(
+        title = if (isArabic) "تفعيل تنبيه هادئ عند وقت الصلاة" else "Enable Calm Prayer Notifications",
+        checked = prayerConfig.remindersEnabled,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            onPrayerConfigChange(prayerConfig.copy(remindersEnabled = it))
+        }
+    )
+    if (prayerConfig.remindersEnabled) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                PrayerName.FAJR to prayerConfig.remindFajr,
+                PrayerName.DHUHR to prayerConfig.remindDhuhr,
+                PrayerName.ASR to prayerConfig.remindAsr,
+                PrayerName.MAGHRIB to prayerConfig.remindMaghrib,
+                PrayerName.ISHA to prayerConfig.remindIsha
+            ).forEach { (prayer, enabled) ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(if (enabled) Color(0xFF27272E) else StudioSurface)
+                        .border(
+                            width = if (enabled) 1.2.dp else 1.dp,
+                            color = if (enabled) StudioInk else StudioBorder,
+                            shape = RoundedCornerShape(100.dp)
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val updated = when (prayer) {
+                                PrayerName.FAJR -> prayerConfig.copy(remindFajr = !enabled)
+                                PrayerName.DHUHR -> prayerConfig.copy(remindDhuhr = !enabled)
+                                PrayerName.ASR -> prayerConfig.copy(remindAsr = !enabled)
+                                PrayerName.MAGHRIB -> prayerConfig.copy(remindMaghrib = !enabled)
+                                PrayerName.ISHA -> prayerConfig.copy(remindIsha = !enabled)
+                                PrayerName.SUNRISE -> prayerConfig
+                            }
+                            onPrayerConfigChange(updated)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) prayer.labelAr else prayer.labelEn,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (enabled) StudioInk else StudioMuted
+                    )
+                }
+            }
+        }
+    }
+
+    HorizontalDivider(color = StudioBorder)
+    SectionLabel(if (isArabic) "تنبيهات موعد 1 فبراير" else "Countdown Milestones")
     ToggleRow(
         title = if (isArabic) "قبل الموعد بـ 7 أيام" else "7 days before",
         checked = config.alertWeekBefore,
@@ -1580,7 +1824,6 @@ private fun AlertsPanel(
             onChange(config.copy(alertWeekBefore = it))
         }
     )
-    HorizontalDivider(color = StudioBorder)
     ToggleRow(
         title = if (isArabic) "قبل الموعد بيوم واحد" else "1 day before",
         checked = config.alertDayBefore,
@@ -1589,7 +1832,6 @@ private fun AlertsPanel(
             onChange(config.copy(alertDayBefore = it))
         }
     )
-    HorizontalDivider(color = StudioBorder)
     ToggleRow(
         title = if (isArabic) "عند وصول 1 فبراير" else "On arrival (Feb 1)",
         checked = config.alertOnArrival,
@@ -1983,3 +2225,93 @@ private fun requestPinWeatherWidget(context: Context, isArabic: Boolean) {
         ).show()
     }
 }
+
+private fun requestPinAdhkarWidget(context: Context, isArabic: Boolean) {
+    val manager = AppWidgetManager.getInstance(context)
+    val provider = ComponentName(context, MiadAdhkarWidgetProvider::class.java)
+    if (manager.isRequestPinAppWidgetSupported) {
+        manager.requestPinAppWidget(provider, null, null)
+    } else {
+        Toast.makeText(
+            context,
+            if (isArabic) "اضغط مطولاً على الشاشة الرئيسية واختر Widgets ← أذكار ومسبحة ميعاد"
+            else "Long-press your Home screen and choose Widgets → Miad Adhkar",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
+
+private fun requestPinGlanceWidget(context: Context, isArabic: Boolean) {
+    val manager = AppWidgetManager.getInstance(context)
+    val provider = ComponentName(context, MiadTodayGlanceWidgetProvider::class.java)
+    if (manager.isRequestPinAppWidgetSupported) {
+        manager.requestPinAppWidget(provider, null, null)
+    } else {
+        Toast.makeText(
+            context,
+            if (isArabic) "اضغط مطولاً على الشاشة الرئيسية واختر Widgets ← ميعاد · نظرة اليوم"
+            else "Long-press your Home screen and choose Widgets → Miad Today Glance",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
+
+@Composable
+private fun LiveAdhkarWidgetBitmapPreview(
+    config: MiadConfig,
+    dhikrRefreshKey: Int
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val widthDp = 312.dp
+    val heightDp = 154.dp
+    val bitmap = remember(config, density, dhikrRefreshKey) {
+        AdhkarWidgetRenderer.render(
+            context = context,
+            config = config,
+            widthPx = (widthDp.value * density).toInt(),
+            heightPx = (heightDp.value * density).toInt(),
+            density = density
+        )
+    }
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier
+            .width(widthDp)
+            .height(heightDp)
+    )
+}
+
+@Composable
+private fun LiveTodayGlanceBitmapPreview(
+    config: MiadConfig,
+    report: FullWeatherReport?,
+    prayerConfig: PrayerConfig,
+    dhikrRefreshKey: Int
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val widthDp = 312.dp
+    val heightDp = 154.dp
+    val bitmap = remember(config, report, prayerConfig, density, dhikrRefreshKey) {
+        TodayGlanceWidgetRenderer.render(
+            context = context,
+            config = config,
+            report = report,
+            widthPx = (widthDp.value * density).toInt(),
+            heightPx = (heightDp.value * density).toInt(),
+            density = density
+        )
+    }
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier
+            .width(widthDp)
+            .height(heightDp)
+    )
+}
+

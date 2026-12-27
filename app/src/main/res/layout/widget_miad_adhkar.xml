@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/adhkar_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/adhkar_widget_canvas"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:contentDescription="@string/adhkar_widget_name" />
+
+    <!-- Ultra-clean 3 tap zones: top header opens App, Dhikr area shuffles, Tasbih ring increments +1 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/adhkar_open_zone"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:contentDescription="@string/adhkar_widget_name" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layoutDirection="ltr"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/adhkar_tasbih_zone"
+                android:layout_width="112dp"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/tasbih_increment" />
+
+            <FrameLayout
+                android:id="@+id/adhkar_shuffle_zone"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:contentDescription="@string/shuffle_dhikr" />
+
+        </LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>

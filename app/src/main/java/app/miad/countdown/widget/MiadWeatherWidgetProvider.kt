@@ -79,6 +79,7 @@ class MiadWeatherWidgetProvider : AppWidgetProvider() {
                 val report = repo.fetchFullReport(city, force = force)
                 updateAllWidgets(appContext)
                 MiadWidgetProvider.updateAllWidgets(appContext)
+                MiadTodayGlanceWidgetProvider.updateAllWidgets(appContext)
                 if (report != null) {
                     WeatherAlertScheduler.evaluateLiveAlerts(appContext, report)
                 }
@@ -152,6 +153,17 @@ class MiadWeatherWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.weather_widget_root, openPendingIntent)
+
+            val refreshIntent = Intent(context, MiadWeatherWidgetProvider::class.java).apply {
+                action = ACTION_WEATHER_REFRESH
+            }
+            val refreshPi = PendingIntent.getBroadcast(
+                context,
+                9500 + appWidgetId,
+                refreshIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.weather_widget_refresh_zone, refreshPi)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

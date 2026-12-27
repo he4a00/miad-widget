@@ -1,0 +1,147 @@
+package app.miad.countdown.receiver
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import app.miad.countdown.MainActivity
+import app.miad.countdown.R
+import app.miad.countdown.data.AdhkarRepository
+import app.miad.countdown.data.CountdownCalculator
+import app.miad.countdown.data.DhikrCategory
+import app.miad.countdown.data.MiadPreferences
+import app.miad.countdown.data.PrayerName
+import app.miad.countdown.data.WeatherAdvisor
+import app.miad.countdown.data.WeatherRepository
+import app.miad.countdown.data.formatTempValue
+import app.miad.countdown.widget.CompanionAlertScheduler
+
+class CompanionAlertReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val kind = intent.getStringExtra(CompanionAlertScheduler.EXTRA_ALERT_KIND) ?: return
+        val config = MiadPreferences.getInstance(context).readConfig()
+        val isArabic = config.isArabic
+        val weatherRepo = WeatherRepository.getInstance(context)
+        val report = weatherRepo.readCachedReport(weatherRepo.getActiveCity().id)
+        val snapshot = CountdownCalculator.compute(config)
+        val adhkarRepo = AdhkarRepository.getInstance(context)
+
+        when (kind) {
+            CompanionAlertScheduler.KIND_MORNING_BRIEF -> {
+                val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
+                val unit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
+                val title = if (isArabic) {
+                    "صباح الخير · باقي $daysStr $unit"
+                } else {
+                    "Good Morning · $daysStr $unit left"
+                }
+                val weatherPart = if (report != null) {
+                    val temp = formatTempValue(report.temperatureC, config.tempUnit, config.numeralStyle)
+                    val advice = WeatherAdvisor.outfitAndMoodLine(report, isArabic)
+                    "${report.cityName} $temp · $advice"
+                } else ""
+                val dhikr = adhkarRepo.itemsForCategory(DhikrCategory.MORNING_EVENING).firstOrNull()?.text(isArabic)
+                    ?: adhkarRepo.currentDhikr().text(isArabic)
+                val body = listOf(weatherPart, dhikr).filter { it.isNotBlank() }.joinToString("\n")
+                showNotification(context, 7101, title, body, MainActivity.DEST_COUNTDOWN)
+            }
+
+            CompanionAlertScheduler.KIND_EVENING_BRIEF -> {
+                val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
+                val unit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
+                val title = if (isArabic) {
+                    "مساء الطمأنينة · أذكار المساء"
+                } else {
+                    "Calm Evening · Evening Adhkar"
+                }
+                val dhikr = adhkarRepo.itemsForCategory(DhikrCategory.MORNING_EVENING).lastOrNull()?.text(isArabic)
+                    ?: adhkarRepo.currentDhikr().text(isArabic)
+                val footer = if (isArabic) "باقي على ${config.title}: $daysStr $unit" else "$daysStr $unit left"
+                val body = "$dhikr\n$footer"
+                showNotification(context, 7102, title, body, MainActivity.DEST_ADHKAR)
+            }
+
+            CompanionAlertScheduler.KIND_PRAYER -> {
+                val prayerStr = intent.getStringExtra(CompanionAlertScheduler.EXTRA_PRAYER_NAME) ?: return
+                val prayer = PrayerName.entries.firstOrNull { it.name == prayerStr } ?: return
+                val title = if (isArabic) {
+                    "حان الآن موعد صلاة ${prayer.labelAr}"
+                } else {
+                    "Time for ${prayer.labelEn} Prayer"
+                }
+                val body = if (isArabic) prayer.sunnahDhikrAr else prayer.sunnahDhikrEn
+                showNotification(context, 7200 + prayer.ordinal, title, body, MainActivity.DEST_PRAYER)
+            }
+        }
+
+        // Reschedule next occurrence cleanly
+        CompanionAlertScheduler.rescheduleAll(context)
+    }
+
+    private fun showNotification(
+        context: Context,
+        notificationId: Int,
+        title: String,
+        body: String,
+        destination: String
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        ensureChannel(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_START_DESTINATION, destination)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+
+        NotificationManagerCompat.from(context).notify(notificationId, notification)
+    }
+
+    private fun ensureChannel(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "ميعاد · الأذكار والمواقيت",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "ملخص الصباح والمساء وتنبيهات مواقيت الصلاة"
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "miad_companion_briefs"
+    }
+}

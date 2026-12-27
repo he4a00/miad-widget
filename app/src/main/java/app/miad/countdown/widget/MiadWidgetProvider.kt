@@ -49,8 +49,15 @@ class MiadWidgetProvider : AppWidgetProvider() {
             MiadAlarmScheduler.ACTION_TICK,
             ACTION_REFRESH -> {
                 updateAllWidgets(context)
+                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                 MiadAlarmScheduler.scheduleNextMinuteTick(context)
                 refreshWeatherAsyncIfNeeded(context, force = intent.action == ACTION_REFRESH)
+            }
+            ACTION_SHUFFLE_DHIKR -> {
+                app.miad.countdown.data.AdhkarRepository.getInstance(context).shuffleNext()
+                updateAllWidgets(context)
+                MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
             }
         }
     }
@@ -88,6 +95,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "app.miad.countdown.ACTION_REFRESH"
+        const val ACTION_SHUFFLE_DHIKR = "app.miad.countdown.ACTION_SHUFFLE_DHIKR"
 
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -140,6 +148,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_START_DESTINATION, MainActivity.DEST_COUNTDOWN)
             }
             val openPendingIntent = PendingIntent.getActivity(
                 context,
@@ -148,6 +157,22 @@ class MiadWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
+
+            // Bottom Dhikr tap zone -> instant shuffle right on home screen
+            if (config.showDailyQuote && sizeMode != WidgetSizeMode.WIDE_4X1) {
+                val shuffleIntent = Intent(context, MiadWidgetProvider::class.java).apply {
+                    action = ACTION_SHUFFLE_DHIKR
+                }
+                val shufflePi = PendingIntent.getBroadcast(
+                    context,
+                    9100 + appWidgetId,
+                    shuffleIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_dhikr_tap_zone, shufflePi)
+            } else {
+                views.setOnClickPendingIntent(R.id.widget_dhikr_tap_zone, openPendingIntent)
+            }
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

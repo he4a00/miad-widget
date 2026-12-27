@@ -5,5 +5,11 @@
     <string name="widget_description">ويدجت حيّة أنيقة لحساب الوقت المتبقي على 1 فبراير بالأيام والساعات والدقائق</string>
     <string name="weather_widget_name">طقس ميعاد</string>
     <string name="weather_widget_description">ويدجت طقس حيّة بالتوقعات الساعية وقوس الشمس وجودة الهواء وتأثيرات السماء</string>
+    <string name="adhkar_widget_name">أذكار ومسبحة ميعاد</string>
+    <string name="adhkar_widget_description">ويدجت أذكار وأدعية الأنبياء مع مسبحة تفاعلية تعمل مباشرة من الشاشة الرئيسية</string>
+    <string name="glance_widget_name">ميعاد · نظرة اليوم</string>
+    <string name="glance_widget_description">ويدجت شاملة تجمع العدّاد والطقس والصلاة القادمة والذكر اليومي في بطاقة واحدة</string>
     <string name="refresh_widget">تحديث</string>
+    <string name="shuffle_dhikr">ذكر جديد</string>
+    <string name="tasbih_increment">تسبيح</string>
 </resources>

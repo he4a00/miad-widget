@@ -37,6 +37,7 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="app.miad.countdown.ACTION_TICK" />
                 <action android:name="app.miad.countdown.ACTION_REFRESH" />
+                <action android:name="app.miad.countdown.ACTION_SHUFFLE_DHIKR" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -58,6 +59,35 @@
                 android:resource="@xml/miad_weather_widget_info" />
         </receiver>
 
+        <!-- Standalone Adhkar & Tasbih Home Screen Widget -->
+        <receiver
+            android:name=".widget.MiadAdhkarWidgetProvider"
+            android:exported="true"
+            android:label="@string/adhkar_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.miad.countdown.ACTION_ADHKAR_TASBIH_TAP" />
+                <action android:name="app.miad.countdown.ACTION_ADHKAR_SHUFFLE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miad_adhkar_widget_info" />
+        </receiver>
+
+        <!-- Unified Today Glance 4x2 Home Screen Widget -->
+        <receiver
+            android:name=".widget.MiadTodayGlanceWidgetProvider"
+            android:exported="true"
+            android:label="@string/glance_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.miad.countdown.ACTION_GLANCE_SHUFFLE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miad_glance_widget_info" />
+        </receiver>
+
         <receiver
             android:name=".receiver.SystemEventReceiver"
             android:exported="true">
@@ -76,6 +106,10 @@
 
         <receiver
             android:name=".receiver.WeatherAlertReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".receiver.CompanionAlertReceiver"
             android:exported="false" />
 
         <provider

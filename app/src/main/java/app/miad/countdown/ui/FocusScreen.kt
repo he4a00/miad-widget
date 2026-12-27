@@ -84,8 +84,6 @@ import kotlinx.coroutines.delay
 @Composable
 fun FocusScreen(
     config: MiadConfig,
-    onSwitchToWeather: () -> Unit,
-    onSwitchToAdhkar: () -> Unit,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -127,7 +125,11 @@ fun FocusScreen(
     val accent = Color(config.customAccentArgb ?: palette.defaultAccent)
     val primaryText = Color(palette.primaryText)
     val secondaryText = Color(palette.secondaryText)
-    val dayPhase = remember(nowMillis / 60000L) { ThemeArtworkRenderer.currentDayPhase(nowMillis) }
+    val dayPhase = remember(nowMillis / 60000L) { ThemeArtworkRenderer.currentDayPhase(nowMillis, context) }
+    val hijriLabel = remember(nowMillis / 3600000L, config.isArabic, config.numeralStyle) {
+        val (ar, en) = app.miad.countdown.data.PrayerEngine.formatHijriDate(nowMillis)
+        CountdownCalculator.applyNumeralStyle(if (config.isArabic) ar else en, config.numeralStyle)
+    }
     val topBg = Color(
         ThemeArtworkRenderer.applyDaylightTint(
             palette.bgTop, palette.isLight, config.daylightAdaptive, dayPhase
@@ -192,7 +194,7 @@ fun FocusScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Top subtle action bar
+            // Calm, uncluttered top bar (Hijri date badge + Desk / Share / Edit)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -200,58 +202,23 @@ fun FocusScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hijriLabel.isNotBlank()) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(100.dp))
                             .background(pillBg)
                             .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSwitchToWeather()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Cloud,
-                            contentDescription = null,
-                            tint = primaryText,
-                            modifier = Modifier.size(15.dp)
-                        )
                         Text(
-                            text = if (config.isArabic) "الطقس" else "Weather",
+                            text = hijriLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = primaryText
                         )
                     }
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(pillBg)
-                            .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSwitchToAdhkar()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = if (config.isArabic) "أذكار" else "Adhkar",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = primaryText
-                        )
-                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -329,11 +296,11 @@ fun FocusScreen(
                 }
             }
 
-            // Quiet Page Indicator Dots
+            // Quiet Page Indicator Dots above Floating Glass Dock
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 22.dp),
+                    .padding(bottom = 86.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {

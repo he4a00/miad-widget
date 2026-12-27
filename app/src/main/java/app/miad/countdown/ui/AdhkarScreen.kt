@@ -72,8 +72,6 @@ import app.miad.countdown.widget.ThemeArtworkRenderer
 @Composable
 fun AdhkarScreen(
     config: MiadConfig,
-    onSwitchToCountdown: () -> Unit,
-    onSwitchToWeather: () -> Unit,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -100,7 +98,7 @@ fun AdhkarScreen(
     val accent = Color(config.customAccentArgb ?: palette.defaultAccent)
     val primaryText = Color(palette.primaryText)
     val secondaryText = Color(palette.secondaryText)
-    val dayPhase = remember { ThemeArtworkRenderer.currentDayPhase() }
+    val dayPhase = remember { ThemeArtworkRenderer.currentDayPhase(context = context) }
     val topBg = Color(
         ThemeArtworkRenderer.applyDaylightTint(
             palette.bgTop, palette.isLight, config.daylightAdaptive, dayPhase
@@ -136,7 +134,7 @@ fun AdhkarScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Top bar: Countdown | Weather | Edit
+            // Calm top bar: Title badge + Edit
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -144,30 +142,24 @@ fun AdhkarScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NavPill(
-                        icon = Icons.Rounded.Schedule,
-                        label = if (isArabic) "العدّاد" else "Countdown",
-                        bg = cardBg, border = cardBorder, tint = primaryText,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSwitchToCountdown()
-                        }
-                    )
-                    NavPill(
-                        icon = Icons.Rounded.Cloud,
-                        label = if (isArabic) "الطقس" else "Weather",
-                        bg = cardBg, border = cardBorder, tint = primaryText,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSwitchToWeather()
-                        }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) "أذكار ومسبحة ميعاد" else "Miad Adhkar & Tasbih",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = primaryText
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(cardBg)
                         .border(1.dp, cardBorder, CircleShape)
@@ -185,7 +177,7 @@ fun AdhkarScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 92.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // 1. Featured Daily Dhikr Card (synced live with Countdown Widget!)
@@ -233,6 +225,8 @@ fun AdhkarScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 shuffleTick = repo.shuffleNext()
                                 MiadWidgetProvider.updateAllWidgets(context)
+                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                             }
                         )
                         NavPill(
@@ -260,6 +254,7 @@ fun AdhkarScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             tasbihCount += 1
                             repo.saveTasbihCount(tasbihCount)
+                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
                         }
                         .padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -287,6 +282,7 @@ fun AdhkarScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     tasbihCount = 0
                                     repo.saveTasbihCount(0)
+                                    app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
                                 }
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,

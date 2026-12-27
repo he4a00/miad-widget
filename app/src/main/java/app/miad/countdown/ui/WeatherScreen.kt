@@ -104,8 +104,6 @@ import kotlin.math.sin
 fun WeatherScreen(
     countdownConfig: MiadConfig,
     weatherConfig: WeatherWidgetConfig,
-    onSwitchToCountdown: () -> Unit,
-    onSwitchToAdhkar: () -> Unit,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -146,7 +144,7 @@ fun WeatherScreen(
     val accent = Color(effective.customAccentArgb ?: palette.defaultAccent)
     val primaryText = Color(palette.primaryText)
     val secondaryText = Color(palette.secondaryText)
-    val dayPhase = remember { ThemeArtworkRenderer.currentDayPhase() }
+    val dayPhase = remember { ThemeArtworkRenderer.currentDayPhase(context = context) }
     val topBg = Color(
         ThemeArtworkRenderer.applyDaylightTint(
             palette.bgTop, palette.isLight, effective.daylightAdaptive, dayPhase
@@ -196,7 +194,7 @@ fun WeatherScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Top bar: Countdown <-> Weather switcher + Refresh + Share + Edit
+            // Calm top bar: Active city badge + Refresh + Share + Edit
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -204,48 +202,21 @@ fun WeatherScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(cardBg)
-                            .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSwitchToCountdown()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Rounded.Schedule, contentDescription = null, tint = primaryText, modifier = Modifier.size(15.dp))
-                        Text(
-                            text = if (isArabic) "العدّاد" else "Countdown",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = primaryText
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(cardBg)
-                            .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSwitchToAdhkar()
-                            }
-                            .padding(horizontal = 11.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
-                        Text(
-                            text = if (isArabic) "أذكار" else "Adhkar",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = primaryText
-                        )
-                    }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                    Text(
+                        text = currentCity.name,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = primaryText
+                    )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -695,7 +666,7 @@ private fun CityWeatherPage(
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(92.dp))
     }
 }
 

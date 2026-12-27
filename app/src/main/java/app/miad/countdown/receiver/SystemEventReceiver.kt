@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import app.miad.countdown.data.MiadPreferences
 import app.miad.countdown.data.WeatherRepository
+import app.miad.countdown.widget.CompanionAlertScheduler
+import app.miad.countdown.widget.MiadAdhkarWidgetProvider
 import app.miad.countdown.widget.MiadAlarmScheduler
+import app.miad.countdown.widget.MiadTodayGlanceWidgetProvider
 import app.miad.countdown.widget.MiadWeatherWidgetProvider
 import app.miad.countdown.widget.MiadWidgetProvider
 import app.miad.countdown.widget.WeatherAlertScheduler
@@ -20,7 +23,10 @@ class SystemEventReceiver : BroadcastReceiver() {
         MiadAlarmScheduler.scheduleMilestones(context, config)
 
         MiadWeatherWidgetProvider.updateAllWidgets(context)
+        MiadAdhkarWidgetProvider.updateAllWidgets(context)
+        MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
         WeatherAlertScheduler.scheduleWeatherRefresh(context)
         WeatherAlertScheduler.scheduleMorningBrief(context, weatherConfig.alertMorningBrief)
+        CompanionAlertScheduler.rescheduleAll(context)
     }
 }
