@@ -1,7 +1,7 @@
 {
-  "versionCode": 18,
-  "versionName": "14.2.1",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v14.2.1.apk",
-  "notesAr": "الإصدار v14.2.1: خط IBM Plex Sans Arabic في جميع النصوص بدون استثناء، خط زمني مضيء لمحطات الموعد، سجل استمرارية زجاجي عصري مع تفاصيل كل يوم بالضغط، وفتح وضع التركيز مباشرة من الاختصار السريع.",
-  "notesEn": "v14.2.1: Full IBM Plex Sans Arabic across all 15 text styles, glowing milestone mini-timeline, modern dark-glass 30-day heatmap with tap-a-day details, and direct Focus Reader launch from Quick Settings."
+  "versionCode": 19,
+  "versionName": "15.0.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v15.0.0.apk",
+  "notesAr": "الإصدار v15.0.0: وضع السكون الليلي (OLED StandBy) بأصوات مطر ونسيم هادئة، نية اليوم بسطر واحد، وقت الضحى والثلث الأخير، أفضل وقت للخروج بالطقس، مسبحة تلقائية وبطاقة ملخّص الشهر.",
+  "notesEn": "v15.0.0: OLED StandBy Nightstand Mode with procedural ambient soundscapes, Daily 1-Line Intention, Prayer Duha & Last Third of the Night, Weather Smart Best Window, Fatima Tasbih cycle & Monthly Reflection Poster Card."
 }
