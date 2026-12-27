@@ -318,7 +318,9 @@ fun AdhkarScreen(
                             val nextCount = tasbihCount + 1
                             tasbihCount = nextCount
                             repo.saveTasbihCount(nextCount)
-                            if (nextCount % 33 == 0) {
+                            val cycleDone = nextCount % 33 == 0
+                            app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, cycleDone)
+                            if (cycleDone) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             } else {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

@@ -229,6 +229,7 @@ fun StructuredAdhkarView(
                     .clickable(enabled = !isDone) {
                         val after = repo.decrement(period, item)
                         stateVersion++
+                        app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, after == 0)
                         if (after == 0) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         } else {
@@ -297,6 +298,7 @@ fun StructuredAdhkarView(
                         if (activeItem != null) {
                             val after = repo.decrement(period, activeItem)
                             stateVersion++
+                            app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, after == 0)
                             if (after == 0) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             } else {

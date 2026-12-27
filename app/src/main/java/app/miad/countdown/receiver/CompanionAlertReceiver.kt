@@ -73,6 +73,7 @@ class CompanionAlertReceiver : BroadcastReceiver() {
             CompanionAlertScheduler.KIND_PRAYER -> {
                 val prayerStr = intent.getStringExtra(CompanionAlertScheduler.EXTRA_PRAYER_NAME) ?: return
                 val prayer = PrayerName.entries.firstOrNull { it.name == prayerStr } ?: return
+                app.miad.countdown.data.SensoryAudioEngine.playPrayerChimeIfEnabled(context)
                 val title = if (isArabic) {
                     "حان الآن موعد صلاة ${prayer.labelAr}"
                 } else {

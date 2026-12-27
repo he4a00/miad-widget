@@ -214,39 +214,54 @@ object ThemeArtworkRenderer {
             palette.isLight
         }
 
-        // 1. Draw the bespoke Nano Banana cinematic painting (center-cropped cleanly)
-        val artRes = paintingResFor(config.theme, isDayNow)
-        if (artRes != null && config.artVisibility > 0.02f) {
-            val bmp = loadCachedBitmap(context, artRes)
-            if (bmp != null) {
-                val artAlpha = (config.artVisibility.coerceIn(0f, 1f) * config.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
-                drawCenterCrop(canvas, bmp, rect, artAlpha)
+        // 1. Custom User Photo Backdrop (takes priority over theme painting when set)
+        val persRepo = app.miad.countdown.data.PersonalizationRepository.getInstance(context)
+        val persConfig = persRepo.readConfig()
+        val customBmp = if (persConfig.hasCustomBackdrop) {
+            persRepo.loadCustomBackdropBitmap(persConfig.customBackdropSoftBlur)
+        } else null
 
-                // 2. Smart cinematic auto-scrim so typography stays crisp & effortless to read
-                val scrimColor = if (palette.isLight && isDayNow) {
-                    Color.parseColor("#F5F1E8")
-                } else {
-                    Color.parseColor("#0A0D16")
-                }
-                val scrimTopAlpha = if (palette.isLight && isDayNow) 140 else 155
-                val scrimMidAlpha = if (palette.isLight && isDayNow) 105 else 118
-                val scrimBotAlpha = if (palette.isLight && isDayNow) 150 else 172
+        if (customBmp != null) {
+            val artAlpha = (config.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
+            drawCenterCrop(canvas, customBmp, rect, artAlpha)
+            val scrimBase = if (palette.isLight) Color.parseColor("#F5F1E8") else Color.parseColor("#080A12")
+            val scrimAlpha = (persConfig.customBackdropScrim.coerceIn(0.10f, 0.85f) * 255).toInt()
+            canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(scrimBase, scrimAlpha) })
+        } else {
+            // 1b. Draw the bespoke Nano Banana cinematic painting (center-cropped cleanly)
+            val artRes = paintingResFor(config.theme, isDayNow)
+            if (artRes != null && config.artVisibility > 0.02f) {
+                val bmp = loadCachedBitmap(context, artRes)
+                if (bmp != null) {
+                    val artAlpha = (config.artVisibility.coerceIn(0f, 1f) * config.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
+                    drawCenterCrop(canvas, bmp, rect, artAlpha)
 
-                canvas.drawRect(
-                    rect,
-                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        shader = LinearGradient(
-                            0f, rect.top, 0f, rect.bottom,
-                            intArrayOf(
-                                withAlpha(scrimColor, scrimTopAlpha),
-                                withAlpha(scrimColor, scrimMidAlpha),
-                                withAlpha(scrimColor, scrimBotAlpha)
-                            ),
-                            floatArrayOf(0f, 0.5f, 1f),
-                            Shader.TileMode.CLAMP
-                        )
+                    // 2. Smart cinematic auto-scrim so typography stays crisp & effortless to read
+                    val scrimColor = if (palette.isLight && isDayNow) {
+                        Color.parseColor("#F5F1E8")
+                    } else {
+                        Color.parseColor("#0A0D16")
                     }
-                )
+                    val scrimTopAlpha = if (palette.isLight && isDayNow) 140 else 155
+                    val scrimMidAlpha = if (palette.isLight && isDayNow) 105 else 118
+                    val scrimBotAlpha = if (palette.isLight && isDayNow) 150 else 172
+
+                    canvas.drawRect(
+                        rect,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            shader = LinearGradient(
+                                0f, rect.top, 0f, rect.bottom,
+                                intArrayOf(
+                                    withAlpha(scrimColor, scrimTopAlpha),
+                                    withAlpha(scrimColor, scrimMidAlpha),
+                                    withAlpha(scrimColor, scrimBotAlpha)
+                                ),
+                                floatArrayOf(0f, 0.5f, 1f),
+                                Shader.TileMode.CLAMP
+                            )
+                        }
+                    )
+                }
             }
         }
 
@@ -298,59 +313,73 @@ object ThemeArtworkRenderer {
             }
         )
 
-        // 2. Unobstructed Nano Banana Painting on one side
-        val isDayNow = if (config.daylightAdaptive) isCurrentlyDay(nowMillis, weather) else palette.isLight
-        val artRes = paintingResFor(config.theme, isDayNow)
+        // 2. Custom User Photo Backdrop (spans full widget cleanly with blur + contrast scrim)
+        val persRepo = app.miad.countdown.data.PersonalizationRepository.getInstance(context)
+        val persConfig = persRepo.readConfig()
+        val customBmp = if (persConfig.hasCustomBackdrop) {
+            persRepo.loadCustomBackdropBitmap(persConfig.customBackdropSoftBlur)
+        } else null
 
-        if (artRes != null && config.artVisibility > 0.02f) {
-            val bmp = loadCachedBitmap(context, artRes)
-            if (bmp != null) {
-                val artAlpha = (config.artVisibility.coerceIn(0f, 1f) * (alphaInt / 255f) * 255).toInt()
-                val artWidth = rect.width() * 0.56f
-                val artRect = if (artOnLeft) {
-                    RectF(rect.left, rect.top, rect.left + artWidth, rect.bottom)
-                } else {
-                    RectF(rect.right - artWidth, rect.top, rect.right, rect.bottom)
-                }
-                drawCenterCrop(canvas, bmp, artRect, artAlpha)
-
-                // 3. Soft-edge horizontal gradient dissolve into matte typography panel
-                val solidMatte = withAlpha(matteBase, alphaInt)
-                val clearMatte = withAlpha(matteBase, 0)
-                val midMatte = withAlpha(matteBase, (alphaInt * 0.68f).toInt())
-                val dissolveShader = if (artOnLeft) {
-                    LinearGradient(
-                        rect.left + rect.width() * 0.24f, 0f,
-                        rect.left + rect.width() * 0.57f, 0f,
-                        intArrayOf(clearMatte, midMatte, solidMatte),
-                        floatArrayOf(0f, 0.58f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                } else {
-                    LinearGradient(
-                        rect.right - rect.width() * 0.24f, 0f,
-                        rect.right - rect.width() * 0.57f, 0f,
-                        intArrayOf(clearMatte, midMatte, solidMatte),
-                        floatArrayOf(0f, 0.58f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = dissolveShader })
-            }
+        if (customBmp != null) {
+            drawCenterCrop(canvas, customBmp, rect, alphaInt)
+            val scrimBase = if (palette.isLight) Color.parseColor("#F5F1E8") else Color.parseColor("#080A12")
+            val scrimAlpha = (persConfig.customBackdropScrim.coerceIn(0.10f, 0.85f) * alphaInt).toInt()
+            canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(scrimBase, scrimAlpha) })
         } else {
-            // Subtle atmospheric aura on the art side for non-painting matte themes
-            val cx = if (artOnLeft) rect.width() * 0.16f else rect.width() * 0.84f
-            canvas.drawRect(
-                rect,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = RadialGradient(
-                        cx, rect.centerY(), rect.width() * 0.45f,
-                        intArrayOf(withAlpha(accent, if (palette.isLight) 32 else 40), withAlpha(accent, 0)),
-                        floatArrayOf(0f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
+            // 2b. Unobstructed Nano Banana Painting on one side
+            val isDayNow = if (config.daylightAdaptive) isCurrentlyDay(nowMillis, weather) else palette.isLight
+            val artRes = paintingResFor(config.theme, isDayNow)
+
+            if (artRes != null && config.artVisibility > 0.02f) {
+                val bmp = loadCachedBitmap(context, artRes)
+                if (bmp != null) {
+                    val artAlpha = (config.artVisibility.coerceIn(0f, 1f) * (alphaInt / 255f) * 255).toInt()
+                    val artWidth = rect.width() * 0.56f
+                    val artRect = if (artOnLeft) {
+                        RectF(rect.left, rect.top, rect.left + artWidth, rect.bottom)
+                    } else {
+                        RectF(rect.right - artWidth, rect.top, rect.right, rect.bottom)
+                    }
+                    drawCenterCrop(canvas, bmp, artRect, artAlpha)
+
+                    // 3. Soft-edge horizontal gradient dissolve into matte typography panel
+                    val solidMatte = withAlpha(matteBase, alphaInt)
+                    val clearMatte = withAlpha(matteBase, 0)
+                    val midMatte = withAlpha(matteBase, (alphaInt * 0.68f).toInt())
+                    val dissolveShader = if (artOnLeft) {
+                        LinearGradient(
+                            rect.left + rect.width() * 0.24f, 0f,
+                            rect.left + rect.width() * 0.57f, 0f,
+                            intArrayOf(clearMatte, midMatte, solidMatte),
+                            floatArrayOf(0f, 0.58f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    } else {
+                        LinearGradient(
+                            rect.right - rect.width() * 0.24f, 0f,
+                            rect.right - rect.width() * 0.57f, 0f,
+                            intArrayOf(clearMatte, midMatte, solidMatte),
+                            floatArrayOf(0f, 0.58f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = dissolveShader })
                 }
-            )
+            } else {
+                // Subtle atmospheric aura on the art side for non-painting matte themes
+                val cx = if (artOnLeft) rect.width() * 0.16f else rect.width() * 0.84f
+                canvas.drawRect(
+                    rect,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(
+                            cx, rect.centerY(), rect.width() * 0.45f,
+                            intArrayOf(withAlpha(accent, if (palette.isLight) 32 else 40), withAlpha(accent, 0)),
+                            floatArrayOf(0f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                )
+            }
         }
 
         // 4. Optional subtle finish sheen (excluding noisy dots over art)

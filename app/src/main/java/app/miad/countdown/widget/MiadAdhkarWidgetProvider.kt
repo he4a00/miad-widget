@@ -40,7 +40,9 @@ class MiadAdhkarWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_TASBIH_TAP -> {
                 val repo = AdhkarRepository.getInstance(context)
-                repo.saveTasbihCount(repo.readTasbihCount() + 1)
+                val nextCount = repo.readTasbihCount() + 1
+                repo.saveTasbihCount(nextCount)
+                app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, nextCount % 33 == 0)
                 updateAllWidgets(context)
             }
             ACTION_SHUFFLE -> {

@@ -400,6 +400,68 @@ private fun StudioScreen(
     var showGlobalSettings by remember { mutableStateOf(false) }
     var confirmResetAll by remember { mutableStateOf(false) }
 
+    val persRepo = remember { app.miad.countdown.data.PersonalizationRepository.getInstance(context) }
+    var persConfig by remember { mutableStateOf(persRepo.readConfig()) }
+
+    val refreshAllWidgets = {
+        MiadWidgetProvider.updateAllWidgets(context)
+        MiadWeatherWidgetProvider.updateAllWidgets(context)
+        MiadAdhkarWidgetProvider.updateAllWidgets(context)
+        MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+    }
+
+    val backdropPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val ok = persRepo.importBackdropFromUri(uri)
+            if (ok) {
+                persConfig = persRepo.readConfig()
+                refreshAllWidgets()
+                Toast.makeText(
+                    context,
+                    if (isArabic) "تم تعيين صورتك كخلفية للتطبيق والويدجت ✓" else "Custom photo backdrop applied ✓",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isArabic) "تعذّر قراءة الصورة" else "Could not load photo",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val ok = app.miad.countdown.data.BackupManager.importBackupFromUri(context, uri)
+            if (ok) {
+                val restoredCfg = MiadPreferences.getInstance(context).readConfig()
+                val restoredPrayer = PrayerRepository.getInstance(context).readConfig()
+                persConfig = persRepo.readConfig()
+                onConfigChange(restoredCfg)
+                onPrayerConfigChange(restoredPrayer)
+                dhikrRefreshKey++
+                refreshAllWidgets()
+                CompanionAlertScheduler.rescheduleAll(context)
+                Toast.makeText(
+                    context,
+                    if (isArabic) "تم استعادة النسخة الاحتياطية بنجاح ✓" else "Backup restored successfully ✓",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isArabic) "ملف النسخة الاحتياطية غير صالح" else "Invalid backup file",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     androidx.activity.compose.BackHandler {
         onCloseStudio(scope)
     }
@@ -548,7 +610,10 @@ private fun StudioScreen(
                 onDismissRequest = { showGlobalSettings = false },
                 title = { Text(if (isArabic) "الإعدادات العامة" else "Global Settings") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         SectionLabel(if (isArabic) "اللغة" else "Language")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PillOption(
@@ -587,6 +652,74 @@ private fun StudioScreen(
                                 modifier = Modifier.weight(1f),
                                 onClick = { onConfigChange(config.copy(numeralStyle = NumeralStyle.ARABIC_INDIC)) }
                             )
+                        }
+
+                        SectionLabel(if (isArabic) "الأصوات الهادئة (اختياري)" else "Sensory Audio (Optional)")
+                        ToggleRow(
+                            title = if (isArabic) "صوت المسبحة الهادئ" else "Soft Wooden Tasbih Click",
+                            checked = persConfig.tasbihSoundEnabled,
+                            onCheckedChange = { enabled ->
+                                val next = persConfig.copy(tasbihSoundEnabled = enabled)
+                                persConfig = next
+                                persRepo.saveConfig(next)
+                                if (enabled) {
+                                    app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, false)
+                                }
+                            }
+                        )
+                        ToggleRow(
+                            title = if (isArabic) "نغمة هادئة لتنبيه الصلاة" else "Calm Prayer Chime",
+                            checked = persConfig.prayerChimeEnabled,
+                            onCheckedChange = { enabled ->
+                                val next = persConfig.copy(prayerChimeEnabled = enabled)
+                                persConfig = next
+                                persRepo.saveConfig(next)
+                                if (enabled) {
+                                    app.miad.countdown.data.SensoryAudioEngine.playPrayerChimeIfEnabled(context)
+                                }
+                            }
+                        )
+
+                        SectionLabel(if (isArabic) "النسخ الاحتياطي (.miad.json)" else "Backup & Restore (.miad.json)")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(StudioSurface)
+                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        app.miad.countdown.data.BackupManager.exportAndShareBackup(context)
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isArabic) "تصدير نسخة ↗" else "Export ↗",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = StudioInk
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(StudioSurface)
+                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        backupImportLauncher.launch(arrayOf("application/json", "*/*"))
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isArabic) "استعادة نسخة ↙" else "Import ↙",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = StudioInk
+                                )
+                            }
                         }
 
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -728,24 +861,28 @@ private fun StudioScreen(
                         countdownConfig = config,
                         weatherConfig = weatherConfig,
                         report = fullReport,
-                        sizeMode = weatherPreviewSize
+                        sizeMode = weatherPreviewSize,
+                        persConfig = persConfig
                     )
                     StudioScope.PRAYER -> LiveTodayGlanceBitmapPreview(
                         config = config,
                         report = fullReport,
                         prayerConfig = prayerConfig,
-                        dhikrRefreshKey = dhikrRefreshKey
+                        dhikrRefreshKey = dhikrRefreshKey,
+                        persConfig = persConfig
                     )
                     StudioScope.ADHKAR -> LiveAdhkarWidgetBitmapPreview(
                         config = config,
-                        dhikrRefreshKey = dhikrRefreshKey
+                        dhikrRefreshKey = dhikrRefreshKey,
+                        persConfig = persConfig
                     )
                     StudioScope.COUNTDOWN -> LiveWidgetBitmapPreview(
                         config = config,
                         snapshot = snapshot,
                         weather = fullReport?.toSnapshot(),
                         sizeMode = previewSize,
-                        dhikrRefreshKey = dhikrRefreshKey
+                        dhikrRefreshKey = dhikrRefreshKey,
+                        persConfig = persConfig
                     )
                 }
             }
@@ -901,6 +1038,17 @@ private fun StudioScreen(
                 ) {
                     when (tab) {
                         StudioTab.THEMES -> {
+                            val onPickBackdrop = { backdropPickerLauncher.launch("image/*") }
+                            val onClearBackdrop = {
+                                persRepo.clearBackdrop()
+                                persConfig = persRepo.readConfig()
+                                refreshAllWidgets()
+                            }
+                            val onPersChange: (app.miad.countdown.data.PersonalizationConfig) -> Unit = { updatedPers ->
+                                persConfig = updatedPers
+                                persRepo.saveConfig(updatedPers)
+                                refreshAllWidgets()
+                            }
                             val editWeatherTheme = scope == StudioScope.WEATHER && !weatherConfig.syncWithCountdownTheme
                             if (editWeatherTheme) {
                                 ThemesPanel(
@@ -909,6 +1057,10 @@ private fun StudioScreen(
                                         customAccentArgb = weatherConfig.customAccentArgb
                                     ),
                                     isArabic = isArabic,
+                                    persConfig = persConfig,
+                                    onPickBackdrop = onPickBackdrop,
+                                    onClearBackdrop = onClearBackdrop,
+                                    onPersChange = onPersChange,
                                     onChange = { updated ->
                                         onWeatherConfigChange(
                                             weatherConfig.copy(
@@ -925,7 +1077,15 @@ private fun StudioScreen(
                                     }
                                 )
                             } else {
-                                ThemesPanel(config, isArabic, onConfigChange)
+                                ThemesPanel(
+                                    config = config,
+                                    isArabic = isArabic,
+                                    persConfig = persConfig,
+                                    onPickBackdrop = onPickBackdrop,
+                                    onClearBackdrop = onClearBackdrop,
+                                    onPersChange = onPersChange,
+                                    onChange = onConfigChange
+                                )
                             }
                         }
                         StudioTab.LAYOUT -> LayoutPanel(config, isArabic, onConfigChange)
@@ -1038,6 +1198,10 @@ private fun StudioScreen(
 private fun ThemesPanel(
     config: MiadConfig,
     isArabic: Boolean,
+    persConfig: app.miad.countdown.data.PersonalizationConfig,
+    onPickBackdrop: () -> Unit,
+    onClearBackdrop: () -> Unit,
+    onPersChange: (app.miad.countdown.data.PersonalizationConfig) -> Unit,
     onChange: (MiadConfig) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1061,6 +1225,77 @@ private fun ThemesPanel(
         range = 0.0f..1.0f,
         onValueChange = { onChange(config.copy(artVisibility = it)) }
     )
+
+    // Custom Photo Backdrop (خلفية بصورتك الخاصة)
+    SectionLabel(if (isArabic) "خلفية بصورتك الخاصة" else "Custom Photo Backdrop")
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(StudioSurface)
+            .border(1.dp, StudioBorder, RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF27272E))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPickBackdrop()
+                    }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (persConfig.hasCustomBackdrop) {
+                        if (isArabic) "تغيير الصورة 🖼" else "Change Photo 🖼"
+                    } else {
+                        if (isArabic) "اختيار صورة من المعرض 🖼" else "Pick Photo from Gallery 🖼"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = StudioInk
+                )
+            }
+            if (persConfig.hasCustomBackdrop) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x28EF4444))
+                        .border(1.dp, Color(0x55EF4444), RoundedCornerShape(12.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClearBackdrop()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isArabic) "إزالة" else "Remove",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color(0xFFFCA5A5)
+                    )
+                }
+            }
+        }
+        if (persConfig.hasCustomBackdrop) {
+            ToggleRow(
+                title = if (isArabic) "تمويه ناعم للخلفية" else "Soft Atmospheric Blur",
+                checked = persConfig.customBackdropSoftBlur,
+                onCheckedChange = { onPersChange(persConfig.copy(customBackdropSoftBlur = it)) }
+            )
+            SliderRow(
+                label = if (isArabic) "تعتيم الخلفية لوضوح النص" else "Contrast Scrim",
+                valueText = "${(persConfig.customBackdropScrim * 100).toInt()}%",
+                value = persConfig.customBackdropScrim,
+                range = 0.15f..0.80f,
+                onValueChange = { onPersChange(persConfig.copy(customBackdropScrim = it)) }
+            )
+        }
+    }
 
     SectionLabel(if (isArabic) "لون التمييز" else "Accent Color")
     AccentSwatchRow(
@@ -2243,7 +2478,8 @@ private fun LiveWidgetBitmapPreview(
     snapshot: app.miad.countdown.data.CountdownSnapshot,
     weather: WeatherSnapshot?,
     sizeMode: WidgetSizeMode,
-    dhikrRefreshKey: Int = 0
+    dhikrRefreshKey: Int = 0,
+    persConfig: app.miad.countdown.data.PersonalizationConfig = app.miad.countdown.data.PersonalizationConfig()
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
@@ -2252,7 +2488,7 @@ private fun LiveWidgetBitmapPreview(
         WidgetSizeMode.COMPACT_2X2 -> 168.dp to 168.dp
         WidgetSizeMode.WIDE_4X1 -> 312.dp to 70.dp
     }
-    val bitmap = remember(config, snapshot, weather, sizeMode, density, dhikrRefreshKey) {
+    val bitmap = remember(config, snapshot, weather, sizeMode, density, dhikrRefreshKey, persConfig) {
         WidgetBitmapRenderer.render(
             context = context,
             config = config,
@@ -2280,7 +2516,8 @@ private fun LiveWeatherWidgetBitmapPreview(
     countdownConfig: MiadConfig,
     weatherConfig: WeatherWidgetConfig,
     report: FullWeatherReport?,
-    sizeMode: WeatherWidgetSizeMode
+    sizeMode: WeatherWidgetSizeMode,
+    persConfig: app.miad.countdown.data.PersonalizationConfig = app.miad.countdown.data.PersonalizationConfig()
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
@@ -2290,7 +2527,7 @@ private fun LiveWeatherWidgetBitmapPreview(
         WeatherWidgetSizeMode.COMPACT_2X2 -> 168.dp to 168.dp
         WeatherWidgetSizeMode.WIDE_4X1 -> 312.dp to 98.dp
     }
-    val bitmap = remember(countdownConfig, weatherConfig, report, sizeMode, density) {
+    val bitmap = remember(countdownConfig, weatherConfig, report, sizeMode, density, persConfig) {
         WeatherWidgetRenderer.render(
             context = context,
             countdownConfig = countdownConfig,
@@ -2542,13 +2779,14 @@ private fun requestPinGlanceWidget(context: Context, isArabic: Boolean) {
 @Composable
 private fun LiveAdhkarWidgetBitmapPreview(
     config: MiadConfig,
-    dhikrRefreshKey: Int
+    dhikrRefreshKey: Int,
+    persConfig: app.miad.countdown.data.PersonalizationConfig = app.miad.countdown.data.PersonalizationConfig()
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val widthDp = 312.dp
     val heightDp = 154.dp
-    val bitmap = remember(config, density, dhikrRefreshKey) {
+    val bitmap = remember(config, density, dhikrRefreshKey, persConfig) {
         AdhkarWidgetRenderer.render(
             context = context,
             config = config,
@@ -2572,13 +2810,14 @@ private fun LiveTodayGlanceBitmapPreview(
     config: MiadConfig,
     report: FullWeatherReport?,
     prayerConfig: PrayerConfig,
-    dhikrRefreshKey: Int
+    dhikrRefreshKey: Int,
+    persConfig: app.miad.countdown.data.PersonalizationConfig = app.miad.countdown.data.PersonalizationConfig()
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val widthDp = 312.dp
     val heightDp = 154.dp
-    val bitmap = remember(config, report, prayerConfig, density, dhikrRefreshKey) {
+    val bitmap = remember(config, report, prayerConfig, density, dhikrRefreshKey, persConfig) {
         TodayGlanceWidgetRenderer.render(
             context = context,
             config = config,
