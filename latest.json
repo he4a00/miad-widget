@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
-  "versionName": "15.0.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v15.0.0.apk",
-  "notesAr": "الإصدار v15.0.0: وضع السكون الليلي (OLED StandBy) بأصوات مطر ونسيم هادئة، نية اليوم بسطر واحد، وقت الضحى والثلث الأخير، أفضل وقت للخروج بالطقس، مسبحة تلقائية وبطاقة ملخّص الشهر.",
-  "notesEn": "v15.0.0: OLED StandBy Nightstand Mode with procedural ambient soundscapes, Daily 1-Line Intention, Prayer Duha & Last Third of the Night, Weather Smart Best Window, Fatima Tasbih cycle & Monthly Reflection Poster Card."
+  "versionCode": 20,
+  "versionName": "15.0.1",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v15.0.1.apk",
+  "notesAr": "الإصدار v15.0.1: توحيد خلفية زجاجية داكنة لشريط نية اليوم، ضبط اتجاه نقاط خط المحطات للعربية (RTL)، وتقليل المسافات الرأسية في شاشة العدّ التنازلي بدون تمرير.",
+  "notesEn": "v15.0.1: Dark frosted glass background for Daily Intention pill, RTL-aligned milestone mini-timeline dots, and tightened vertical spacing on FocusScreen."
 }
