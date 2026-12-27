@@ -60,17 +60,33 @@ class StructuredAdhkarRepository private constructor(context: Context) {
         recordHeatmapBit(BIT_TASBIH)
     }
 
+    data class HeatmapDay(
+        val daysAgo: Int,
+        val level: Int,
+        val morningDone: Boolean,
+        val eveningDone: Boolean,
+        val tasbihDone: Boolean
+    )
+
+    fun readLast30DaysDetailed(): List<HeatmapDay> {
+        return (29 downTo 0).map { offset ->
+            val key = "heatmap_${dayKeyOffset(-offset)}"
+            val mask = prefs.getInt(key, 0)
+            HeatmapDay(
+                daysAgo = offset,
+                level = Integer.bitCount(mask).coerceIn(0, 3),
+                morningDone = (mask and BIT_MORNING) != 0,
+                eveningDone = (mask and BIT_EVENING) != 0,
+                tasbihDone = (mask and BIT_TASBIH) != 0
+            )
+        }
+    }
+
     /**
      * Returns 30 daily intensity levels (0..3) ordered from 29 days ago to today.
      * Level = count of completed daily rituals (Morning Adhkar, Evening Adhkar, Tasbih).
      */
-    fun readLast30DaysActivity(): List<Int> {
-        return (29 downTo 0).map { offset ->
-            val key = "heatmap_${dayKeyOffset(-offset)}"
-            val mask = prefs.getInt(key, 0)
-            Integer.bitCount(mask).coerceIn(0, 3)
-        }
-    }
+    fun readLast30DaysActivity(): List<Int> = readLast30DaysDetailed().map { it.level }
 
     private fun recordHeatmapBit(bit: Int) {
         val key = "heatmap_${todayKey()}"

@@ -26,17 +26,53 @@ val MiadTypography = Typography(
         fontSize = 36.sp,
         lineHeight = 44.sp
     ),
+    displayMedium = TextStyle(
+        fontFamily = IbmPlexSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 38.sp
+    ),
+    displaySmall = TextStyle(
+        fontFamily = IbmPlexSansFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 26.sp,
+        lineHeight = 34.sp
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = IbmPlexSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 26.sp,
+        lineHeight = 34.sp
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = IbmPlexSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 23.sp,
+        lineHeight = 30.sp
+    ),
     headlineSmall = TextStyle(
         fontFamily = IbmPlexSansFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 21.sp,
         lineHeight = 28.sp
     ),
+    titleLarge = TextStyle(
+        fontFamily = IbmPlexSansFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 25.sp
+    ),
     titleMedium = TextStyle(
         fontFamily = IbmPlexSansFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 22.sp
+    ),
+    titleSmall = TextStyle(
+        fontFamily = IbmPlexSansFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = IbmPlexSansFamily,
@@ -50,6 +86,12 @@ val MiadTypography = Typography(
         fontSize = 12.5.sp,
         lineHeight = 18.sp
     ),
+    bodySmall = TextStyle(
+        fontFamily = IbmPlexSansFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 11.5.sp,
+        lineHeight = 16.sp
+    ),
     labelLarge = TextStyle(
         fontFamily = IbmPlexSansFamily,
         fontWeight = FontWeight.SemiBold,
@@ -61,6 +103,12 @@ val MiadTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 11.5.sp,
         lineHeight = 15.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = IbmPlexSansFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 10.5.sp,
+        lineHeight = 14.sp
     )
 )
 

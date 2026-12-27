@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -663,33 +664,133 @@ private fun LivingScenePage(
             )
         }
 
-        // Auto Milestones strip (50%, 30d, 7d, 1d, Arrival)
-        Spacer(modifier = Modifier.height(10.dp))
+        // Sleek Horizontal Mini-Timeline Track for Auto Milestones (zero bulky pills)
+        Spacer(modifier = Modifier.height(14.dp))
         val milestones = listOf(
-            Triple(if (isArabic) "٥٠٪" else "50%", snapshot.progress >= 0.5f, false),
-            Triple(if (isArabic) "٣٠ يوم" else "30d", snapshot.days <= 30, false),
-            Triple(if (isArabic) "٧ أيام" else "7d", snapshot.days <= 7, false),
-            Triple(if (isArabic) "يوم" else "1d", snapshot.days <= 1, false),
-            Triple(if (isArabic) "الوصول 🎉" else "Arrival 🎉", snapshot.isCelebrationActive, true)
+            Triple(CountdownCalculator.applyNumeralStyle(if (isArabic) "50%" else "50%", config.numeralStyle), snapshot.progress >= 0.5f, false),
+            Triple(CountdownCalculator.applyNumeralStyle(if (isArabic) "30 يوم" else "30d", config.numeralStyle), snapshot.days <= 30, false),
+            Triple(CountdownCalculator.applyNumeralStyle(if (isArabic) "7 أيام" else "7d", config.numeralStyle), snapshot.days <= 7, false),
+            Triple(CountdownCalculator.applyNumeralStyle(if (isArabic) "يوم" else "1d", config.numeralStyle), snapshot.days <= 1, false),
+            Triple(if (isArabic) "الوصول" else "Arrival", snapshot.isCelebrationActive, true)
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+        val reachedCount = milestones.count { it.second }
+        val trackFillFraction = when {
+            reachedCount <= 0 -> 0f
+            reachedCount >= milestones.size -> 1f
+            else -> (reachedCount - 1).toFloat() / (milestones.size - 1).toFloat()
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            milestones.forEach { (label, reached, isFinal) ->
-                Box(
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(if (reached) accent.copy(alpha = if (isFinal) 0.30f else 0.18f) else pillBg.copy(alpha = 0.45f))
-                        .border(1.dp, if (reached) accent.copy(alpha = 0.65f) else pillBorder.copy(alpha = 0.4f), RoundedCornerShape(100.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .fillMaxWidth()
+                        .height(14.dp)
                 ) {
+                    val pad = 18.dp.toPx()
+                    val startX = pad
+                    val endX = size.width - pad
+                    val cy = size.height / 2f
+                    val span = (endX - startX).coerceAtLeast(1f)
+
+                    // Subtle base track line
+                    drawLine(
+                        color = primaryText.copy(alpha = 0.14f),
+                        start = Offset(startX, cy),
+                        end = Offset(endX, cy),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    // Glowing reached progress track
+                    if (trackFillFraction > 0f) {
+                        drawLine(
+                            color = accent.copy(alpha = 0.85f),
+                            start = Offset(startX, cy),
+                            end = Offset(startX + span * trackFillFraction, cy),
+                            strokeWidth = 2.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    // 5 crisp milestone dots
+                    milestones.forEachIndexed { idx, (_, reached, _) ->
+                        val frac = idx.toFloat() / (milestones.size - 1).toFloat()
+                        val dx = startX + span * frac
+                        if (reached) {
+                            drawCircle(
+                                color = accent.copy(alpha = 0.28f),
+                                radius = 6.5.dp.toPx(),
+                                center = Offset(dx, cy)
+                            )
+                            drawCircle(
+                                color = accent,
+                                radius = 3.5.dp.toPx(),
+                                center = Offset(dx, cy)
+                            )
+                        } else {
+                            drawCircle(
+                                color = primaryText.copy(alpha = 0.28f),
+                                radius = 2.8.dp.toPx(),
+                                center = Offset(dx, cy)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                milestones.forEach { (label, reached, _) ->
                     Text(
-                        text = if (reached && !isFinal) "$label ✓" else label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (reached) primaryText else secondaryText.copy(alpha = 0.65f)
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (reached) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = if (reached) accent else secondaryText.copy(alpha = 0.72f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
                     )
                 }
+            }
+
+            // Subtle Next Milestone caption
+            val nextMilestoneCaption = when {
+                snapshot.isCelebrationActive -> null
+                snapshot.days > 30 -> {
+                    val diff = CountdownCalculator.formatDigits(snapshot.days - 30, 1, config.numeralStyle)
+                    val target30 = CountdownCalculator.applyNumeralStyle("30", config.numeralStyle)
+                    if (isArabic) "باقي $diff أيام على محطة $target30 يوم" else "$diff days until 30-day milestone"
+                }
+                snapshot.days > 7 -> {
+                    val diff = CountdownCalculator.formatDigits(snapshot.days - 7, 1, config.numeralStyle)
+                    val target7 = CountdownCalculator.applyNumeralStyle("7", config.numeralStyle)
+                    if (isArabic) "باقي $diff أيام على محطة $target7 أيام" else "$diff days until 7-day milestone"
+                }
+                snapshot.days > 1 -> {
+                    val diff = CountdownCalculator.formatDigits(snapshot.days - 1, 1, config.numeralStyle)
+                    if (isArabic) "باقي $diff أيام على المحطة الأخيرة" else "$diff days until final day"
+                }
+                else -> if (isArabic) "المحطة الأخيرة قبل الوصول" else "Final stretch before arrival"
+            }
+            if (nextMilestoneCaption != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = nextMilestoneCaption,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = secondaryText.copy(alpha = 0.78f),
+                    textAlign = TextAlign.Center
+                )
             }
         }
 

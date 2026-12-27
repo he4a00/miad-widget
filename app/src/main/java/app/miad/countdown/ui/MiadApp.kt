@@ -173,7 +173,10 @@ private val StudioMuted = Color(0xFF9C9CA6)
 private val StudioInk = Color(0xFFFAFAFA)
 
 @Composable
-fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
+fun MiadApp(
+    initialDestination: String = MainActivity.DEST_COUNTDOWN,
+    focusReaderRequestId: Int = 0
+) {
     val context = LocalContext.current
     val prefs = remember { MiadPreferences.getInstance(context) }
     val weatherRepo = remember { WeatherRepository.getInstance(context) }
@@ -193,8 +196,8 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
     var route by remember { mutableStateOf(destToRoute(initialDestination)) }
     var studioScope by remember { mutableStateOf(StudioScope.COUNTDOWN) }
 
-    LaunchedEffect(initialDestination) {
-        route = destToRoute(initialDestination)
+    LaunchedEffect(initialDestination, focusReaderRequestId) {
+        route = if (focusReaderRequestId > 0) AppRoute.ADHKAR else destToRoute(initialDestination)
     }
 
     val palette = remember(config.theme) { config.theme.resolvePalette(context) }
@@ -237,6 +240,7 @@ fun MiadApp(initialDestination: String = MainActivity.DEST_COUNTDOWN) {
                         )
                         AppRoute.ADHKAR -> AdhkarScreen(
                             config = config,
+                            focusReaderRequestId = focusReaderRequestId,
                             onOpenStudio = {
                                 studioScope = StudioScope.ADHKAR
                                 route = AppRoute.STUDIO

@@ -1,5 +1,11 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v14.2.1 (2026-12-27) — Visual Craft & Typography Polish
+- **IBM Plex Sans Arabic Everywhere:** Locked all 15 Material 3 text styles (`titleSmall`, `bodySmall`, `labelSmall`, etc.) to IBM Plex Sans Arabic so zero default system font leaks anywhere.
+- **Sleek Milestone Mini-Timeline:** Replaced the milestone pills below the Countdown title with a glowing horizontal mini-timeline track, 5 crisp dots, numeral-style-matched labels, and a subtle **Next Milestone** caption.
+- **Modern Dark-Glass 30-Day Heatmap:** Recessed dark-glass empty cells, luminous 3-level accent fills, compact Less→More legend, and **tap-any-day tooltip** showing completed rituals.
+- **Tasbih & Quick Settings Polish:** Clearer Tasbih center counter numeral and direct Focus Reader launch when tapping the Android Quick Settings Tile.
+
 ## v14.2.0 (2026-12-27) — Release Polish & Updater
 - **Signed Release APK + R8 Shrinking:** Optimized, smaller release build with faster cold start and safe keep rules for all widgets, receivers, and Quick Settings Tile.
 - **In-App GitHub Update Checker:** Check for new versions right inside **Global Settings (`⚙`)** with live release notes and 1-tap direct APK download.

@@ -28,11 +28,15 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var startDestination by mutableStateOf(DEST_COUNTDOWN)
+    private var focusReaderRequestId by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         startDestination = resolveDestination(intent)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_FOCUS_READER, false) == true) {
+            focusReaderRequestId++
+        }
 
         // Offload widget rendering & alarm scheduling off main thread for instant cold start
         val appCtx = applicationContext
@@ -57,7 +61,10 @@ class MainActivity : ComponentActivity() {
             androidx.compose.foundation.layout.Box(
                 modifier = androidx.compose.ui.Modifier.fillMaxSize()
             ) {
-                MiadApp(initialDestination = startDestination)
+                MiadApp(
+                    initialDestination = startDestination,
+                    focusReaderRequestId = focusReaderRequestId
+                )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showSplash,
                     exit = androidx.compose.animation.fadeOut(
@@ -109,6 +116,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         startDestination = resolveDestination(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_FOCUS_READER, false)) {
+            focusReaderRequestId++
+        }
     }
 
     private fun resolveDestination(intent: Intent?): String {

@@ -59,7 +59,8 @@ fun StructuredAdhkarView(
     secondaryText: Color,
     accent: Color,
     cardBg: Color,
-    cardBorder: Color
+    cardBorder: Color,
+    autoOpenFocusReader: Boolean = false
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -68,7 +69,7 @@ fun StructuredAdhkarView(
 
     var period by remember { mutableStateOf(repo.defaultPeriod()) }
     var stateVersion by remember { mutableIntStateOf(0) }
-    var focusReaderOpen by remember { mutableStateOf(false) }
+    var focusReaderOpen by remember(autoOpenFocusReader) { mutableStateOf(autoOpenFocusReader) }
 
     val items = remember(period) { repo.itemsFor(period) }
     val remainingMap = remember(period, stateVersion) {

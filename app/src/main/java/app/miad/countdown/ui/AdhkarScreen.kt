@@ -72,6 +72,7 @@ import app.miad.countdown.widget.ThemeArtworkRenderer
 @Composable
 fun AdhkarScreen(
     config: MiadConfig,
+    focusReaderRequestId: Int = 0,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -215,6 +216,12 @@ fun AdhkarScreen(
                 }
             }
 
+            androidx.compose.runtime.LaunchedEffect(focusReaderRequestId) {
+                if (focusReaderRequestId > 0) {
+                    adhkarTab = 1
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -229,7 +236,8 @@ fun AdhkarScreen(
                         secondaryText = secondaryText,
                         accent = accent,
                         cardBg = cardBg,
-                        cardBorder = cardBorder
+                        cardBorder = cardBorder,
+                        autoOpenFocusReader = focusReaderRequestId > 0
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     return@Column
@@ -524,17 +532,24 @@ fun AdhkarScreen(
                         }
                         Text(
                             text = CountdownCalculator.applyNumeralStyle(tasbihCount.toString(), config.numeralStyle),
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
                             color = primaryText
                         )
                     }
                 }
 
-                // 2b. Calm 30-Day Consistency Heatmap (سجل الاستمرارية)
-                val heatmapDays = remember(heatmapVersion) { structuredRepo.readLast30DaysActivity() }
-                val activeDaysCount = heatmapDays.count { it > 0 }
+                // 2b. Modern Dark-Glass 30-Day Consistency Heatmap (سجل الاستمرارية)
+                val heatmapDays = remember(heatmapVersion) { structuredRepo.readLast30DaysDetailed() }
+                val activeDaysCount = heatmapDays.count { it.level > 0 }
                 val activeDaysStr = CountdownCalculator.applyNumeralStyle(activeDaysCount.toString(), config.numeralStyle)
                 val thirtyStr = CountdownCalculator.applyNumeralStyle("30", config.numeralStyle)
+                var selectedHeatmapIdx by remember { mutableStateOf<Int?>(null) }
+
+                val emptyCellBg = if (palette.isLight) Color.Black.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.055f)
+                val emptyCellBorder = if (palette.isLight) Color.Black.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.09f)
 
                 Column(
                     modifier = Modifier
@@ -543,7 +558,7 @@ fun AdhkarScreen(
                         .background(cardBg)
                         .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
                         .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -552,54 +567,133 @@ fun AdhkarScreen(
                     ) {
                         Text(
                             text = if (isArabic) "سجل الاستمرارية · آخر $thirtyStr يوماً" else "30-Day Consistency",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.titleSmall,
                             color = primaryText
                         )
-                        Text(
-                            text = if (isArabic) "$activeDaysStr / $thirtyStr يوم" else "$activeDaysStr / $thirtyStr days",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accent
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(accent.copy(alpha = 0.14f))
+                                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(100.dp))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "$activeDaysStr / $thirtyStr يوم" else "$activeDaysStr / $thirtyStr days",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = accent
+                            )
+                        }
                     }
 
-                    // 3 rows x 10 columns calm intensity grid
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // 3 rows x 10 columns recessed dark-glass intensity squares
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         for (rowIdx in 0 until 3) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 for (colIdx in 0 until 10) {
                                     val idx = rowIdx * 10 + colIdx
-                                    val level = heatmapDays.getOrElse(idx) { 0 }
+                                    val day = heatmapDays.getOrNull(idx)
+                                    val level = day?.level ?: 0
                                     val isToday = idx == 29
+                                    val isSelected = selectedHeatmapIdx == idx
                                     val cellColor = when (level) {
-                                        0 -> cardBorder.copy(alpha = 0.55f)
+                                        0 -> emptyCellBg
                                         1 -> accent.copy(alpha = 0.34f)
-                                        2 -> accent.copy(alpha = 0.64f)
+                                        2 -> accent.copy(alpha = 0.68f)
                                         else -> accent
+                                    }
+                                    val cellBorder = when {
+                                        isSelected -> primaryText
+                                        isToday -> accent.copy(alpha = 0.85f)
+                                        level > 0 -> accent.copy(alpha = 0.45f)
+                                        else -> emptyCellBorder
                                     }
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(18.dp)
-                                            .clip(RoundedCornerShape(5.dp))
+                                            .height(22.dp)
+                                            .clip(RoundedCornerShape(6.dp))
                                             .background(cellColor)
-                                            .then(
-                                                if (isToday) Modifier.border(1.dp, primaryText.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
-                                                else Modifier
+                                            .border(
+                                                width = if (isSelected || isToday) 1.4.dp else 0.75.dp,
+                                                color = cellBorder,
+                                                shape = RoundedCornerShape(6.dp)
                                             )
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedHeatmapIdx = if (isSelected) null else idx
+                                            }
                                     )
                                 }
                             }
                         }
                     }
 
-                    Text(
-                        text = if (isArabic) "تُضاء الخانات تلقائياً عند إتمام أذكار الصباح أو المساء أو التسبيح" else "Lights up automatically with Morning/Evening Adhkar & Tasbih",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = secondaryText
-                    )
+                    // Bottom row: Tap-a-day tooltip OR compact intensity legend
+                    val pickedDay = selectedHeatmapIdx?.let { heatmapDays.getOrNull(it) }
+                    if (pickedDay != null) {
+                        val dayLabel = when (pickedDay.daysAgo) {
+                            0 -> if (isArabic) "اليوم" else "Today"
+                            1 -> if (isArabic) "أمس" else "Yesterday"
+                            else -> {
+                                val n = CountdownCalculator.applyNumeralStyle(pickedDay.daysAgo.toString(), config.numeralStyle)
+                                if (isArabic) "منذ $n أيام" else "$n days ago"
+                            }
+                        }
+                        val tags = buildList {
+                            if (pickedDay.morningDone) add(if (isArabic) "الصباح ✓" else "Morning ✓")
+                            if (pickedDay.eveningDone) add(if (isArabic) "المساء ✓" else "Evening ✓")
+                            if (pickedDay.tasbihDone) add(if (isArabic) "تسبيح ✓" else "Tasbih ✓")
+                        }
+                        val detail = if (tags.isEmpty()) {
+                            if (isArabic) "لا يوجد نشاط مسجّل" else "No activity recorded"
+                        } else {
+                            tags.joinToString(" · ")
+                        }
+                        Text(
+                            text = "$dayLabel — $detail",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) "اضغط على أي يوم للتفاصيل" else "Tap any day for details",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = secondaryText
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (isArabic) "أقل" else "Less",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = secondaryText
+                                )
+                                listOf(emptyCellBg, accent.copy(alpha = 0.34f), accent.copy(alpha = 0.68f), accent).forEach { c ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(c)
+                                            .border(0.5.dp, emptyCellBorder, RoundedCornerShape(3.dp))
+                                    )
+                                }
+                                Text(
+                                    text = if (isArabic) "أكثر" else "More",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = secondaryText
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // 3. Category Filter Pills (syncs all 3 Dhikr widgets!)
