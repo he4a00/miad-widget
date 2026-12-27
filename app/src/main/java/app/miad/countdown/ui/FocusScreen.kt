@@ -386,17 +386,17 @@ fun FocusScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(100.dp))
-                        .background(if (todayIntention.isNotBlank()) accent.copy(alpha = 0.14f) else pillBg.copy(alpha = 0.65f))
+                        .background(if (todayIntention.isNotBlank()) accent.copy(alpha = 0.16f) else pillBg)
                         .border(
                             1.dp,
-                            if (todayIntention.isNotBlank()) accent.copy(alpha = 0.45f) else pillBorder.copy(alpha = 0.6f),
+                            if (todayIntention.isNotBlank()) accent.copy(alpha = 0.45f) else pillBorder,
                             RoundedCornerShape(100.dp)
                         )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showIntentionDialog = true
                         }
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 13.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -722,7 +722,7 @@ private fun LivingScenePage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 12.dp),
+            .padding(horizontal = 24.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -733,7 +733,7 @@ private fun LivingScenePage(
                     .clip(RoundedCornerShape(100.dp))
                     .background(pillBg)
                     .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 13.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -742,7 +742,7 @@ private fun LivingScenePage(
                     color = primaryText
                 )
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
         Text(
             text = title,
@@ -751,7 +751,7 @@ private fun LivingScenePage(
             textAlign = TextAlign.Center
         )
         if (eventNote.isNotBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = eventNote,
                 style = MaterialTheme.typography.bodySmall,
@@ -760,8 +760,8 @@ private fun LivingScenePage(
             )
         }
 
-        // Sleek Horizontal Mini-Timeline Track for Auto Milestones (zero bulky pills)
-        Spacer(modifier = Modifier.height(14.dp))
+        // Sleek Horizontal Mini-Timeline Track for Auto Milestones (RTL-aware)
+        Spacer(modifier = Modifier.height(8.dp))
         val milestones = listOf(
             Triple(CountdownCalculator.applyNumeralStyle(if (isArabic) "50%" else "50%", config.numeralStyle), snapshot.progress >= 0.5f, false),
             Triple(CountdownCalculator.applyNumeralStyle(if (isArabic) "30 يوم" else "30d", config.numeralStyle), snapshot.days <= 30, false),
@@ -785,13 +785,13 @@ private fun LivingScenePage(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(14.dp),
+                    .height(12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(14.dp)
+                        .height(12.dp)
                 ) {
                     val pad = 18.dp.toPx()
                     val startX = pad
@@ -807,42 +807,44 @@ private fun LivingScenePage(
                         strokeWidth = 2.dp.toPx(),
                         cap = StrokeCap.Round
                     )
-                    // Glowing reached progress track
+                    // Glowing reached progress track (RTL grows right-to-left to match Arabic labels)
                     if (trackFillFraction > 0f) {
+                        val fillStart = if (isArabic) endX else startX
+                        val fillEnd = if (isArabic) endX - span * trackFillFraction else startX + span * trackFillFraction
                         drawLine(
                             color = accent.copy(alpha = 0.85f),
-                            start = Offset(startX, cy),
-                            end = Offset(startX + span * trackFillFraction, cy),
+                            start = Offset(fillStart, cy),
+                            end = Offset(fillEnd, cy),
                             strokeWidth = 2.2.dp.toPx(),
                             cap = StrokeCap.Round
                         )
                     }
-                    // 5 crisp milestone dots
+                    // 5 crisp milestone dots aligned directly above their RTL/LTR labels
                     milestones.forEachIndexed { idx, (_, reached, _) ->
                         val frac = idx.toFloat() / (milestones.size - 1).toFloat()
-                        val dx = startX + span * frac
+                        val dx = if (isArabic) endX - span * frac else startX + span * frac
                         if (reached) {
                             drawCircle(
                                 color = accent.copy(alpha = 0.28f),
-                                radius = 6.5.dp.toPx(),
+                                radius = 6.dp.toPx(),
                                 center = Offset(dx, cy)
                             )
                             drawCircle(
                                 color = accent,
-                                radius = 3.5.dp.toPx(),
+                                radius = 3.2.dp.toPx(),
                                 center = Offset(dx, cy)
                             )
                         } else {
                             drawCircle(
                                 color = primaryText.copy(alpha = 0.28f),
-                                radius = 2.8.dp.toPx(),
+                                radius = 2.6.dp.toPx(),
                                 center = Offset(dx, cy)
                             )
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -880,7 +882,7 @@ private fun LivingScenePage(
                 else -> if (isArabic) "المحطة الأخيرة قبل الوصول" else "Final stretch before arrival"
             }
             if (nextMilestoneCaption != null) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = nextMilestoneCaption,
                     style = MaterialTheme.typography.labelSmall,
@@ -891,7 +893,7 @@ private fun LivingScenePage(
         }
 
         if (snapshot.isCelebrationActive) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(100.dp))
@@ -901,7 +903,7 @@ private fun LivingScenePage(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         PosterCardExporter.sharePosterCard(context, config)
                     }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -914,43 +916,43 @@ private fun LivingScenePage(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = daysStr,
             style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 112.sp,
-                lineHeight = 114.sp,
+                fontSize = 94.sp,
+                lineHeight = 96.sp,
                 fontWeight = if (config.heroBold) FontWeight.Bold else FontWeight.Medium
             ),
             color = primaryText
         )
         Text(
             text = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic),
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp),
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
             color = accent
         )
-        Spacer(modifier = Modifier.height(22.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
         ) {
             Text(
                 text = "$hStr : $mStr : $sStr",
                 style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 28.sp,
+                    fontSize = 25.sp,
                     letterSpacing = 1.5.sp
                 ),
                 color = primaryText
             )
         }
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         Text(
             text = dhikrText,
-            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp),
+            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp),
             color = primaryText.copy(alpha = 0.92f),
             textAlign = TextAlign.Center
         )
         if (dhikrSource.isNotBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = dhikrSource,
                 style = MaterialTheme.typography.labelMedium,
@@ -959,7 +961,7 @@ private fun LivingScenePage(
             )
         }
         if (config.customQuote.isBlank() && !snapshot.isCelebrationActive) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(100.dp))
