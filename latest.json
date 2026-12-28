@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "16.0.1",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v16.0.1.apk",
-  "notesAr": "الإصدار v16.0.1: إصلاح تحميل ملفات القرآن والتفسير داخل التطبيق — الآن تظهر جميع السور الـ ١١٤ والأجزاء الـ ٣٠ والآيات والتفسير الميسّر فوراً بدون إنترنت.",
-  "notesEn": "v16.0.1: Fixed Quran & Tafsir asset loading (aapt2 auto-gunzips .gz assets) so all 114 Surahs, 30 Juz, 6,236 Ayahs & Tafsir Al-Muyassar load instantly offline."
+  "versionCode": 24,
+  "versionName": "16.1.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v16.1.0.apk",
+  "notesAr": "مصحف حقيقي من ٦٠٤ صفحة بخط أميري وتصفح سلس، إخفاء الشريط السفلي أثناء القراءة، واستوديو مخصص لودجت ورد القرآن.",
+  "notesEn": "Authentic 604-page paginated Mushaf in Amiri script, distraction-free full-screen reading (dock auto-hides), and dedicated Quran Wird Studio."
 }
