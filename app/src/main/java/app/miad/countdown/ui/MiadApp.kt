@@ -2929,6 +2929,62 @@ private fun AlertsPanel(
         }
     }
 
+    SectionLabel(if (isArabic) "تجربة كل الإشعارات فوراً" else "Test Any Notification Instantly")
+    val testItems = remember(isArabic) {
+        listOf(
+            CompanionAlertScheduler.KIND_MORNING_BRIEF to (if (isArabic) "ملخص الصباح" else "Morning"),
+            CompanionAlertScheduler.KIND_EVENING_BRIEF to (if (isArabic) "ملخص المساء" else "Evening"),
+            CompanionAlertScheduler.KIND_PRAYER to (if (isArabic) "الأذان والصلاة" else "Prayer"),
+            CompanionAlertScheduler.KIND_PRE_PRAYER to (if (isArabic) "قبل الصلاة" else "Pre-Prayer"),
+            CompanionAlertScheduler.KIND_FASTING to (if (isArabic) "صيام السنّة" else "Fasting"),
+            CompanionAlertScheduler.KIND_AYAH to (if (isArabic) "آية اليوم" else "Daily Ayah"),
+            CompanionAlertScheduler.KIND_QURAN_WIRD to (if (isArabic) "ورد القرآن" else "Quran Wird"),
+            CompanionAlertScheduler.KIND_FRIDAY_KAHF to (if (isArabic) "سورة الكهف" else "Al-Kahf"),
+            CompanionAlertScheduler.KIND_HADITH to (if (isArabic) "حديث اليوم" else "Hadith"),
+            app.miad.countdown.receiver.CompanionAlertReceiver.KIND_COUNTDOWN_TEST to (if (isArabic) "موعد العدّاد" else "Milestone")
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        testItems.chunked(2).forEach { pair ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (kind, label) ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(StudioSurface)
+                            .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                ensurePermission()
+                                val sent = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestNotification(context, kind)
+                                Toast.makeText(
+                                    context,
+                                    if (sent) {
+                                        if (isArabic) "تم إرسال تجربة: $label" else "Sent test: $label"
+                                    } else {
+                                        if (isArabic) "اسمح بالإشعارات أولاً لتجربة $label" else "Allow notifications first"
+                                    },
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isArabic) "🔔 $label" else "🔔 $label",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = StudioInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    HorizontalDivider(color = StudioBorder)
     SectionLabel(if (isArabic) "ملخصات ميعاد الذكية" else "Smart Daily Briefs")
     ToggleRow(
         title = if (isArabic) "ملخص الصباح (7:30 ص · العدّاد والطقس والذكر)" else "Morning Brief (7:30 AM · Days, Weather & Dhikr)",

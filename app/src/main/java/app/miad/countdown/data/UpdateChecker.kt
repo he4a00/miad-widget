@@ -223,19 +223,19 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• قسم جديد بالكامل: الحديث والسنّة (١,٩٣٨ حديثاً صحيحاً بدون إنترنت) — الأربعون النووية كاملة (٤٢ حديثاً) ورياض الصالحين كاملاً (١,٨٩٦ حديثاً في ٢٠ كتاباً) بالتشكيل والترجمة الإنجليزية.",
-            "• تبويب موحّد وأنيق (الأذكار | الحديث): يحافظ على شريط التنقل السفلي مرتباً بـ ٥ أيقونات فقط مع زر تبديل علوي سلس.",
-            "• حديث اليوم وبحث فوري أوفلاين وقارئ هادئ: بطاقة حديث اليوم (قراءة · تبديل · مفضلة · مشاركة كبطاقة فنية)، فلاتر مواضيع، تكبير وتصغير الخط، وزر ترجمة EN.",
-            "• ويدجت سادسة جديدة للشاشة الرئيسية (حديث اليوم · 4×2) مع زر تبديل مباشر وتخصيص الثيم من الاستوديو، بالإضافة إلى تنبيه يومي اختياري الساعة ١:٠٠ ظهراً.",
-            "• يتضمن الطقس عند كل صلاة، تتبع الصلوات الخمس، التلاوة الصوتية للمصحف، والتحديث المباشر داخل التطبيق."
+            "• تكبير خط الإشعارات بوضوح: تم ضبط عرض إشعارات IBM Plex Sans Arabic وتكبير العنوان والنص لتظهر واضحة ومريحة للقراءة بدون تصغير.",
+            "• إصلاح تداخل شريط التبديل (الأذكار | الحديث): أصبح الزر في صف علوي مستقل وأنيق بدون أي تداخل مع العناوين أو الأزرار.",
+            "• تذكير الورد الذكي المتكيّف: يحفظ التطبيق تلقائياً الوقت الذي أنهيت فيه قراءتك اليوم ليذكّرك غداً في نفس التوقيت بالضبط.",
+            "• تجربة فورية لكل الإشعارات: أزرار تجربة بضغطة واحدة لجميع التنبيهات الـ ١٠ (الصباح، المساء، الصلاة، قبل الصلاة، الصيام، الآية، الورد، الكهف، الحديث، والموعد).",
+            "• يتضمن مكتبة الحديث الكاملة بدون إنترنت (١,٩٣٨ حديثاً) وويدجت حديث اليوم الجديدة."
         )
     } else {
         listOf(
-            "• New Offline Category: Hadith & Sunnah (1,938 authentic hadiths 100% offline) — complete 40 Nawawi (42) and Riyad as-Salihin (1,896 across 20 chapters) with Arabic diacritics & English translation.",
-            "• Unified 5th Tab (Adhkar | Hadith): keeps the floating bottom dock uncrowded at 5 icons with a clean top segmented switcher.",
-            "• Hadith of the Day, Instant Offline Search & Focused Reader: daily hero card (read, shuffle, bookmark, share poster card), quiet topic filters, A−/A+ sizing, and EN translation toggle.",
-            "• New 6th Home Screen Widget (Daily Hadith · 4×2) with 1-tap shuffle, dedicated Studio theme preview, and optional 1:00 PM daily reminder.",
-            "• Includes Prayer-Time Weather, 5-Prayer Check-In, full Mushaf audio recitation, and 1-tap in-app updater."
+            "• Larger, Crisper Notification Typography: matched Android's true notification column width and increased IBM Plex Sans Arabic title & body sizes so alerts read clearly without shrinking.",
+            "• Clean Non-Overlapping Adhkar | Hadith Switcher: moved into its own dedicated top header strip above both screens.",
+            "• Smart Adaptive Quran Wird Reminder: automatically learns the exact time you finish reading today and schedules tomorrow's Wird reminder for that same time.",
+            "• 1-Tap Test Buttons for All 10 Reminders: test Morning, Evening, Prayer, Pre-Prayer, Fasting, Daily Ayah, Quran Wird, Friday Al-Kahf, Daily Hadith, and Countdown alerts anytime.",
+            "• Includes the full 1,938-hadith offline library and Daily Hadith 4×2 home-screen widget."
         )
     }
 

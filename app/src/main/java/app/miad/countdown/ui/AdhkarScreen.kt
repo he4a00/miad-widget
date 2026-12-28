@@ -73,6 +73,7 @@ import app.miad.countdown.widget.ThemeArtworkRenderer
 fun AdhkarScreen(
     config: MiadConfig,
     focusReaderRequestId: Int = 0,
+    embeddedInHub: Boolean = false,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -134,14 +135,14 @@ fun AdhkarScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .then(if (embeddedInHub) Modifier else Modifier.statusBarsPadding())
                 .navigationBarsPadding()
         ) {
             // Calm top bar: Title badge + Edit
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                    .padding(horizontal = 18.dp, vertical = if (embeddedInHub) 6.dp else 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {

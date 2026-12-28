@@ -130,16 +130,19 @@ object CompanionAlertScheduler {
             }
         }
 
-        // 5. Gentle Daily Quran Wird Nudge (9:00 PM) & Friday Surah Al-Kahf Reminder (10:00 AM)
-        val qCfg = app.miad.countdown.data.QuranRepository.getInstance(context).readConfig()
+        // 5. Adaptive Daily Quran Wird Nudge (matches last reading finish time; fallback 9:00 PM) & Friday Al-Kahf (10:00 AM)
+        val qRepo = app.miad.countdown.data.QuranRepository.getInstance(context)
+        val qCfg = qRepo.readConfig()
         if (qCfg.dailyWirdReminderEnabled) {
+            val (wirdHour, wirdMinute) = qRepo.readAdaptiveWirdTime()
+            val doneToday = qRepo.isWirdCompletedToday()
             val cal = Calendar.getInstance().apply {
                 timeInMillis = now
-                set(Calendar.HOUR_OF_DAY, 21)
-                set(Calendar.MINUTE, 0)
+                set(Calendar.HOUR_OF_DAY, wirdHour)
+                set(Calendar.MINUTE, wirdMinute)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
-                if (timeInMillis <= now + 30_000L) {
+                if (doneToday || timeInMillis <= now + 30_000L) {
                     add(Calendar.DAY_OF_YEAR, 1)
                 }
             }

@@ -1,5 +1,11 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v18.1.0 (2026-12-28) — Larger Notification Text, Clean Adhkar|Hadith Switcher, Adaptive Wird Time & Test All Alerts
+- **Larger, Crisper Notification Text:** Matched the custom IBM Plex Sans Arabic notification canvas to Android's true notification slot width (`242dp` instead of downscaled `300dp`) and increased title/body font sizes (`20sp` / `17.5sp`) so every heads-up and expanded alert reads comfortably.
+- **Zero-Overlap `الأذكار | الحديث` Switcher:** Placed the segmented switcher in its own dedicated top header strip above both `AdhkarScreen` and `HadithScreen`, eliminating any overlap with titles or action buttons.
+- **Smart Adaptive Quran Wird Reminder:** Automatically remembers the exact time you finish reading or complete your Wird each day and schedules tomorrow's reminder for that same time (displaying the synced time inside Quran Wird settings).
+- **1-Tap Test Notifications for All Reminders:** Added instant **Test** buttons for all 10 reminder types (**Morning · Evening · Prayer · Pre-Prayer · Fasting · Daily Ayah · Quran Wird · Friday Al-Kahf · Daily Hadith · Countdown Milestone**) in the Studio Alerts tab plus inline Test buttons in Quran Wird settings.
+
 ## v18.0.0 (2026-12-28) — Complete Offline Hadith Library (`الحديث والسنّة`) & Daily Hadith Widget
 - **100% Offline Hadith Library (1,938 Hadiths):** Complete **Al-Arba'un An-Nawawiyyah (42 Hadiths)** and **Riyad as-Salihin (1,896 Hadiths across 20 Chapters)** bundled offline with voweled Arabic text plus English narrator & translation.
 - **Unified 5th Tab (`الأذكار | الحديث`):** Keeps the floating glass dock clean and uncrowded at 5 icons, with a sleek top segmented pill switching seamlessly between **Adhkar** and **Hadith**.

@@ -127,65 +127,86 @@ fun AdhkarAndHadithHubScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (subTab == 0) {
-            AdhkarScreen(
-                config = config,
-                focusReaderRequestId = focusReaderRequestId,
-                onOpenStudio = onOpenAdhkarStudio
-            )
-        } else {
-            HadithScreen(
-                config = config,
-                openHadithId = openHadithId,
-                onOpenStudio = onOpenHadithStudio
-            )
+    val dayPhase = remember { ThemeArtworkRenderer.currentDayPhase(context = context) }
+    val topBg = Color(
+        ThemeArtworkRenderer.applyDaylightTint(
+            palette.bgTop, palette.isLight, config.daylightAdaptive, dayPhase
+        )
+    )
+    val bottomBg = Color(palette.bgBottom)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(topBg, bottomBg)))
+    ) {
+        // Dedicated non-overlapping top switcher strip
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(top = 8.dp, bottom = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(pillBg)
+                    .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    0 to (if (isArabic) "الأذكار" else "Adhkar"),
+                    1 to (if (isArabic) "الحديث" else "Hadith")
+                ).forEach { (idx, label) ->
+                    val selected = subTab == idx
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
+                            .border(
+                                width = if (selected) 1.dp else 0.dp,
+                                color = if (selected) accent.copy(alpha = 0.55f) else Color.Transparent,
+                                shape = RoundedCornerShape(100.dp)
+                            )
+                            .clickable {
+                                if (!selected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    subTab = idx
+                                }
+                            }
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) primaryText else secondaryText
+                        )
+                    }
+                }
+            }
         }
 
-        // Sleek floating top switcher pill (centered cleanly inside status bar zone)
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 10.dp)
-                .clip(RoundedCornerShape(100.dp))
-                .background(pillBg)
-                .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf(
-                0 to (if (isArabic) "الأذكار" else "Adhkar"),
-                1 to (if (isArabic) "الحديث" else "Hadith")
-            ).forEach { (idx, label) ->
-                val selected = subTab == idx
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
-                        .border(
-                            width = if (selected) 1.dp else 0.dp,
-                            color = if (selected) accent.copy(alpha = 0.55f) else Color.Transparent,
-                            shape = RoundedCornerShape(100.dp)
-                        )
-                        .clickable {
-                            if (!selected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                subTab = idx
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (selected) primaryText else secondaryText
-                    )
-                }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (subTab == 0) {
+                AdhkarScreen(
+                    config = config,
+                    focusReaderRequestId = focusReaderRequestId,
+                    embeddedInHub = true,
+                    onOpenStudio = onOpenAdhkarStudio
+                )
+            } else {
+                HadithScreen(
+                    config = config,
+                    openHadithId = openHadithId,
+                    embeddedInHub = true,
+                    onOpenStudio = onOpenHadithStudio
+                )
             }
         }
     }
@@ -195,6 +216,7 @@ fun AdhkarAndHadithHubScreen(
 fun HadithScreen(
     config: MiadConfig,
     openHadithId: Int = 0,
+    embeddedInHub: Boolean = false,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -287,14 +309,14 @@ fun HadithScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .then(if (embeddedInHub) Modifier else Modifier.statusBarsPadding())
                 .navigationBarsPadding()
         ) {
-            // Top bar leaving room in center for the Adhkar|Hadith switcher pill
+            // Clean top bar: Bell (Daily Hadith Alert) + Edit (Hadith Studio)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .padding(horizontal = 18.dp, vertical = if (embeddedInHub) 6.dp else 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {

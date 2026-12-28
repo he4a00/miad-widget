@@ -881,20 +881,50 @@ fun QuranScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (isArabic) "تذكير هادئ إذا لم أقرأ وردي" else "Gentle daily unread Wird nudge",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = wirdConfig.dailyWirdReminderEnabled,
-                                onCheckedChange = { checked ->
-                                    val next = wirdConfig.copy(dailyWirdReminderEnabled = checked)
-                                    wirdConfig = next
-                                    repo.saveConfig(next)
-                                    CompanionAlertScheduler.rescheduleAll(context)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isArabic) "تذكير هادئ إذا لم أقرأ وردي" else "Gentle daily unread Wird nudge",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = repo.formatAdaptiveWirdTimeLabel(isArabic, config.numeralStyle),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        val ok = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestNotification(
+                                            context,
+                                            CompanionAlertScheduler.KIND_QURAN_WIRD
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            if (ok) {
+                                                if (isArabic) "تم إرسال إشعار تجريبي للورد" else "Test Wird alert sent"
+                                            } else {
+                                                if (isArabic) "فعّل إذن الإشعارات أولاً" else "Enable notification permission first"
+                                            },
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                ) {
+                                    Text(if (isArabic) "تجربة" else "Test", fontSize = 12.sp)
                                 }
-                            )
+                                Switch(
+                                    checked = wirdConfig.dailyWirdReminderEnabled,
+                                    onCheckedChange = { checked ->
+                                        val next = wirdConfig.copy(dailyWirdReminderEnabled = checked)
+                                        wirdConfig = next
+                                        repo.saveConfig(next)
+                                        CompanionAlertScheduler.rescheduleAll(context)
+                                    }
+                                )
+                            }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -906,15 +936,39 @@ fun QuranScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
-                            Switch(
-                                checked = wirdConfig.fridayKahfReminderEnabled,
-                                onCheckedChange = { checked ->
-                                    val next = wirdConfig.copy(fridayKahfReminderEnabled = checked)
-                                    wirdConfig = next
-                                    repo.saveConfig(next)
-                                    CompanionAlertScheduler.rescheduleAll(context)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        val ok = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestNotification(
+                                            context,
+                                            CompanionAlertScheduler.KIND_FRIDAY_KAHF
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            if (ok) {
+                                                if (isArabic) "تم إرسال إشعار تجريبي لسورة الكهف" else "Test Al-Kahf alert sent"
+                                            } else {
+                                                if (isArabic) "فعّل إذن الإشعارات أولاً" else "Enable notification permission first"
+                                            },
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                ) {
+                                    Text(if (isArabic) "تجربة" else "Test", fontSize = 12.sp)
                                 }
-                            )
+                                Switch(
+                                    checked = wirdConfig.fridayKahfReminderEnabled,
+                                    onCheckedChange = { checked ->
+                                        val next = wirdConfig.copy(fridayKahfReminderEnabled = checked)
+                                        wirdConfig = next
+                                        repo.saveConfig(next)
+                                        CompanionAlertScheduler.rescheduleAll(context)
+                                    }
+                                )
+                            }
                         }
                     }
                 },

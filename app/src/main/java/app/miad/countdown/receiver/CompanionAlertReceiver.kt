@@ -293,5 +293,122 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                 extraHadithId = hadith.id
             )
         }
+
+        const val KIND_COUNTDOWN_TEST = "countdown_milestone_test"
+
+        fun sendTestNotification(context: Context, kind: String): Boolean {
+            val config = MiadPreferences.getInstance(context).readConfig()
+            val isArabic = config.isArabic
+            val weatherRepo = WeatherRepository.getInstance(context)
+            val report = weatherRepo.readCachedReport(weatherRepo.getActiveCity().id)
+            val snapshot = CountdownCalculator.compute(config)
+            val adhkarRepo = AdhkarRepository.getInstance(context)
+            val prayerCfg = app.miad.countdown.data.PrayerRepository.getInstance(context).readConfig()
+            val receiver = CompanionAlertReceiver()
+
+            return when (kind) {
+                CompanionAlertScheduler.KIND_MORNING_BRIEF -> {
+                    val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
+                    val unit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
+                    val title = if (isArabic) "صباح الخير · باقي $daysStr $unit" else "Good Morning · $daysStr $unit left"
+                    val weatherPart = if (report != null) {
+                        val temp = formatTempValue(report.temperatureC, config.tempUnit, config.numeralStyle)
+                        val advice = WeatherAdvisor.outfitAndMoodLine(report, isArabic)
+                        "${report.cityName} $temp · $advice"
+                    } else ""
+                    val dhikr = adhkarRepo.itemsForCategory(DhikrCategory.MORNING_EVENING).firstOrNull()?.text(isArabic)
+                        ?: adhkarRepo.currentDhikr().text(isArabic)
+                    val body = listOf(weatherPart, dhikr).filter { it.isNotBlank() }.joinToString("\n")
+                    receiver.showNotification(context, 7501, title, body, MainActivity.DEST_COUNTDOWN)
+                }
+
+                CompanionAlertScheduler.KIND_EVENING_BRIEF -> {
+                    val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
+                    val unit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
+                    val title = if (isArabic) "مساء الطمأنينة · أذكار المساء" else "Calm Evening · Evening Adhkar"
+                    val dhikr = adhkarRepo.itemsForCategory(DhikrCategory.MORNING_EVENING).lastOrNull()?.text(isArabic)
+                        ?: adhkarRepo.currentDhikr().text(isArabic)
+                    val footer = if (isArabic) "باقي على ${config.title}: $daysStr $unit" else "$daysStr $unit left"
+                    receiver.showNotification(context, 7502, title, "$dhikr\n$footer", MainActivity.DEST_ADHKAR)
+                }
+
+                CompanionAlertScheduler.KIND_PRAYER -> {
+                    val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, System.currentTimeMillis())
+                    val prayer = schedule.nextPrayer.name.takeIf { it.isObligatory } ?: PrayerName.MAGHRIB
+                    val title = if (isArabic) "حان الآن موعد صلاة ${prayer.labelAr}" else "Time for ${prayer.labelEn} Prayer"
+                    val body = if (isArabic) prayer.sunnahDhikrAr else prayer.sunnahDhikrEn
+                    receiver.showNotification(context, 7503, title, body, MainActivity.DEST_PRAYER)
+                }
+
+                CompanionAlertScheduler.KIND_PRE_PRAYER -> {
+                    val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, System.currentTimeMillis())
+                    val prayer = schedule.nextPrayer.name.takeIf { it.isObligatory } ?: PrayerName.MAGHRIB
+                    val mins = prayerCfg.prePrayerMinutes.takeIf { it > 0 } ?: 10
+                    val minsStr = CountdownCalculator.applyNumeralStyle(mins.toString(), config.numeralStyle)
+                    val title = if (isArabic) "اقترب موعد صلاة ${prayer.labelAr}" else "${prayer.labelEn} Prayer in $mins min"
+                    val body = if (isArabic) {
+                        "باقي $minsStr دقائق على أذان ${prayer.labelAr} · استعد للوضوء والصلاة"
+                    } else {
+                        "$mins minutes remaining until ${prayer.labelEn} Adhan"
+                    }
+                    receiver.showNotification(context, 7504, title, body, MainActivity.DEST_PRAYER)
+                }
+
+                CompanionAlertScheduler.KIND_FASTING -> {
+                    val live = app.miad.countdown.data.HijriCalendarHelper.tomorrowFastingReason(
+                        nowMillis = System.currentTimeMillis(),
+                        offsetDays = prayerCfg.hijriOffsetDays,
+                        isArabic = isArabic
+                    )
+                    val title = live?.first ?: if (isArabic) "تذكير بصيام السنّة غداً 🌙" else "Sunnah Fasting Tomorrow 🌙"
+                    val body = live?.second ?: if (isArabic) {
+                        "تذكير لطيف بصيام الإثنين والخميس والأيام البيض · نوينا الصيام بإذن الله"
+                    } else {
+                        "Gentle reminder for Monday, Thursday & White Days Sunnah fasting."
+                    }
+                    receiver.showNotification(context, 7505, title, body, MainActivity.DEST_PRAYER)
+                }
+
+                CompanionAlertScheduler.KIND_AYAH -> sendTestAyahNotification(context)
+
+                CompanionAlertScheduler.KIND_QURAN_WIRD -> {
+                    val qRepo = app.miad.countdown.data.QuranRepository.getInstance(context)
+                    val bm = qRepo.readBookmark()
+                    val title = if (isArabic) "لا تنسَ وردك اليوم 📖" else "Daily Quran Wird 📖"
+                    val body = if (isArabic) {
+                        "توقفت عند ${bm.surahNameAr} · آية ${bm.ayahNumber} (ص ${bm.page})"
+                    } else {
+                        "Resume at ${bm.surahNameEn} · Ayah ${bm.ayahNumber} (p.${bm.page})"
+                    }
+                    receiver.showNotification(context, 7506, title, body, MainActivity.DEST_QURAN)
+                }
+
+                CompanionAlertScheduler.KIND_FRIDAY_KAHF -> {
+                    val title = if (isArabic) "نور الجمعة · سورة الكهف 🌙" else "Friday Light · Surah Al-Kahf"
+                    val body = if (isArabic) {
+                        "«مَنْ قَرَأَ سُورَةَ الْكَهْفِ فِي يَوْمِ الْجُمُعَةِ أَضَاءَ لَهُ مِنَ النُّورِ مَا بَيْنَ الْجُمُعَتَيْنِ»"
+                    } else {
+                        "Tap to read Surah Al-Kahf offline in Miad"
+                    }
+                    receiver.showNotification(context, 7507, title, body, MainActivity.DEST_QURAN)
+                }
+
+                CompanionAlertScheduler.KIND_HADITH -> sendTestHadithNotification(context)
+
+                KIND_COUNTDOWN_TEST -> {
+                    val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
+                    val unit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
+                    val title = if (isArabic) "تذكير ميعاد · ${config.title}" else "Miad Reminder · ${config.title}"
+                    val body = if (isArabic) {
+                        "باقي $daysStr $unit على موعدك · استعد لما هو قادم ✨"
+                    } else {
+                        "$daysStr $unit remaining until your milestone ✨"
+                    }
+                    receiver.showNotification(context, 7508, title, body, MainActivity.DEST_COUNTDOWN)
+                }
+
+                else -> false
+            }
+        }
     }
 }

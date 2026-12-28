@@ -382,6 +382,7 @@ class QuranRepository private constructor(private val context: Context) {
         if (ayah.page > prevPage) {
             addPagesReadToday(ayah.page - prevPage)
         }
+        recordLastReadTimeNow()
     }
 
     fun savePageProgress(pageNumber: Int): QuranBookmark {
@@ -525,9 +526,51 @@ class QuranRepository private constructor(private val context: Context) {
         val today = todayKey()
         val already = prefs.getString(KEY_WIRD_DONE_DAY, null) == today
         prefs.edit().putString(KEY_WIRD_DONE_DAY, today).apply()
+        recordLastReadTimeNow()
         if (!already) {
             // Sync with Adhkar 30-day consistency heatmap cleanly
             StructuredAdhkarRepository.getInstance(context).recordTasbihActivity()
+        }
+    }
+
+    fun recordLastReadTimeNow() {
+        val cal = Calendar.getInstance()
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = cal.get(Calendar.MINUTE)
+        prefs.edit()
+            .putInt(KEY_WIRD_LAST_HOUR, hour)
+            .putInt(KEY_WIRD_LAST_MINUTE, minute)
+            .apply()
+        if (readConfig().dailyWirdReminderEnabled) {
+            app.miad.countdown.widget.CompanionAlertScheduler.rescheduleAll(context)
+        }
+    }
+
+    fun hasAdaptiveWirdTime(): Boolean = prefs.contains(KEY_WIRD_LAST_HOUR)
+
+    fun readAdaptiveWirdTime(): Pair<Int, Int> {
+        val hour = prefs.getInt(KEY_WIRD_LAST_HOUR, 21).coerceIn(0, 23)
+        val minute = prefs.getInt(KEY_WIRD_LAST_MINUTE, 0).coerceIn(0, 59)
+        return hour to minute
+    }
+
+    fun formatAdaptiveWirdTimeLabel(isArabic: Boolean, numeralStyle: NumeralStyle): String {
+        val (h, m) = readAdaptiveWirdTime()
+        val isPm = h >= 12
+        val h12 = when {
+            h == 0 -> 12
+            h > 12 -> h - 12
+            else -> h
+        }
+        val raw = String.format(Locale.US, "%d:%02d", h12, m)
+        val timeStr = CountdownCalculator.applyNumeralStyle(raw, numeralStyle)
+        val suffix = if (isArabic) (if (isPm) "م" else "ص") else (if (isPm) "PM" else "AM")
+        return if (hasAdaptiveWirdTime()) {
+            if (isArabic) "غداً الساعة $timeStr $suffix (نفس وقت آخر قراءة)"
+            else "Tomorrow at $timeStr $suffix (matched to last read)"
+        } else {
+            if (isArabic) "الساعة $timeStr $suffix (يتضبط تلقائياً حسب وقت قراءتك)"
+            else "At $timeStr $suffix (adapts automatically to your reading time)"
         }
     }
 
@@ -600,6 +643,8 @@ class QuranRepository private constructor(private val context: Context) {
         private const val KEY_PAGES_DAY = "pages_day"
         private const val KEY_PAGES_TODAY = "pages_today"
         private const val KEY_WIRD_DONE_DAY = "wird_done_day"
+        private const val KEY_WIRD_LAST_HOUR = "wird_last_read_hour"
+        private const val KEY_WIRD_LAST_MINUTE = "wird_last_read_minute"
         private const val KEY_DAILY_PAGES = "daily_pages_goal"
         private const val KEY_KHATMA_DAYS = "khatma_days_goal"
         private const val KEY_FONT_SIZE = "reader_font_size"

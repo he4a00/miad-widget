@@ -191,23 +191,24 @@ object NotificationStyleHelper {
     ): Bitmap {
         val dm = context.resources.displayMetrics
         val d = dm.density.coerceIn(1.5f, 4f)
-        val widthPx = (300f * d).toInt().coerceAtLeast(520)
+        // Match Android DecoratedCustomViewStyle content column (~242dp) so the bitmap is not downscaled
+        val widthPx = (242f * d).toInt().coerceAtLeast(440)
 
         val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val isDark = nightMode == Configuration.UI_MODE_NIGHT_YES
         val titleColor = if (isDark) Color.parseColor("#FAF6EE") else Color.parseColor("#0F172A")
-        val bodyColor = if (isDark) Color.parseColor("#D8DFE8") else Color.parseColor("#334155")
+        val bodyColor = if (isDark) Color.parseColor("#E2E8F0") else Color.parseColor("#334155")
 
         val align = if (isArabic) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
 
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold ?: Typeface.DEFAULT_BOLD
-            textSize = 17f * d
+            textSize = 20f * d
             color = titleColor
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfRegular ?: Typeface.DEFAULT
-            textSize = 14.8f * d
+            textSize = 17.5f * d
             color = bodyColor
         }
 
@@ -221,14 +222,14 @@ object NotificationStyleHelper {
         val bodyLayout = StaticLayout.Builder
             .obtain(body, 0, body.length, bodyPaint, widthPx)
             .setAlignment(align)
-            .setLineSpacing(2.8f * d, 1.0f)
+            .setLineSpacing(3.5f * d, 1.0f)
             .setMaxLines(maxBodyLines)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
 
-        val gap = (4f * d).toInt()
-        val padV = (3f * d).toInt()
-        val totalH = (padV * 2 + titleLayout.height + gap + bodyLayout.height).coerceAtLeast((44f * d).toInt())
+        val gap = (5f * d).toInt()
+        val padV = (4f * d).toInt()
+        val totalH = (padV * 2 + titleLayout.height + gap + bodyLayout.height).coerceAtLeast((50f * d).toInt())
 
         val bmp = Bitmap.createBitmap(widthPx, totalH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
