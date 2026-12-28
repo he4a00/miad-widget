@@ -76,16 +76,26 @@ class QuranRepository private constructor(private val context: Context) {
     @Volatile
     private var cachedTafsir: List<List<String>>? = null
 
+    private fun readJsonAsset(baseName: String): String {
+        return try {
+            context.assets.open("$baseName.json").use { ins ->
+                BufferedReader(InputStreamReader(ins, Charsets.UTF_8)).readText()
+            }
+        } catch (_: Exception) {
+            context.assets.open("$baseName.json.gz").use { ins ->
+                GZIPInputStream(ins).use { gz ->
+                    BufferedReader(InputStreamReader(gz, Charsets.UTF_8)).readText()
+                }
+            }
+        }
+    }
+
     fun loadSurahs(): List<QuranSurah> {
         cachedSurahs?.let { return it }
         synchronized(this) {
             cachedSurahs?.let { return it }
             val loaded = try {
-                val raw = context.assets.open("quran_uthmani.json.gz").use { ins ->
-                    GZIPInputStream(ins).use { gz ->
-                        BufferedReader(InputStreamReader(gz, Charsets.UTF_8)).readText()
-                    }
-                }
+                val raw = readJsonAsset("quran_uthmani")
                 val arr = JSONArray(raw)
                 buildList(arr.length()) {
                     for (i in 0 until arr.length()) {
@@ -129,11 +139,7 @@ class QuranRepository private constructor(private val context: Context) {
     fun getTafsir(surahNumber: Int, ayahNumber: Int): String {
         val list = cachedTafsir ?: synchronized(this) {
             cachedTafsir ?: try {
-                val raw = context.assets.open("tafsir_muyassar.json.gz").use { ins ->
-                    GZIPInputStream(ins).use { gz ->
-                        BufferedReader(InputStreamReader(gz, Charsets.UTF_8)).readText()
-                    }
-                }
+                val raw = readJsonAsset("tafsir_muyassar")
                 val arr = JSONArray(raw)
                 buildList(arr.length()) {
                     for (i in 0 until arr.length()) {
