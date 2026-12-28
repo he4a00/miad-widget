@@ -3,6 +3,7 @@ package app.miad.countdown.data
 import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
@@ -12,10 +13,49 @@ import java.util.Locale
 import java.util.zip.GZIPInputStream
 
 enum class QuranReaderMode(val labelAr: String, val labelEn: String) {
-    THEME("الثيم", "Theme"),
-    SEPIA("ورق دافئ", "Sepia"),
-    OLED("داكن OLED", "OLED")
+    CREAM("ورق مصحف", "Paper"),
+    SEPIA("سيبيا", "Sepia"),
+    DARK("ليلي", "Dark"),
+    OLED("OLED", "OLED")
 }
+
+data class MushafWordRun(
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val firstWordIndex: Int,
+    val glyphs: List<String>
+)
+
+sealed class MushafLayoutLine {
+    abstract val lineNumber: Int
+
+    data class SurahHeader(
+        override val lineNumber: Int,
+        val surahNumber: Int
+    ) : MushafLayoutLine()
+
+    data class Basmala(
+        override val lineNumber: Int,
+        val surahNumber: Int
+    ) : MushafLayoutLine()
+
+    data class TextLine(
+        override val lineNumber: Int,
+        val widthUnits: Int,
+        val runs: List<MushafWordRun>
+    ) : MushafLayoutLine()
+}
+
+data class QuranSavedBookmark(
+    val id: String,
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val page: Int,
+    val juz: Int,
+    val surahNameAr: String,
+    val surahNameEn: String,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
 
 data class QuranSurahAyah(
     val numberInSurah: Int,
@@ -63,9 +103,10 @@ data class QuranWirdConfig(
     val dailyPagesGoal: Int = 4,
     val khatmaDaysGoal: Int = 30,
     val fontSizeSp: Float = 22f,
-    val readerMode: QuranReaderMode = QuranReaderMode.THEME,
+    val readerMode: QuranReaderMode = QuranReaderMode.CREAM,
     val dailyWirdReminderEnabled: Boolean = false,
-    val fridayKahfReminderEnabled: Boolean = false
+    val fridayKahfReminderEnabled: Boolean = false,
+    val keepScreenOn: Boolean = true
 )
 
 data class QuranSearchHit(
@@ -267,6 +308,66 @@ class QuranRepository private constructor(private val context: Context) {
         )
     }
 
+    @Volatile
+    private var cachedLayoutPages: List<List<MushafLayoutLine>>? = null
+
+    fun getMushafLayoutPage(pageNumber: Int): List<MushafLayoutLine> {
+        val all = cachedLayoutPages ?: synchronized(this) {
+            cachedLayoutPages ?: loadMushafLayoutPages().also { cachedLayoutPages = it }
+        }
+        return all.getOrNull(pageNumber.coerceIn(1, TOTAL_PAGES) - 1).orEmpty()
+    }
+
+    private fun loadMushafLayoutPages(): List<List<MushafLayoutLine>> {
+        return try {
+            val raw = readJsonAsset("mushaf_lines")
+            val root = JSONArray(raw)
+            buildList(root.length()) {
+                for (p in 0 until root.length()) {
+                    val pageArr = root.getJSONArray(p)
+                    val lines = buildList<MushafLayoutLine>(pageArr.length()) {
+                        for (i in 0 until pageArr.length()) {
+                            val lineArr = pageArr.getJSONArray(i)
+                            val lineNo = lineArr.getInt(0)
+                            val second = lineArr.get(1)
+                            when (second) {
+                                "h" -> add(MushafLayoutLine.SurahHeader(lineNo, lineArr.getInt(2)))
+                                "b" -> add(MushafLayoutLine.Basmala(lineNo, lineArr.getInt(2)))
+                                is Number -> {
+                                    val widthUnits = second.toInt()
+                                    val runs = buildList<MushafWordRun>(lineArr.length() - 2) {
+                                        for (r in 2 until lineArr.length()) {
+                                            val runArr = lineArr.getJSONArray(r)
+                                            val sNum = runArr.getInt(0)
+                                            val aNum = runArr.getInt(1)
+                                            val firstWord = runArr.getInt(2)
+                                            val glyphs = buildList<String>(runArr.length() - 3) {
+                                                for (g in 3 until runArr.length()) {
+                                                    add(runArr.getString(g))
+                                                }
+                                            }
+                                            add(MushafWordRun(sNum, aNum, firstWord, glyphs))
+                                        }
+                                    }
+                                    add(MushafLayoutLine.TextLine(lineNo, widthUnits, runs))
+                                }
+                            }
+                        }
+                    }
+                    add(lines)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun getAyah(surahNumber: Int, ayahNumber: Int): Pair<QuranSurah, QuranSurahAyah>? {
+        val surah = getSurah(surahNumber) ?: return null
+        val ayah = surah.ayahs.firstOrNull { it.numberInSurah == ayahNumber } ?: return null
+        return surah to ayah
+    }
+
     fun saveBookmark(surah: QuranSurah, ayah: QuranSurahAyah) {
         val prevPage = prefs.getInt(KEY_BM_PAGE, 1)
         prefs.edit()
@@ -281,6 +382,122 @@ class QuranRepository private constructor(private val context: Context) {
         if (ayah.page > prevPage) {
             addPagesReadToday(ayah.page - prevPage)
         }
+    }
+
+    fun savePageProgress(pageNumber: Int): QuranBookmark {
+        val p = pageNumber.coerceIn(1, TOTAL_PAGES)
+        val pageData = getMushafPage(p)
+        val first = pageData?.items?.firstOrNull()
+        if (first != null) {
+            saveBookmark(first.surah, first.ayah)
+        } else {
+            prefs.edit().putInt(KEY_BM_PAGE, p).apply()
+        }
+        return readBookmark()
+    }
+
+    fun readSavedBookmarks(): List<QuranSavedBookmark> {
+        val raw = prefs.getString(KEY_SAVED_BOOKMARKS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        QuranSavedBookmark(
+                            id = o.optString("id", "${o.optInt("p")}:${o.optInt("s")}:${o.optInt("a")}"),
+                            surahNumber = o.optInt("s", 1).coerceIn(1, 114),
+                            ayahNumber = o.optInt("a", 1).coerceAtLeast(1),
+                            page = o.optInt("p", 1).coerceIn(1, TOTAL_PAGES),
+                            juz = o.optInt("j", 1).coerceIn(1, 30),
+                            surahNameAr = o.optString("ar", ""),
+                            surahNameEn = o.optString("en", ""),
+                            createdAtMillis = o.optLong("t", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }.sortedByDescending { it.createdAtMillis }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun writeSavedBookmarks(list: List<QuranSavedBookmark>) {
+        val arr = JSONArray()
+        list.take(50).forEach { bm ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", bm.id)
+                    put("s", bm.surahNumber)
+                    put("a", bm.ayahNumber)
+                    put("p", bm.page)
+                    put("j", bm.juz)
+                    put("ar", bm.surahNameAr)
+                    put("en", bm.surahNameEn)
+                    put("t", bm.createdAtMillis)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_SAVED_BOOKMARKS, arr.toString()).apply()
+    }
+
+    fun toggleSavedBookmark(
+        surahNumber: Int,
+        ayahNumber: Int,
+        page: Int,
+        juz: Int,
+        surahNameAr: String,
+        surahNameEn: String
+    ): Boolean {
+        val current = readSavedBookmarks().toMutableList()
+        val id = "$page:$surahNumber:$ayahNumber"
+        val existingIdx = current.indexOfFirst { it.id == id }
+        return if (existingIdx >= 0) {
+            current.removeAt(existingIdx)
+            writeSavedBookmarks(current)
+            false
+        } else {
+            current.add(
+                0,
+                QuranSavedBookmark(
+                    id = id,
+                    surahNumber = surahNumber,
+                    ayahNumber = ayahNumber,
+                    page = page.coerceIn(1, TOTAL_PAGES),
+                    juz = juz.coerceIn(1, 30),
+                    surahNameAr = surahNameAr,
+                    surahNameEn = surahNameEn,
+                    createdAtMillis = System.currentTimeMillis()
+                )
+            )
+            writeSavedBookmarks(current)
+            true
+        }
+    }
+
+    fun togglePageBookmark(pageNumber: Int): Boolean {
+        val p = pageNumber.coerceIn(1, TOTAL_PAGES)
+        val current = readSavedBookmarks().toMutableList()
+        val existingOnPage = current.filter { it.page == p }
+        return if (existingOnPage.isNotEmpty()) {
+            current.removeAll { it.page == p }
+            writeSavedBookmarks(current)
+            false
+        } else {
+            val pageData = getMushafPage(p)
+            val first = pageData?.items?.firstOrNull()
+            val sNum = first?.surah?.number ?: 1
+            val aNum = first?.ayah?.numberInSurah ?: 1
+            val juz = pageData?.juz ?: 1
+            val nameAr = first?.surah?.nameAr ?: ""
+            val nameEn = first?.surah?.nameEn ?: ""
+            toggleSavedBookmark(sNum, aNum, p, juz, nameAr, nameEn)
+        }
+    }
+
+    fun removeSavedBookmark(id: String) {
+        val current = readSavedBookmarks().filterNot { it.id == id }
+        writeSavedBookmarks(current)
     }
 
     fun readPagesReadToday(): Int {
@@ -340,15 +557,19 @@ class QuranRepository private constructor(private val context: Context) {
         Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
 
     fun readConfig(): QuranWirdConfig {
-        val modeName = prefs.getString(KEY_READER_MODE, QuranReaderMode.THEME.name)
-        val mode = QuranReaderMode.entries.firstOrNull { it.name == modeName } ?: QuranReaderMode.THEME
+        val modeName = prefs.getString(KEY_READER_MODE, QuranReaderMode.CREAM.name)
+        val mode = when (modeName) {
+            "THEME" -> QuranReaderMode.DARK
+            else -> QuranReaderMode.entries.firstOrNull { it.name == modeName } ?: QuranReaderMode.CREAM
+        }
         return QuranWirdConfig(
             dailyPagesGoal = prefs.getInt(KEY_DAILY_PAGES, 4).coerceIn(1, 40),
             khatmaDaysGoal = prefs.getInt(KEY_KHATMA_DAYS, 30).coerceIn(7, 365),
             fontSizeSp = prefs.getFloat(KEY_FONT_SIZE, 22f).coerceIn(16f, 34f),
             readerMode = mode,
             dailyWirdReminderEnabled = prefs.getBoolean(KEY_WIRD_REMINDER, false),
-            fridayKahfReminderEnabled = prefs.getBoolean(KEY_FRIDAY_KAHF_REMINDER, false)
+            fridayKahfReminderEnabled = prefs.getBoolean(KEY_FRIDAY_KAHF_REMINDER, false),
+            keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true)
         )
     }
 
@@ -360,6 +581,7 @@ class QuranRepository private constructor(private val context: Context) {
             .putString(KEY_READER_MODE, config.readerMode.name)
             .putBoolean(KEY_WIRD_REMINDER, config.dailyWirdReminderEnabled)
             .putBoolean(KEY_FRIDAY_KAHF_REMINDER, config.fridayKahfReminderEnabled)
+            .putBoolean(KEY_KEEP_SCREEN_ON, config.keepScreenOn)
             .apply()
     }
 
@@ -374,6 +596,7 @@ class QuranRepository private constructor(private val context: Context) {
         private const val KEY_BM_JUZ = "bm_juz"
         private const val KEY_BM_NAME_AR = "bm_name_ar"
         private const val KEY_BM_NAME_EN = "bm_name_en"
+        private const val KEY_SAVED_BOOKMARKS = "saved_bookmarks_json"
         private const val KEY_PAGES_DAY = "pages_day"
         private const val KEY_PAGES_TODAY = "pages_today"
         private const val KEY_WIRD_DONE_DAY = "wird_done_day"
@@ -383,6 +606,7 @@ class QuranRepository private constructor(private val context: Context) {
         private const val KEY_READER_MODE = "reader_mode"
         private const val KEY_WIRD_REMINDER = "daily_wird_reminder"
         private const val KEY_FRIDAY_KAHF_REMINDER = "friday_kahf_reminder"
+        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
 
         @Volatile
         private var instance: QuranRepository? = null

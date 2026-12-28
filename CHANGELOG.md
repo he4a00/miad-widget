@@ -1,5 +1,11 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v16.2.0 (2026-12-28) — Authentic King Fahd 15-Line Madinah Mushaf (Ayah Style)
+- **Official 15-Line King Fahd Complex Madinah Mushaf:** Every page (1–604) now renders with authentic **QCF V1 (Uthman Taha calligraphy)**, exact 15-line page layout (and ornate framed 8-line opening pages for Al-Fatiha & Al-Baqarah), calligraphic **Thuluth Surah Cartouche Headers**, and authentic **King Fahd Basmala** — matching dedicated apps like Ayah.
+- **Smart Local Cache + 1-Tap Offline Pack:** Keeps the APK light (~4 MB). Pages 1 & 2 work offline immediately; every other page downloads automatically (~100 KB), caches permanently, prefetches adjacent pages silently, plus a 1-tap **"تحميل المصحف كاملاً للأوفلاين (٦٠٤ صفحة)"** downloader.
+- **True Arabic Book Swiping & 4 Ayah Themes:** Natural right-to-left Mushaf page turns (swipe right for next page), plus **Mushaf Paper · Warm Sepia · Calm Dark · Pure OLED**.
+- **Ayah-App Touches:** Tap any ayah to highlight it seamlessly across lines with a compact floating quick bar (**Tafsir Al-Muyassar · Bookmark · Copy · Share**), classic crimson **Bookmark Ribbon**, **Multiple Bookmarks**, **Quick Jump Index (Surah / Juz / Page)**, auto-save last page, and automatic **Keep Screen On** while reading.
+
 ## v16.1.0 (2026-12-28) — Authentic 604-Page Mushaf & Quran Studio
 - **True 604-Page Paginated Mushaf Reader:** Swipe page-by-page across the complete Mushaf in authentic **Amiri Regular** calligraphic script with justified continuous flow, inline ayah markers (`۝١`), delicate Surah header frames, and duplicate Bismillah prefix stripped from ayah 1.
 - **Distraction-Free Full-Screen Reading:** The bottom 5-tab dock automatically hides while reading. Tap the page to reveal minimal controls (`Back`, `A− / A+`, **Theme / Warm Sepia / Pure OLED**, **Page Jump 1–604 slider**, and Bookmark page).
