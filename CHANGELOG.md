@@ -1,5 +1,13 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v16.0.0 (2026-12-28) — Quran Reader & Daily Wird (`القرآن`)
+- **5th Bottom Tab (`القرآن`):** Dedicated standalone Quran category in the floating glass dock with a balanced 5-tab layout.
+- **100% Offline Full Quran + Tafsir Al-Muyassar:** All 114 Surahs (6,236 Ayahs) + full Arabic Tafsir Al-Muyassar bundled right inside the APK in compact gzipped format (~814 KB total!).
+- **Serene Surah Reader:** IBM Plex Sans Arabic typography, persistent `A− / A+` font size, 3 reader modes (**Theme · Warm Sepia Paper · Pure OLED Black**), and tap-any-ayah action sheet (**Bookmark · Tafsir Al-Muyassar · Copy · Share Poster Card**).
+- **Daily Wird & Khatma Planner:** Tracks last stop point, Khatma completion %, estimated days left, 1-tap `أتممت وردي` synced with the 30-day heatmap, Friday Surah Al-Kahf banner, and full offline Ayah text search.
+- **New 5th Home Screen Widget (`ورد القرآن اليومي` 4×2):** Shows Khatma progress bar, last bookmarked Surah/Ayah, and 1-tap Resume Reading.
+- **Gentle Reminders:** Optional daily unread Wird nudge (9:00 PM) and Friday Surah Al-Kahf reminder (10:00 AM).
+
 ## v15.0.0 (2026-12-27) — Daily Living Companion
 - **OLED StandBy / Nightstand Mode (`وضع السكون الليلي`):** Full-screen true-black (`#000000`) bedside display with subtle burn-in pixel drift, large IBM Plex clock, live Next Prayer, active Countdown, Today's Intention, and zero-bloat procedural **Ambient Soundscapes** (Soft Rain, Night Wind, Warm Brown Noise).
 - **Daily 1-Line Intention (`نية / تركيز اليوم`):** One calm daily priority pill on the Countdown screen that resets automatically at midnight and mirrors into OLED StandBy.

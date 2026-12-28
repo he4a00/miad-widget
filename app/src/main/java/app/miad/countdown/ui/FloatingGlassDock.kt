@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ enum class MainTab(
     COUNTDOWN(Icons.Rounded.Schedule, "ميعاد", "Miad"),
     WEATHER(Icons.Rounded.Cloud, "الطقس", "Weather"),
     PRAYER(Icons.Rounded.Explore, "الصلاة", "Prayer"),
+    QURAN(Icons.Rounded.MenuBook, "القرآن", "Quran"),
     ADHKAR(Icons.Rounded.AutoAwesome, "أذكار", "Adhkar")
 }
 
@@ -73,7 +75,7 @@ fun FloatingGlassDock(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -82,13 +84,13 @@ fun FloatingGlassDock(
                 .clip(RoundedCornerShape(100.dp))
                 .background(dockBg)
                 .border(1.dp, dockBorder, RoundedCornerShape(100.dp))
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 5.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainTab.entries.forEach { tab ->
                 val selected = tab == activeTab
-                Row(
+                androidx.compose.foundation.layout.Column(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(100.dp))
@@ -107,27 +109,26 @@ fun FloatingGlassDock(
                                 onSelect(tab)
                             }
                         }
-                        .padding(vertical = 9.dp, horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = if (isArabic) tab.labelAr else tab.labelEn,
                         tint = if (selected) accent else inactiveInk,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                     Text(
                         text = if (isArabic) tab.labelAr else tab.labelEn,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         ),
                         color = if (selected) activeInk else inactiveInk,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 3.dp)
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
             }

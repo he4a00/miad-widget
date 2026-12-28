@@ -105,6 +105,19 @@
                 android:resource="@xml/miad_glance_widget_info" />
         </receiver>
 
+        <!-- Daily Quran Wird 4x2 Home Screen Widget -->
+        <receiver
+            android:name=".widget.MiadQuranWirdWidgetProvider"
+            android:exported="true"
+            android:label="@string/quran_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miad_quran_widget_info" />
+        </receiver>
+
         <receiver
             android:name=".receiver.SystemEventReceiver"
             android:exported="true">

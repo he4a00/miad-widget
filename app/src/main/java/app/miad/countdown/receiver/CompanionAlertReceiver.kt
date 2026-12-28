@@ -94,6 +94,30 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                 val notifId = 7300 + ((System.currentTimeMillis() / 1000L) % 50L).toInt()
                 showNotification(context, notifId, title, body, MainActivity.DEST_ADHKAR)
             }
+
+            CompanionAlertScheduler.KIND_QURAN_WIRD -> {
+                val qRepo = app.miad.countdown.data.QuranRepository.getInstance(context)
+                if (!qRepo.isWirdCompletedToday()) {
+                    val bm = qRepo.readBookmark()
+                    val title = if (isArabic) "لا تنسَ وردك اليوم 📖" else "Daily Quran Wird 📖"
+                    val body = if (isArabic) {
+                        "توقفت عند ${bm.surahNameAr} · آية ${bm.ayahNumber}"
+                    } else {
+                        "Resume at ${bm.surahNameEn} · Ayah ${bm.ayahNumber}"
+                    }
+                    showNotification(context, 7401, title, body, MainActivity.DEST_QURAN)
+                }
+            }
+
+            CompanionAlertScheduler.KIND_FRIDAY_KAHF -> {
+                val title = if (isArabic) "نور الجمعة · سورة الكهف 🌙" else "Friday Light · Surah Al-Kahf"
+                val body = if (isArabic) {
+                    "«مَنْ قَرَأَ سُورَةَ الْكَهْفِ فِي يَوْمِ الْجُمُعَةِ أَضَاءَ لَهُ مِنَ النُّورِ مَا بَيْنَ الْجُمُعَتَيْنِ»"
+                } else {
+                    "Tap to read Surah Al-Kahf offline in Miad"
+                }
+                showNotification(context, 7402, title, body, MainActivity.DEST_QURAN)
+            }
         }
 
         // Reschedule next occurrence cleanly

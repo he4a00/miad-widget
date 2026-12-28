@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private var startDestination by mutableStateOf(DEST_COUNTDOWN)
     private var focusReaderRequestId by mutableStateOf(0)
+    private var openSurahRequest by mutableStateOf(0)
+    private var openAyahRequest by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +39,8 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_FOCUS_READER, false) == true) {
             focusReaderRequestId++
         }
+        openSurahRequest = intent?.getIntExtra(EXTRA_OPEN_SURAH, 0) ?: 0
+        openAyahRequest = intent?.getIntExtra(EXTRA_OPEN_AYAH, 0) ?: 0
 
         // Offload widget rendering & alarm scheduling off main thread for instant cold start
         val appCtx = applicationContext
@@ -47,6 +51,7 @@ class MainActivity : ComponentActivity() {
             MiadWeatherWidgetProvider.updateAllWidgets(appCtx)
             MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
             MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
+            app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
             WeatherAlertScheduler.scheduleWeatherRefresh(appCtx)
             WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
             CompanionAlertScheduler.rescheduleAll(appCtx)
@@ -63,7 +68,9 @@ class MainActivity : ComponentActivity() {
             ) {
                 MiadApp(
                     initialDestination = startDestination,
-                    focusReaderRequestId = focusReaderRequestId
+                    focusReaderRequestId = focusReaderRequestId,
+                    openSurahRequest = openSurahRequest,
+                    openAyahRequest = openAyahRequest
                 )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showSplash,
@@ -119,6 +126,8 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_FOCUS_READER, false)) {
             focusReaderRequestId++
         }
+        openSurahRequest = intent.getIntExtra(EXTRA_OPEN_SURAH, 0)
+        openAyahRequest = intent.getIntExtra(EXTRA_OPEN_AYAH, 0)
     }
 
     private fun resolveDestination(intent: Intent?): String {
@@ -131,9 +140,12 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_START_DESTINATION = "start_destination"
         const val EXTRA_OPEN_FOCUS_READER = "open_focus_reader"
+        const val EXTRA_OPEN_SURAH = "open_surah"
+        const val EXTRA_OPEN_AYAH = "open_ayah"
         const val DEST_COUNTDOWN = "countdown"
         const val DEST_WEATHER = "weather"
         const val DEST_PRAYER = "prayer"
+        const val DEST_QURAN = "quran"
         const val DEST_ADHKAR = "adhkar"
     }
 }

@@ -142,7 +142,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private enum class AppRoute { COUNTDOWN, WEATHER, PRAYER, ADHKAR, STUDIO }
+private enum class AppRoute { COUNTDOWN, WEATHER, PRAYER, QURAN, ADHKAR, STUDIO }
 
 private enum class StudioScope { COUNTDOWN, WEATHER, PRAYER, ADHKAR }
 
@@ -175,7 +175,9 @@ private val StudioInk = Color(0xFFFAFAFA)
 @Composable
 fun MiadApp(
     initialDestination: String = MainActivity.DEST_COUNTDOWN,
-    focusReaderRequestId: Int = 0
+    focusReaderRequestId: Int = 0,
+    openSurahRequest: Int = 0,
+    openAyahRequest: Int = 0
 ) {
     val context = LocalContext.current
     val prefs = remember { MiadPreferences.getInstance(context) }
@@ -189,6 +191,7 @@ fun MiadApp(
     fun destToRoute(dest: String): AppRoute = when (dest) {
         MainActivity.DEST_WEATHER -> AppRoute.WEATHER
         MainActivity.DEST_PRAYER -> AppRoute.PRAYER
+        MainActivity.DEST_QURAN -> AppRoute.QURAN
         MainActivity.DEST_ADHKAR -> AppRoute.ADHKAR
         else -> AppRoute.COUNTDOWN
     }
@@ -196,8 +199,12 @@ fun MiadApp(
     var route by remember { mutableStateOf(destToRoute(initialDestination)) }
     var studioScope by remember { mutableStateOf(StudioScope.COUNTDOWN) }
 
-    LaunchedEffect(initialDestination, focusReaderRequestId) {
-        route = if (focusReaderRequestId > 0) AppRoute.ADHKAR else destToRoute(initialDestination)
+    LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest) {
+        route = when {
+            focusReaderRequestId > 0 -> AppRoute.ADHKAR
+            openSurahRequest in 1..114 -> AppRoute.QURAN
+            else -> destToRoute(initialDestination)
+        }
     }
 
     val palette = remember(config.theme) { config.theme.resolvePalette(context) }
@@ -238,6 +245,15 @@ fun MiadApp(
                                 route = AppRoute.STUDIO
                             }
                         )
+                        AppRoute.QURAN -> QuranScreen(
+                            config = config,
+                            openSurahRequest = openSurahRequest,
+                            openAyahRequest = openAyahRequest,
+                            onOpenStudio = {
+                                studioScope = StudioScope.COUNTDOWN
+                                route = AppRoute.STUDIO
+                            }
+                        )
                         AppRoute.ADHKAR -> AdhkarScreen(
                             config = config,
                             focusReaderRequestId = focusReaderRequestId,
@@ -265,6 +281,7 @@ fun MiadApp(
                                     MiadWeatherWidgetProvider.updateAllWidgets(appCtx)
                                     MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
                                     MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
+                                    app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
                                     WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
                                     CompanionAlertScheduler.rescheduleAll(appCtx)
                                 }
@@ -283,6 +300,7 @@ fun MiadApp(
                                     MiadWeatherWidgetProvider.updateAllWidgets(appCtx)
                                     MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
                                     MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
+                                    app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
                                     WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
                                     CompanionAlertScheduler.rescheduleAll(appCtx)
                                 }
@@ -300,11 +318,12 @@ fun MiadApp(
                     }
                 }
 
-                // Unified Floating Glass Bottom Dock across the 4 main sanctuary screens
+                // Unified Floating Glass Bottom Dock across the 5 main sanctuary screens
                 if (route != AppRoute.STUDIO) {
                     val activeTab = when (route) {
                         AppRoute.WEATHER -> MainTab.WEATHER
                         AppRoute.PRAYER -> MainTab.PRAYER
+                        AppRoute.QURAN -> MainTab.QURAN
                         AppRoute.ADHKAR -> MainTab.ADHKAR
                         else -> MainTab.COUNTDOWN
                     }
@@ -318,6 +337,7 @@ fun MiadApp(
                                 MainTab.COUNTDOWN -> AppRoute.COUNTDOWN
                                 MainTab.WEATHER -> AppRoute.WEATHER
                                 MainTab.PRAYER -> AppRoute.PRAYER
+                                MainTab.QURAN -> AppRoute.QURAN
                                 MainTab.ADHKAR -> AppRoute.ADHKAR
                             }
                         },
