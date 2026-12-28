@@ -19,16 +19,21 @@ object CompanionAlertScheduler {
     const val KIND_MORNING_BRIEF = "morning_brief"
     const val KIND_EVENING_BRIEF = "evening_brief"
     const val KIND_PRAYER = "prayer_reminder"
+    const val KIND_PRE_PRAYER = "pre_prayer_reminder"
     const val KIND_AYAH = "daily_ayah"
     const val KIND_QURAN_WIRD = "quran_wird"
     const val KIND_FRIDAY_KAHF = "friday_kahf"
+    const val KIND_FASTING = "sunnah_fasting"
+    const val ACTION_STOP_ADHAN = "app.miad.countdown.ACTION_STOP_ADHAN"
 
     private const val REQ_MORNING = 7101
     private const val REQ_EVENING = 7102
     private const val REQ_PRAYER_BASE = 7200
+    private const val REQ_PRE_PRAYER_BASE = 7250
     private const val REQ_AYAH_BASE = 7300
     private const val REQ_QURAN_WIRD = 7401
     private const val REQ_FRIDAY_KAHF = 7402
+    private const val REQ_FASTING = 7410
 
     fun rescheduleAll(context: Context) {
         val prayerConfig = PrayerRepository.getInstance(context).readConfig()
@@ -71,22 +76,32 @@ object CompanionAlertScheduler {
             cancelAlarm(context, REQ_EVENING)
         }
 
-        // 3. Optional Prayer Reminders (off by default, per-prayer chips)
+        // 3. Prayer Adhan + Optional Pre-Prayer Reminders (per-prayer toggles)
         val obligatory = PrayerName.entries.filter { it.isObligatory }
+        val preOffsetMs = prayerConfig.prePrayerMinutes.coerceIn(0, 30) * 60_000L
         obligatory.forEachIndexed { idx, prayer ->
             val reqCode = REQ_PRAYER_BASE + idx
+            val preReqCode = REQ_PRE_PRAYER_BASE + idx
             if (prayerConfig.isPrayerReminderEnabled(prayer)) {
                 val todayTime = schedule.entryFor(prayer)?.epochMillis
-                val triggerAt = if (todayTime != null && todayTime > now + 30_000L) {
-                    todayTime
-                } else {
-                    tomorrowSchedule.entryFor(prayer)?.epochMillis
-                }
+                val tomorrowTime = tomorrowSchedule.entryFor(prayer)?.epochMillis
+                val triggerAt = if (todayTime != null && todayTime > now + 30_000L) todayTime else tomorrowTime
                 if (triggerAt != null) {
                     scheduleOneShot(context, reqCode, triggerAt, KIND_PRAYER, prayer.name)
                 }
+                if (preOffsetMs > 0L) {
+                    val todayPre = todayTime?.minus(preOffsetMs)
+                    val tomorrowPre = tomorrowTime?.minus(preOffsetMs)
+                    val preTrigger = if (todayPre != null && todayPre > now + 30_000L) todayPre else tomorrowPre
+                    if (preTrigger != null) {
+                        scheduleOneShot(context, preReqCode, preTrigger, KIND_PRE_PRAYER, prayer.name)
+                    }
+                } else {
+                    cancelAlarm(context, preReqCode)
+                }
             } else {
                 cancelAlarm(context, reqCode)
+                cancelAlarm(context, preReqCode)
             }
         }
 
@@ -145,6 +160,23 @@ object CompanionAlertScheduler {
             scheduleOneShot(context, REQ_FRIDAY_KAHF, cal.timeInMillis, KIND_FRIDAY_KAHF, null)
         } else {
             cancelAlarm(context, REQ_FRIDAY_KAHF)
+        }
+
+        // 6. Sunnah Fasting Evening Reminder (8:30 PM — notifies only when tomorrow is Mon/Thu/White Days)
+        if (prayerConfig.fastingRemindersEnabled) {
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = now
+                set(Calendar.HOUR_OF_DAY, 20)
+                set(Calendar.MINUTE, 30)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now + 30_000L) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+            scheduleOneShot(context, REQ_FASTING, cal.timeInMillis, KIND_FASTING, null)
+        } else {
+            cancelAlarm(context, REQ_FASTING)
         }
     }
 

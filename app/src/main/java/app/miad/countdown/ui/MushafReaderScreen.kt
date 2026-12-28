@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Bookmarks
@@ -57,10 +58,17 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -108,17 +116,22 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.res.ResourcesCompat
 import app.miad.countdown.R
+import app.miad.countdown.data.AyahRepeatMode
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.MushafFontManager
 import app.miad.countdown.data.MushafLayoutLine
 import app.miad.countdown.data.NumeralStyle
+import app.miad.countdown.data.QuranAudioEngine
+import app.miad.countdown.data.QuranAudioState
 import app.miad.countdown.data.QuranAyah
 import app.miad.countdown.data.QuranBookmark
 import app.miad.countdown.data.QuranReaderMode
+import app.miad.countdown.data.QuranReciter
 import app.miad.countdown.data.QuranRepository
 import app.miad.countdown.data.QuranSavedBookmark
 import app.miad.countdown.data.QuranWirdConfig
+import app.miad.countdown.data.SleepTimerMode
 import app.miad.countdown.widget.PosterCardExporter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -239,6 +252,8 @@ fun MushafReaderScreen(
     val isArabic = config.isArabic
     val fontManager = remember { MushafFontManager.getInstance(context) }
     val downloadState by fontManager.downloadState.collectAsState()
+    LaunchedEffect(Unit) { QuranAudioEngine.init(context) }
+    val audioState by QuranAudioEngine.state.collectAsState()
 
     val bsmlTypeface = remember { ResourcesCompat.getFont(context, R.font.qcf_bsml) }
     val surahNameTypeface = remember { ResourcesCompat.getFont(context, R.font.qcf_sura_names) }
@@ -263,10 +278,18 @@ fun MushafReaderScreen(
     var tafsirAyah by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var showBookmarksSheet by remember { mutableStateOf(false) }
     var showJumpIndex by remember { mutableStateOf(false) }
+    var showReciterDialog by remember { mutableStateOf(false) }
     var savedBookmarks by remember { mutableStateOf(repo.readSavedBookmarks()) }
     var sliderPage by remember(currentPage) { mutableFloatStateOf(currentPage.toFloat()) }
 
     val pal = remember(wirdConfig.readerMode) { resolveMushafPalette(wirdConfig.readerMode) }
+
+    // Auto-turn Mushaf page seamlessly as recitation advances across pages!
+    LaunchedEffect(audioState.pageNumber, audioState.isActive) {
+        if (audioState.isActive && audioState.pageNumber in 1..QuranRepository.TOTAL_PAGES && audioState.pageNumber != currentPage) {
+            pagerState.animateScrollToPage(audioState.pageNumber - 1)
+        }
+    }
 
     // Auto-save last read page + prefetch adjacent QCF fonts silently
     LaunchedEffect(currentPage) {
@@ -280,6 +303,7 @@ fun MushafReaderScreen(
     BackHandler {
         when {
             tafsirAyah != null -> tafsirAyah = null
+            showReciterDialog -> showReciterDialog = false
             showBookmarksSheet -> showBookmarksSheet = false
             showJumpIndex -> showJumpIndex = false
             selectedAyah != null -> selectedAyah = null
@@ -311,6 +335,9 @@ fun MushafReaderScreen(
                 val pageHasBookmark = remember(savedBookmarks, pageNum) {
                     savedBookmarks.any { it.page == pageNum }
                 }
+                val recitingHere = if (audioState.isActive && audioState.pageNumber == pageNum) {
+                    audioState.surahNumber to audioState.ayahNumber
+                } else null
 
                 MushafSinglePageView(
                     pageNumber = pageNum,
@@ -321,6 +348,7 @@ fun MushafReaderScreen(
                     bsmlTypeface = bsmlTypeface,
                     surahNameTypeface = surahNameTypeface,
                     selectedAyah = if (pageNum == currentPage) selectedAyah else null,
+                    recitingAyah = recitingHere,
                     hasBookmarkRibbon = pageHasBookmark,
                     isArabic = isArabic,
                     onTapAyah = { sNum, aNum ->
@@ -380,6 +408,11 @@ fun MushafReaderScreen(
                         isBookmarked = isAyahBm,
                         palette = pal,
                         isArabic = isArabic,
+                        onPlay = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            QuranAudioEngine.playAyah(context, surah.number, ayah.numberInSurah)
+                            selectedAyah = null
+                        },
                         onTafsir = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             tafsirAyah = activeSel
@@ -438,6 +471,40 @@ fun MushafReaderScreen(
                     )
                 }
             }
+        }
+
+        // Floating Quran Audio Recitation Bar at bottom of Mushaf
+        AnimatedVisibility(
+            visible = audioState.isActive && !showControls && selectedAyah == null,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            MushafAudioBar(
+                audioState = audioState,
+                palette = pal,
+                isArabic = isArabic,
+                onOpenReciters = { showReciterDialog = true },
+                onTogglePlay = { QuranAudioEngine.togglePlayPause(context) },
+                onPrev = { QuranAudioEngine.prevAyah(context) },
+                onNext = { QuranAudioEngine.nextAyah(context) },
+                onCycleRepeat = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    QuranAudioEngine.cycleRepeatMode()
+                },
+                onCycleSpeed = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    QuranAudioEngine.cycleSpeed(context)
+                },
+                onCycleSleep = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    QuranAudioEngine.cycleSleepTimer()
+                },
+                onClose = { QuranAudioEngine.stopAndClose(context) }
+            )
         }
 
         // Expandable Top Controls Overlay
@@ -500,6 +567,37 @@ fun MushafReaderScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // Start/Toggle Audio Recitation from current page
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (audioState.isActive) Color(0xFF15803D)
+                                    else pal.gold.copy(alpha = 0.13f)
+                                )
+                                .border(1.dp, pal.chromeBorder, CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (audioState.isActive) {
+                                        showControls = false
+                                    } else {
+                                        val first = currentPageData?.items?.firstOrNull()
+                                        if (first != null) {
+                                            QuranAudioEngine.playAyah(context, first.surah.number, first.ayah.numberInSurah)
+                                            showControls = false
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Headphones,
+                                contentDescription = "Recitation",
+                                tint = if (audioState.isActive) Color.White else pal.chromeText,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                         // Quick Jump Index (Surahs / Juz / Page)
                         OverlayIconPill(
                             icon = Icons.Rounded.ViewList,
@@ -865,6 +963,23 @@ fun MushafReaderScreen(
             onDismiss = { showJumpIndex = false }
         )
     }
+
+    // 5-Reciter Picker & Offline Surah Download Dialog
+    if (showReciterDialog) {
+        MushafReciterPickerDialog(
+            audioState = audioState,
+            palette = pal,
+            isArabic = isArabic,
+            onSelectReciter = { reciter ->
+                QuranAudioEngine.selectReciter(context, reciter)
+                showReciterDialog = false
+            },
+            onDownloadCurrentSurah = {
+                QuranAudioEngine.downloadSurahOffline(context, audioState.surahNumber)
+            },
+            onDismiss = { showReciterDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -877,6 +992,7 @@ private fun MushafSinglePageView(
     bsmlTypeface: Typeface?,
     surahNameTypeface: Typeface?,
     selectedAyah: Pair<Int, Int>?,
+    recitingAyah: Pair<Int, Int>?,
     hasBookmarkRibbon: Boolean,
     isArabic: Boolean,
     onTapAyah: (Int, Int) -> Unit,
@@ -963,6 +1079,7 @@ private fun MushafSinglePageView(
                         surahNameTypeface = surahNameTypeface,
                         palette = palette,
                         selectedAyah = selectedAyah,
+                        recitingAyah = recitingAyah,
                         hitBoxesOut = hitBoxes,
                         onTapAyah = onTapAyah,
                         onTapEmpty = onTapEmpty,
@@ -1124,6 +1241,7 @@ private fun MushafPageCanvas(
     surahNameTypeface: Typeface?,
     palette: MushafPalette,
     selectedAyah: Pair<Int, Int>?,
+    recitingAyah: Pair<Int, Int>?,
     hitBoxesOut: MutableList<AyahHitBox>,
     onTapAyah: (Int, Int) -> Unit,
     onTapEmpty: () -> Unit,
@@ -1134,6 +1252,7 @@ private fun MushafPageCanvas(
     val headerFillArgb = palette.headerFill.toArgb()
     val headerTextArgb = palette.headerText.toArgb()
     val highlightArgb = palette.highlight.toArgb()
+    val recitingHighlightArgb = if (palette.isDark) Color(0x4022C55E).toArgb() else Color(0x3216A34A).toArgb()
 
     Canvas(
         modifier = modifier.pointerInput(pageNumber, layoutLines) {
@@ -1348,7 +1467,13 @@ private fun MushafPageCanvas(
                             cursorX = (w / 2f) + (totalW / 2f)
                         }
 
-                        // Pass 1: Compute word rects & draw continuous merged highlight per selected ayah on this line
+                        // Pass 1: Compute word rects & draw continuous merged highlight for reciting or selected ayah
+                        val recitingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = recitingHighlightArgb
+                            style = Paint.Style.FILL
+                        }
+                        val activeTarget = selectedAyah ?: recitingAyah
+                        val activePaint = if (selectedAyah != null) highlightPaint else recitingPaint
                         val wordLefts = FloatArray(wordItems.size)
                         val lineHighlightTop = slotTop + slotH * 0.06f
                         val lineHighlightBot = slotTop + slotH * 0.94f
@@ -1364,7 +1489,7 @@ private fun MushafPageCanvas(
                             val rect = RectF(leftX, lineHighlightTop, cursorX, lineHighlightBot)
                             hitBoxesOut.add(AyahHitBox(sNum, aNum, rect))
 
-                            if (selectedAyah != null && selectedAyah.first == sNum && selectedAyah.second == aNum) {
+                            if (activeTarget != null && activeTarget.first == sNum && activeTarget.second == aNum) {
                                 if (!hasHl) {
                                     hlRight = cursorX
                                     hasHl = true
@@ -1375,7 +1500,7 @@ private fun MushafPageCanvas(
                                     RectF(hlLeft - 3.dp.toPx(), lineHighlightTop, hlRight + 3.dp.toPx(), lineHighlightBot),
                                     7.dp.toPx(),
                                     7.dp.toPx(),
-                                    highlightPaint
+                                    activePaint
                                 )
                                 hasHl = false
                             }
@@ -1386,7 +1511,7 @@ private fun MushafPageCanvas(
                                 RectF(hlLeft - 3.dp.toPx(), lineHighlightTop, hlRight + 3.dp.toPx(), lineHighlightBot),
                                 7.dp.toPx(),
                                 7.dp.toPx(),
-                                highlightPaint
+                                activePaint
                             )
                         }
 
@@ -1470,6 +1595,7 @@ private fun AyahFloatingActionBar(
     isBookmarked: Boolean,
     palette: MushafPalette,
     isArabic: Boolean,
+    onPlay: () -> Unit,
     onTafsir: () -> Unit,
     onBookmark: () -> Unit,
     onCopy: () -> Unit,
@@ -1483,7 +1609,7 @@ private fun AyahFloatingActionBar(
             .clip(RoundedCornerShape(22.dp))
             .background(palette.chromeBg)
             .border(1.dp, palette.gold.copy(alpha = 0.38f), RoundedCornerShape(22.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
@@ -1508,8 +1634,16 @@ private fun AyahFloatingActionBar(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            QuickAyahButton(
+                icon = Icons.Rounded.PlayArrow,
+                label = if (isArabic) "استماع" else "Play",
+                tint = Color(0xFF22C55E),
+                palette = palette,
+                modifier = Modifier.weight(1f),
+                onClick = onPlay
+            )
             QuickAyahButton(
                 icon = Icons.Rounded.MenuBook,
                 label = if (isArabic) "التفسير" else "Tafsir",
@@ -1542,6 +1676,309 @@ private fun AyahFloatingActionBar(
                 modifier = Modifier.weight(1f),
                 onClick = onShare
             )
+        }
+    }
+}
+
+@Composable
+private fun MushafAudioBar(
+    audioState: QuranAudioState,
+    palette: MushafPalette,
+    isArabic: Boolean,
+    onOpenReciters: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onCycleSleep: () -> Unit,
+    onClose: () -> Unit
+) {
+    val speedLabel = when {
+        kotlin.math.abs(audioState.speed - 0.75f) < 0.05f -> "0.75×"
+        kotlin.math.abs(audioState.speed - 1.25f) < 0.05f -> "1.25×"
+        kotlin.math.abs(audioState.speed - 1.5f) < 0.05f -> "1.5×"
+        else -> "1×"
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(16.dp, RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(palette.chromeBg)
+            .border(1.dp, palette.gold.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Row 1: Reciter pill + Surah/Ayah + Close
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(palette.gold.copy(alpha = 0.12f))
+                    .clickable(onClick = onOpenReciters)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Rounded.Headphones, contentDescription = null, tint = palette.gold, modifier = Modifier.size(14.dp))
+                Text(
+                    text = if (isArabic) "${audioState.reciter.nameAr} · ${audioState.surahNameAr} (${toArabicIndicDigits(audioState.ayahNumber)})"
+                    else "${audioState.reciter.nameEn} · ${audioState.surahNameEn} (${audioState.ayahNumber})",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.chromeText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                Icons.Rounded.Close,
+                contentDescription = "Close Audio",
+                tint = palette.muted,
+                modifier = Modifier
+                    .size(20.dp)
+                    .clickable(onClick = onClose)
+            )
+        }
+
+        // Row 2: Transport controls + Repeat / Speed / Sleep Timer chips
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(palette.gold.copy(alpha = 0.1f))
+                        .clickable(onClick = onPrev),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Prev", tint = palette.chromeText, modifier = Modifier.size(19.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(palette.gold)
+                        .clickable(onClick = onTogglePlay),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (audioState.isBuffering) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF14120E),
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (audioState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = "Play/Pause",
+                            tint = Color(0xFF14120E),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(palette.gold.copy(alpha = 0.1f))
+                        .clickable(onClick = onNext),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = palette.chromeText, modifier = Modifier.size(19.dp))
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                AudioMiniChip(
+                    icon = Icons.Rounded.Repeat,
+                    label = audioState.repeatMode.labelAr,
+                    active = audioState.repeatMode != AyahRepeatMode.ONCE,
+                    palette = palette,
+                    onClick = onCycleRepeat
+                )
+                AudioMiniChip(
+                    icon = Icons.Rounded.Speed,
+                    label = speedLabel,
+                    active = kotlin.math.abs(audioState.speed - 1.0f) > 0.05f,
+                    palette = palette,
+                    onClick = onCycleSpeed
+                )
+                AudioMiniChip(
+                    icon = Icons.Rounded.Bedtime,
+                    label = if (isArabic) audioState.sleepTimer.labelAr else audioState.sleepTimer.labelEn,
+                    active = audioState.sleepTimer != SleepTimerMode.OFF,
+                    palette = palette,
+                    onClick = onCycleSleep
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioMiniChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    palette: MushafPalette,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(100.dp))
+            .background(if (active) palette.gold.copy(alpha = 0.24f) else palette.muted.copy(alpha = 0.1f))
+            .border(1.dp, if (active) palette.gold else palette.chromeBorder, RoundedCornerShape(100.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = if (active) palette.gold else palette.muted, modifier = Modifier.size(13.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = if (active) palette.chromeText else palette.muted,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun MushafReciterPickerDialog(
+    audioState: QuranAudioState,
+    palette: MushafPalette,
+    isArabic: Boolean,
+    onSelectReciter: (QuranReciter) -> Unit,
+    onDownloadCurrentSurah: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val isDownloadingThis = audioState.downloadingSurah == audioState.surahNumber
+    val isCached = remember(audioState.reciter, audioState.surahNumber, audioState.downloadingSurah) {
+        QuranAudioEngine.isSurahCachedOffline(context, audioState.reciter, audioState.surahNumber)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(palette.chromeBg)
+                .border(1.dp, palette.gold.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) "اختر القارئ" else "Choose Reciter",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = palette.chromeText
+                )
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    tint = palette.muted,
+                    modifier = Modifier.size(22.dp).clickable(onClick = onDismiss)
+                )
+            }
+
+            QuranReciter.entries.forEach { reciter ->
+                val selected = audioState.reciter == reciter
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) palette.gold.copy(alpha = 0.18f) else palette.bg)
+                        .border(1.dp, if (selected) palette.gold else palette.chromeBorder, RoundedCornerShape(14.dp))
+                        .clickable { onSelectReciter(reciter) }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) reciter.nameAr else reciter.nameEn,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = palette.ink
+                    )
+                    if (selected) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.gold, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+
+            HorizontalDivider(color = palette.chromeBorder)
+
+            // 1-Tap Offline Surah Audio Download
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.gold.copy(alpha = 0.13f))
+                    .border(1.dp, palette.gold.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onDownloadCurrentSurah)
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = if (isCached) Icons.Rounded.CloudDone else Icons.Rounded.CloudDownload,
+                    contentDescription = null,
+                    tint = if (isCached) Color(0xFF22C55E) else palette.gold,
+                    modifier = Modifier.size(19.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            isCached ->
+                                if (isArabic) "سورة ${audioState.surahNameAr} محفوظة أوفلاين ✓"
+                                else "Surah ${audioState.surahNameEn} cached offline ✓"
+                            isDownloadingThis ->
+                                if (isArabic) "جاري تحميل سورة ${audioState.surahNameAr} (${audioState.downloadSurahDone}/${audioState.downloadSurahTotal}) · إيقاف"
+                                else "Downloading ${audioState.surahNameEn} (${audioState.downloadSurahDone}/${audioState.downloadSurahTotal}) · Stop"
+                            else ->
+                                if (isArabic) "تحميل سورة ${audioState.surahNameAr} أوفلاين"
+                                else "Download Surah ${audioState.surahNameEn} Offline"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.chromeText
+                    )
+                    if (isDownloadingThis && audioState.downloadSurahTotal > 0) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { audioState.downloadSurahDone.toFloat() / audioState.downloadSurahTotal.toFloat() },
+                            modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)),
+                            color = palette.gold,
+                            trackColor = palette.muted.copy(alpha = 0.2f)
+                        )
+                    }
+                }
+            }
         }
     }
 }

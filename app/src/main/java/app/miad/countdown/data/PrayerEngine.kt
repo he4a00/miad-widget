@@ -74,6 +74,18 @@ enum class PrayerName(
     )
 }
 
+enum class AdhanSound(val labelAr: String, val labelEn: String) {
+    MAKKAH("أذان مكة", "Makkah Adhan"),
+    MADINAH("أذان المدينة", "Madinah Adhan"),
+    CHIME("نغمة هادئة", "Calm Chime"),
+    SILENT("صامت", "Silent");
+
+    companion object {
+        fun fromName(name: String?): AdhanSound =
+            entries.firstOrNull { it.name == name } ?: MAKKAH
+    }
+}
+
 data class PrayerConfig(
     val method: PrayerCalcMethod = PrayerCalcMethod.EGYPT,
     val hanafiAsr: Boolean = false,
@@ -84,7 +96,11 @@ data class PrayerConfig(
     val remindMaghrib: Boolean = true,
     val remindIsha: Boolean = true,
     val morningBriefEnabled: Boolean = true,
-    val eveningBriefEnabled: Boolean = true
+    val eveningBriefEnabled: Boolean = true,
+    val adhanSound: AdhanSound = AdhanSound.MAKKAH,
+    val prePrayerMinutes: Int = 10,
+    val hijriOffsetDays: Int = 0,
+    val fastingRemindersEnabled: Boolean = false
 ) {
     fun isPrayerReminderEnabled(prayer: PrayerName): Boolean {
         if (!remindersEnabled || !prayer.isObligatory) return false
@@ -142,7 +158,11 @@ class PrayerRepository private constructor(context: Context) {
         remindMaghrib = prefs.getBoolean(KEY_REMIND_MAGHRIB, true),
         remindIsha = prefs.getBoolean(KEY_REMIND_ISHA, true),
         morningBriefEnabled = prefs.getBoolean(KEY_MORNING_BRIEF, true),
-        eveningBriefEnabled = prefs.getBoolean(KEY_EVENING_BRIEF, true)
+        eveningBriefEnabled = prefs.getBoolean(KEY_EVENING_BRIEF, true),
+        adhanSound = AdhanSound.fromName(prefs.getString(KEY_ADHAN_SOUND, null)),
+        prePrayerMinutes = prefs.getInt(KEY_PRE_PRAYER_MIN, 10).coerceIn(0, 30),
+        hijriOffsetDays = prefs.getInt(KEY_HIJRI_OFFSET, 0).coerceIn(-2, 2),
+        fastingRemindersEnabled = prefs.getBoolean(KEY_FASTING_REMINDERS, false)
     )
 
     fun saveConfig(config: PrayerConfig) {
@@ -157,6 +177,10 @@ class PrayerRepository private constructor(context: Context) {
             .putBoolean(KEY_REMIND_ISHA, config.remindIsha)
             .putBoolean(KEY_MORNING_BRIEF, config.morningBriefEnabled)
             .putBoolean(KEY_EVENING_BRIEF, config.eveningBriefEnabled)
+            .putString(KEY_ADHAN_SOUND, config.adhanSound.name)
+            .putInt(KEY_PRE_PRAYER_MIN, config.prePrayerMinutes.coerceIn(0, 30))
+            .putInt(KEY_HIJRI_OFFSET, config.hijriOffsetDays.coerceIn(-2, 2))
+            .putBoolean(KEY_FASTING_REMINDERS, config.fastingRemindersEnabled)
             .apply()
     }
 
@@ -172,6 +196,10 @@ class PrayerRepository private constructor(context: Context) {
         private const val KEY_REMIND_ISHA = "remind_isha"
         private const val KEY_MORNING_BRIEF = "morning_brief_enabled"
         private const val KEY_EVENING_BRIEF = "evening_brief_enabled"
+        private const val KEY_ADHAN_SOUND = "adhan_sound"
+        private const val KEY_PRE_PRAYER_MIN = "pre_prayer_minutes"
+        private const val KEY_HIJRI_OFFSET = "hijri_offset_days"
+        private const val KEY_FASTING_REMINDERS = "fasting_reminders_enabled"
 
         @Volatile
         private var instance: PrayerRepository? = null
@@ -256,7 +284,8 @@ object PrayerEngine {
             tomorrowFajr to todayEntries.last().epochMillis
         }
 
-        val (hijriAr, hijriEn) = formatHijriDate(nowMillis)
+        val hijriAr = HijriCalendarHelper.formatHijriAr(nowMillis, config.hijriOffsetDays)
+        val hijriEn = HijriCalendarHelper.formatHijriEn(nowMillis, config.hijriOffsetDays)
         return PrayerSchedule(
             cityName = cityName,
             latitude = latitude,

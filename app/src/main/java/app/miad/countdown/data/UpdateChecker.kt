@@ -1,10 +1,18 @@
 package app.miad.countdown.data
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -17,9 +25,20 @@ data class AppUpdateInfo(
     val isUpdateAvailable: Boolean
 )
 
+data class ApkDownloadProgress(
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L
+) {
+    val progress: Float
+        get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+    val downloadedMb: String get() = String.format(java.util.Locale.US, "%.1f", downloadedBytes / (1024f * 1024f))
+    val totalMb: String get() = if (totalBytes > 0L) String.format(java.util.Locale.US, "%.1f", totalBytes / (1024f * 1024f)) else "?"
+    val percent: Int get() = (progress * 100f).toInt().coerceIn(0, 100)
+}
+
 /**
- * Lightweight, zero-dependency in-app update checker reading `latest.json`
- * from the GitHub `apk` branch, plus post-update release notes state tracking.
+ * Lightweight, zero-dependency in-app update checker & 1-tap APK self-updater
+ * reading `latest.json` from the GitHub `apk` branch.
  */
 object UpdateChecker {
     private const val LATEST_JSON_URL =
@@ -33,9 +52,9 @@ object UpdateChecker {
     fun currentVersionName(context: Context): String {
         return try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            info.versionName ?: "16.4.0"
+            info.versionName ?: "17.0.0"
         } catch (_: Exception) {
-            "16.4.0"
+            "17.0.0"
         }
     }
 
@@ -49,7 +68,7 @@ object UpdateChecker {
                 info.versionCode
             }
         } catch (_: Exception) {
-            27
+            28
         }
     }
 
@@ -81,21 +100,140 @@ object UpdateChecker {
             .apply()
     }
 
+    fun canInstallPackages(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun openInstallPermissionSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }
+        }
+    }
+
+    suspend fun downloadApk(
+        context: Context,
+        apkUrl: String,
+        versionName: String,
+        onProgress: (ApkDownloadProgress) -> Unit
+    ): File? = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "apk_updates").apply { mkdirs() }
+        // Clean old cached APKs
+        dir.listFiles()?.forEach { old -> runCatching { old.delete() } }
+        val target = File(dir, "Miad-v${versionName.replace("[^0-9A-Za-z._-]".toRegex(), "_")}.apk")
+        val tmp = File(dir, "${target.name}.part")
+
+        var conn: HttpURLConnection? = null
+        try {
+            var currentUrl = apkUrl
+            var redirects = 0
+            while (redirects < 6) {
+                val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 12_000
+                    readTimeout = 25_000
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "MiadUpdater/17.0")
+                }
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val loc = c.getHeaderField("Location")
+                    c.disconnect()
+                    if (loc.isNullOrBlank()) return@withContext null
+                    currentUrl = URL(URL(currentUrl), loc).toString()
+                    redirects++
+                } else {
+                    conn = c
+                    break
+                }
+            }
+            val activeConn = conn ?: return@withContext null
+            if (activeConn.responseCode !in 200..299) return@withContext null
+
+            val total = activeConn.contentLengthLong
+            var downloaded = 0L
+            onProgress(ApkDownloadProgress(0L, total))
+
+            activeConn.inputStream.use { input ->
+                FileOutputStream(tmp).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    var lastEmit = 0L
+                    while (true) {
+                        if (!isActive) throw CancellationException()
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        output.write(buf, 0, read)
+                        downloaded += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmit >= 120L || (total > 0 && downloaded >= total)) {
+                            lastEmit = now
+                            onProgress(ApkDownloadProgress(downloaded, total))
+                        }
+                    }
+                    output.flush()
+                }
+            }
+            if (tmp.length() < 100_000L) {
+                tmp.delete()
+                return@withContext null
+            }
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            onProgress(ApkDownloadProgress(target.length(), target.length()))
+            target
+        } catch (ce: CancellationException) {
+            tmp.delete()
+            throw ce
+        } catch (_: Throwable) {
+            tmp.delete()
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        return runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• نافذة تلقائية لعرض ملخص الجديد بعد كل تحديث + تنبيه تلقائي فوري عند توفر إصدار أحدث.",
-            "• أيقونة خط عربي جديدة «ميعاد» بالذهبي والأسود الليلي مع شاشة بداية فخمة بإضاءة ذهبية ناعمة.",
-            "• إشعارات منبثقة (Heads-Up) تظهر أمامك فوراً بخط IBM Plex Sans أكبر وأيقونة أوضح.",
-            "• مصحف المدينة الرسمي ١٥ سطر بخط مجمع الملك فهد (ستايل تطبيق آية) مع تقليب من اليمين لليسار وتحميل أوفلاين.",
-            "• استوديو مخصص لودجت ورد القرآن (٤×٢) + تظليل الآية والتفسير الميسر وفواصل متعددة."
+            "• التلاوة الصوتية الكاملة على مصحف المدينة (٥ قراء مشهورين): تظليل حي للآية المتلوّة، تقليب تلقائي للصفحة، تشغيل بالخلفية وإشعار شاشة القفل، تكرار للحفظ (1×..∞)، سرعة التلاوة، مؤقت نوم، وتحميل السورة أوفلاين.",
+            "• الأذان الذكي المدمج أوفلاين (مكة · المدينة · نغمة هادئة · صامت) مع احترام وضع الصامت وزر إيقاف الأذان من الإشعار + تذكير قبل الصلاة (5/10/15 دقيقة) بتحكم مستقل لكل صلاة.",
+            "• التاريخ الهجري مع تعديل رؤية الهلال (-2..+2 يوم) + تذكير صيام الإثنين والخميس والأيام البيض + قوالب عدّاد إسلامية جاهزة (رمضان، عيد الفطر، عرفة، عيد الأضحى).",
+            "• التحديث المباشر داخل التطبيق بضغطة واحدة مع شريط تقدم حي وفتح مثبّت أندرويد تلقائياً."
         )
     } else {
         listOf(
-            "• Automatic What's New pop-up right after every update + automatic Update Available dialog when a newer version ships.",
-            "• New Obsidian & Gold Arabic calligraphy app icon with a refined golden-halo splash screen.",
-            "• Live heads-up pop-up notifications with larger IBM Plex Sans Arabic font and crisper icon.",
-            "• Authentic 15-line King Fahd Complex Madinah Mushaf (Ayah style) with RTL book swiping & 1-tap offline download.",
-            "• Dedicated Quran Wird Studio (4×2 widget), ayah highlight quick bar, Tafsir Al-Muyassar & multiple bookmarks."
+            "• Full Quran Audio Recitation on the 15-line Madinah Mushaf (5 renowned reciters): live ayah highlighting, auto page-turn, background lock-screen controls, memorization repeat (1×..∞), playback speed, sleep timer & offline Surah download.",
+            "• Bundled Offline Adhan (Makkah · Madinah · Calm Chime · Silent) respecting silent mode with Stop button in notification + pre-prayer reminders (5/10/15 min) per prayer.",
+            "• Hijri Date with moon-sighting offset (-2..+2 days), Mon/Thu & White Days fasting reminders, and 1-tap Islamic countdown presets (Ramadan, Eid al-Fitr, Arafah, Eid al-Adha).",
+            "• 1-Tap In-App Self-Updater with live MB/% download progress bar and direct Android installer launch."
         )
     }
 

@@ -1,5 +1,11 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v17.0.0 (2026-12-28) — Quran Audio Recitation, Smart Adhan, Hijri Companion & 1-Tap Self-Updater
+- **Full Quran Audio Recitation on the 15-Line Mushaf:** 5 renowned reciters (**Alafasy · Al-Husary · Al-Minshawi · Abdul Basit · As-Sudais**), live emerald ayah highlighting, automatic page turning, background foreground playback with lock-screen media controls, per-ayah caching + 1-tap offline Surah download, memorization repeat (`1× · 2× · 3× · 5× · ∞`), playback speed (`0.75×..1.5×`), and sleep timer (`15 / 30 / 60m / End of Surah`).
+- **Bundled Offline Adhan & Pre-Prayer Reminders:** Short Makkah / Madinah Adhan & Calm Chime built right into the app (respecting phone Silent/Vibrate mode), Stop Adhan button in notifications, Test Sound button, and configurable pre-prayer reminders (`5 / 10 / 15 min`) with per-prayer toggles.
+- **Hijri Moon-Sighting Offset, Sunnah Fasting & Islamic Presets:** Adjust Hijri date (`-2..+2 days`), evening reminders for Monday/Thursday & White Days (`13–15` Hijri), and 1-tap countdown presets for **Ramadan, Eid al-Fitr, Day of Arafah, and Eid al-Adha**.
+- **1-Tap In-App Self-Updater:** Downloads updates right inside Miad with a live `MB / %` progress bar and opens Android's native installer directly via `FileProvider`.
+
 ## v16.4.0 (2026-12-28) — Auto Release Notes & Live Update Pop-Ups
 - **Automatic Post-Update Release Notes Pop-Up (`ما الجديد في ميعاد`):** Automatically welcomes you once after every update with a clean Obsidian & Gold summary of what changed.
 - **Automatic Update Available Pop-Up (`تحديث جديد متاح`):** Silently checks GitHub on launch and pops up a clean notification dialog with live release notes and a 1-tap **Download Update** button whenever a newer version is published (with a smart 12-hour "Later" cooldown).

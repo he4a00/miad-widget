@@ -385,19 +385,7 @@ fun MiadApp(
                         MiadUpdateAvailableDialog(
                             info = updateInfo,
                             isArabic = config.isArabic,
-                            onDownload = {
-                                app.miad.countdown.data.UpdateChecker.dismissUpdatePrompt(context, updateInfo.latestVersionCode)
-                                pendingUpdatePopup = null
-                                try {
-                                    context.startActivity(
-                                        android.content.Intent(
-                                            android.content.Intent.ACTION_VIEW,
-                                            android.net.Uri.parse(updateInfo.apkUrl)
-                                        )
-                                    )
-                                } catch (_: Exception) {}
-                            },
-                            onLater = {
+                            onDismiss = {
                                 app.miad.countdown.data.UpdateChecker.dismissUpdatePrompt(context, updateInfo.latestVersionCode)
                                 pendingUpdatePopup = null
                             }
@@ -465,12 +453,60 @@ private fun MiadReleaseNotesDialog(
 private fun MiadUpdateAvailableDialog(
     info: app.miad.countdown.data.AppUpdateInfo,
     isArabic: Boolean,
-    onDownload: () -> Unit,
-    onLater: () -> Unit
+    onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val remoteNotes = if (isArabic) info.notesAr else info.notesEn
+
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(app.miad.countdown.data.ApkDownloadProgress()) }
+    var downloadedFile by remember { mutableStateOf<java.io.File?>(null) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var needsInstallPerm by remember { mutableStateOf(false) }
+    var downloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun triggerInstall(file: java.io.File) {
+        if (!app.miad.countdown.data.UpdateChecker.canInstallPackages(context)) {
+            needsInstallPerm = true
+            app.miad.countdown.data.UpdateChecker.openInstallPermissionSettings(context)
+        } else {
+            needsInstallPerm = false
+            val ok = app.miad.countdown.data.UpdateChecker.launchApkInstaller(context, file)
+            if (ok) {
+                onDismiss()
+            } else {
+                errorMsg = if (isArabic) "تعذّر فتح المثبّت، جرّب التحميل من المتصفح" else "Could not open installer, try browser"
+            }
+        }
+    }
+
+    fun startInAppDownload() {
+        errorMsg = null
+        needsInstallPerm = false
+        downloading = true
+        progress = app.miad.countdown.data.ApkDownloadProgress()
+        downloadJob = scope.launch {
+            val file = app.miad.countdown.data.UpdateChecker.downloadApk(
+                context = context,
+                apkUrl = info.apkUrl,
+                versionName = info.latestVersionName,
+                onProgress = { p -> progress = p }
+            )
+            downloading = false
+            if (file != null) {
+                downloadedFile = file
+                triggerInstall(file)
+            } else {
+                errorMsg = if (isArabic) "تعذّر التحميل. تأكد من الإنترنت أو جرّب المتصفح." else "Download failed. Check internet or try browser."
+            }
+        }
+    }
+
     androidx.compose.material3.AlertDialog(
-        onDismissRequest = onLater,
+        onDismissRequest = {
+            if (!downloading) onDismiss()
+        },
         containerColor = Color(0xFF121622),
         titleContentColor = Color(0xFFF8F1E3),
         textContentColor = Color(0xFFD6DCE5),
@@ -491,7 +527,7 @@ private fun MiadUpdateAvailableDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = if (remoteNotes.isNotBlank()) {
@@ -504,23 +540,112 @@ private fun MiadUpdateAvailableDialog(
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                     color = Color(0xFFE2E8F0)
                 )
+
+                if (downloading) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { progress.progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(100.dp)),
+                            color = Color(0xFF6EE7B7),
+                            trackColor = Color.White.copy(alpha = 0.14f)
+                        )
+                        Text(
+                            text = if (isArabic) {
+                                "جاري التحميل... ${progress.percent}% (${progress.downloadedMb} / ${progress.totalMb} MB)"
+                            } else {
+                                "Downloading... ${progress.percent}% (${progress.downloadedMb} / ${progress.totalMb} MB)"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF6EE7B7)
+                        )
+                    }
+                }
+
+                if (needsInstallPerm) {
+                    Text(
+                        text = if (isArabic) {
+                            "فعّل خيار «السماح من هذا المصدر» ثم ارجع واضغط «تثبيت الآن»."
+                        } else {
+                            "Enable 'Allow from this source' in Settings, then return and tap 'Install Now'."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFFDE68A)
+                    )
+                }
+
+                if (errorMsg != null) {
+                    Text(
+                        text = errorMsg!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFFCA5A5)
+                    )
+                }
+
+                if (!downloading) {
+                    Text(
+                        text = if (isArabic) "أو افتح رابط التحميل في المتصفح ↗" else "Or open download link in browser ↗",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF94A3B8),
+                        modifier = Modifier.clickable {
+                            try {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(info.apkUrl)
+                                    )
+                                )
+                            } catch (_: Exception) {}
+                        }
+                    )
+                }
             }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onLater) {
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    if (downloading) {
+                        downloadJob?.cancel()
+                        downloading = false
+                    } else {
+                        onDismiss()
+                    }
+                }
+            ) {
                 Text(
-                    text = if (isArabic) "لاحقاً" else "Later",
+                    text = if (downloading) {
+                        if (isArabic) "إلغاء" else "Cancel"
+                    } else {
+                        if (isArabic) "لاحقاً" else "Later"
+                    },
                     color = Color(0xFF94A3B8)
                 )
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onDownload) {
-                Text(
-                    text = if (isArabic) "تحميل التحديث" else "Download Update",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFF6EE7B7)
-                )
+            if (!downloading) {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        val ready = downloadedFile
+                        if (ready != null && ready.exists()) {
+                            triggerInstall(ready)
+                        } else {
+                            startInAppDownload()
+                        }
+                    }
+                ) {
+                    Text(
+                        text = if (downloadedFile != null) {
+                            if (isArabic) "تثبيت الآن" else "Install Now"
+                        } else {
+                            if (isArabic) "تحميل وتثبيت" else "Download & Install"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFF6EE7B7)
+                    )
+                }
             }
         }
     )
@@ -2333,6 +2458,62 @@ private fun DatePanel(
         )
     }
 
+    // 1-Tap Islamic Occasions Presets (Hijri Umm al-Qura auto-calculated)
+    val islamicPresets = remember {
+        val offset = PrayerRepository.getInstance(context).readConfig().hijriOffsetDays
+        app.miad.countdown.data.HijriCalendarHelper.upcomingIslamicPresets(offsetDays = offset)
+    }
+    HorizontalDivider(color = StudioBorder)
+    SectionLabel(if (isArabic) "مناسبات إسلامية (ضغطة واحدة)" else "Islamic Occasions (1-Tap)")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        islamicPresets.chunked(2).forEach { pair ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { preset ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(StudioSurface)
+                            .border(1.dp, StudioBorder, RoundedCornerShape(14.dp))
+                            .clickable {
+                                onChange(
+                                    config.copy(
+                                        title = if (isArabic) preset.titleAr else preset.titleEn,
+                                        targetEpochMillis = preset.targetEpochMillis,
+                                        startEpochMillis = System.currentTimeMillis()
+                                    )
+                                )
+                                Toast.makeText(
+                                    context,
+                                    if (isArabic) "تم ضبط العدّاد على ${preset.titleAr} ✓" else "Countdown set to ${preset.titleEn} ✓",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "${preset.emoji} ${if (isArabic) preset.titleAr else preset.titleEn}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = StudioInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${if (isArabic) preset.hijriLabelAr else preset.hijriLabelEn} · ${
+                                CountdownCalculator.formatDate(preset.targetEpochMillis, config.language, config.numeralStyle)
+                            }",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StudioMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     // Per-widget event assignment when user has multiple countdowns & placed widgets
     val eventsRepo = remember { app.miad.countdown.data.CountdownEventsRepository.getInstance(context) }
     val allEvents = remember(config) { eventsRepo.readEvents(config) }
@@ -2652,6 +2833,32 @@ private fun PrayerStudioPanel(
         checked = prayerConfig.hanafiAsr,
         onCheckedChange = { onChange(prayerConfig.copy(hanafiAsr = it)) }
     )
+    HorizontalDivider(color = StudioBorder)
+    val hijriPreview = remember(prayerConfig.hijriOffsetDays, isArabic) {
+        if (isArabic) {
+            app.miad.countdown.data.HijriCalendarHelper.formatHijriAr(System.currentTimeMillis(), prayerConfig.hijriOffsetDays)
+        } else {
+            app.miad.countdown.data.HijriCalendarHelper.formatHijriEn(System.currentTimeMillis(), prayerConfig.hijriOffsetDays)
+        }
+    }
+    SectionLabel(if (isArabic) "تعديل التاريخ الهجري ($hijriPreview)" else "Hijri Date Offset ($hijriPreview)")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(-2, -1, 0, 1, 2).forEach { offset ->
+            val label = when {
+                offset > 0 -> "+$offset"
+                else -> "$offset"
+            }
+            PillOption(
+                label = label,
+                selected = prayerConfig.hijriOffsetDays == offset,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onChange(prayerConfig.copy(hijriOffsetDays = offset))
+                }
+            )
+        }
+    }
 }
 
 @Composable
@@ -2692,11 +2899,19 @@ private fun AlertsPanel(
             onPrayerConfigChange(prayerConfig.copy(eveningBriefEnabled = it))
         }
     )
+    ToggleRow(
+        title = if (isArabic) "تذكير صيام السنّة (الإثنين والخميس والأيام البيض)" else "Sunnah Fasting Reminder (Mon/Thu & White Days)",
+        checked = prayerConfig.fastingRemindersEnabled,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            onPrayerConfigChange(prayerConfig.copy(fastingRemindersEnabled = it))
+        }
+    )
 
     HorizontalDivider(color = StudioBorder)
-    SectionLabel(if (isArabic) "تنبيهات مواقيت الصلاة" else "Prayer Reminders")
+    SectionLabel(if (isArabic) "الأذان وتنبيهات مواقيت الصلاة" else "Adhan & Prayer Reminders")
     ToggleRow(
-        title = if (isArabic) "تفعيل تنبيه هادئ عند وقت الصلاة" else "Enable Calm Prayer Notifications",
+        title = if (isArabic) "تفعيل الأذان وتنبيه وقت الصلاة" else "Enable Adhan & Prayer Alerts",
         checked = prayerConfig.remindersEnabled,
         onCheckedChange = {
             if (it) ensurePermission()
@@ -2746,6 +2961,92 @@ private fun AlertsPanel(
                         color = if (enabled) StudioInk else StudioMuted
                     )
                 }
+            }
+        }
+
+        // Bundled Offline Adhan Sound Selector + Test/Stop button
+        var testingAdhan by remember { mutableStateOf(false) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isArabic) "صوت الأذان (يحترم وضع الصامت)" else "Adhan Sound (Respects Silent Mode)",
+                style = MaterialTheme.typography.labelMedium,
+                color = StudioMuted
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(if (testingAdhan) Color(0x33EF4444) else Color(0x28E8C680))
+                    .border(
+                        1.dp,
+                        if (testingAdhan) Color(0x88EF4444) else Color(0x66E8C680),
+                        RoundedCornerShape(100.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (testingAdhan || app.miad.countdown.widget.AdhanPlayer.isPlaying()) {
+                            app.miad.countdown.widget.AdhanPlayer.stop()
+                            testingAdhan = false
+                        } else {
+                            app.miad.countdown.widget.AdhanPlayer.play(context, prayerConfig.adhanSound, forceTest = true)
+                            testingAdhan = prayerConfig.adhanSound != app.miad.countdown.data.AdhanSound.SILENT
+                        }
+                    }
+                    .padding(horizontal = 11.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = if (testingAdhan) {
+                        if (isArabic) "إيقاف ⏹" else "Stop ⏹"
+                    } else {
+                        if (isArabic) "تجربة الصوت ▶" else "Test ▶"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (testingAdhan) Color(0xFFFCA5A5) else Color(0xFFE8C680)
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            app.miad.countdown.data.AdhanSound.entries.chunked(2).forEach { pair ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { sound ->
+                        PillOption(
+                            label = if (isArabic) sound.labelAr else sound.labelEn,
+                            selected = prayerConfig.adhanSound == sound,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onPrayerConfigChange(prayerConfig.copy(adhanSound = sound))
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Pre-Prayer Reminder selector (0 / 5 / 10 / 15 min)
+        Text(
+            text = if (isArabic) "تذكير قبل الصلاة" else "Pre-Prayer Reminder",
+            style = MaterialTheme.typography.labelMedium,
+            color = StudioMuted
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0, 5, 10, 15).forEach { mins ->
+                val label = when (mins) {
+                    0 -> if (isArabic) "إيقاف" else "Off"
+                    else -> if (isArabic) "$mins د" else "${mins}m"
+                }
+                PillOption(
+                    label = label,
+                    selected = prayerConfig.prePrayerMinutes == mins,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPrayerConfigChange(prayerConfig.copy(prePrayerMinutes = mins))
+                    }
+                )
             }
         }
     }

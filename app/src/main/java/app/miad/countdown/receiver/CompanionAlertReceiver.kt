@@ -27,6 +27,15 @@ import app.miad.countdown.widget.CompanionAlertScheduler
 class CompanionAlertReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == CompanionAlertScheduler.ACTION_STOP_ADHAN) {
+            app.miad.countdown.widget.AdhanPlayer.stop()
+            val notifId = intent.getIntExtra("stop_notif_id", -1)
+            if (notifId > 0) {
+                runCatching { NotificationManagerCompat.from(context).cancel(notifId) }
+            }
+            return
+        }
+
         val kind = intent.getStringExtra(CompanionAlertScheduler.EXTRA_ALERT_KIND) ?: return
         val config = MiadPreferences.getInstance(context).readConfig()
         val isArabic = config.isArabic
@@ -34,6 +43,7 @@ class CompanionAlertReceiver : BroadcastReceiver() {
         val report = weatherRepo.readCachedReport(weatherRepo.getActiveCity().id)
         val snapshot = CountdownCalculator.compute(config)
         val adhkarRepo = AdhkarRepository.getInstance(context)
+        val prayerCfg = app.miad.countdown.data.PrayerRepository.getInstance(context).readConfig()
 
         when (kind) {
             CompanionAlertScheduler.KIND_MORNING_BRIEF -> {
@@ -73,14 +83,44 @@ class CompanionAlertReceiver : BroadcastReceiver() {
             CompanionAlertScheduler.KIND_PRAYER -> {
                 val prayerStr = intent.getStringExtra(CompanionAlertScheduler.EXTRA_PRAYER_NAME) ?: return
                 val prayer = PrayerName.entries.firstOrNull { it.name == prayerStr } ?: return
-                app.miad.countdown.data.SensoryAudioEngine.playPrayerChimeIfEnabled(context)
+                app.miad.countdown.widget.AdhanPlayer.play(context, prayerCfg.adhanSound, forceTest = false)
                 val title = if (isArabic) {
                     "حان الآن موعد صلاة ${prayer.labelAr}"
                 } else {
                     "Time for ${prayer.labelEn} Prayer"
                 }
                 val body = if (isArabic) prayer.sunnahDhikrAr else prayer.sunnahDhikrEn
-                showNotification(context, 7200 + prayer.ordinal, title, body, MainActivity.DEST_PRAYER)
+                val showStop = prayerCfg.adhanSound != app.miad.countdown.data.AdhanSound.SILENT
+                showNotification(context, 7200 + prayer.ordinal, title, body, MainActivity.DEST_PRAYER, includeStopAdhanAction = showStop)
+            }
+
+            CompanionAlertScheduler.KIND_PRE_PRAYER -> {
+                val prayerStr = intent.getStringExtra(CompanionAlertScheduler.EXTRA_PRAYER_NAME) ?: return
+                val prayer = PrayerName.entries.firstOrNull { it.name == prayerStr } ?: return
+                val mins = prayerCfg.prePrayerMinutes.coerceAtLeast(1)
+                val minsStr = CountdownCalculator.applyNumeralStyle(mins.toString(), config.numeralStyle)
+                val title = if (isArabic) {
+                    "اقترب موعد صلاة ${prayer.labelAr}"
+                } else {
+                    "${prayer.labelEn} Prayer in $mins min"
+                }
+                val body = if (isArabic) {
+                    "باقي $minsStr دقائق على أذان ${prayer.labelAr} · استعد للوضوء والصلاة"
+                } else {
+                    "$mins minutes remaining until ${prayer.labelEn} Adhan"
+                }
+                showNotification(context, 7250 + prayer.ordinal, title, body, MainActivity.DEST_PRAYER)
+            }
+
+            CompanionAlertScheduler.KIND_FASTING -> {
+                val fasting = app.miad.countdown.data.HijriCalendarHelper.tomorrowFastingReason(
+                    nowMillis = System.currentTimeMillis(),
+                    offsetDays = prayerCfg.hijriOffsetDays,
+                    isArabic = isArabic
+                )
+                if (fasting != null) {
+                    showNotification(context, 7410, fasting.first, fasting.second, MainActivity.DEST_PRAYER)
+                }
             }
 
             CompanionAlertScheduler.KIND_AYAH -> {
@@ -129,7 +169,8 @@ class CompanionAlertReceiver : BroadcastReceiver() {
         notificationId: Int,
         title: String,
         body: String,
-        destination: String
+        destination: String,
+        includeStopAdhanAction: Boolean = false
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -158,6 +199,25 @@ class CompanionAlertReceiver : BroadcastReceiver() {
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+
+        if (includeStopAdhanAction) {
+            val stopIntent = Intent(context, CompanionAlertReceiver::class.java).apply {
+                action = CompanionAlertScheduler.ACTION_STOP_ADHAN
+                putExtra("stop_notif_id", notificationId)
+            }
+            val stopPi = PendingIntent.getBroadcast(
+                context,
+                notificationId + 500,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                0,
+                if (isArabic) "إيقاف الأذان" else "Stop Adhan",
+                stopPi
+            )
+        }
+
         val notification = app.miad.countdown.widget.NotificationStyleHelper
             .applyIbmPlexStyle(context, builder, title, body, isArabic)
             .build()
