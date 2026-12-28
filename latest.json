@@ -1,7 +1,7 @@
 {
-  "versionCode": 27,
-  "versionName": "16.4.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v16.4.0.apk",
-  "notesAr": "نافذة تلقائية لملخص الجديد بعد كل تحديث + تنبيه تلقائي فوري عند توفر تحديث جديد، إلى جانب الأيقونة الجديدة وشاشة البداية والإشعارات المنبثقة.",
-  "notesEn": "Automatic post-update What's New pop-up + automatic Update Available dialog on launch, alongside the new calligraphy icon, luxury splash screen, and heads-up notifications."
+  "versionCode": 28,
+  "versionName": "17.0.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v17.0.0.apk",
+  "notesAr": "التلاوة الصوتية الكاملة على مصحف المدينة (٥ قراء، تظليل حي وتقليب تلقائي، تشغيل بالخلفية، تكرار للحفظ، مؤقت نوم وتحميل سورة أوفلاين) + الأذان المدمج وتذكير قبل الصلاة والهجري والصيام وقوالب المناسبات + التحديث المباشر داخل التطبيق بضغطة واحدة.",
+  "notesEn": "Full Quran Audio Recitation on the 15-line Mushaf (5 reciters, live highlighting, auto page-turn, background controls, repeat, speed, sleep timer & offline Surah download), bundled offline Adhan + pre-prayer & fasting reminders + Hijri offset + Islamic presets, and 1-tap in-app APK self-updater."
 }
