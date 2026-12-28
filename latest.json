@@ -1,7 +1,7 @@
 {
-  "versionCode": 20,
-  "versionName": "15.0.1",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v15.0.1.apk",
-  "notesAr": "الإصدار v15.0.1: توحيد خلفية زجاجية داكنة لشريط نية اليوم، ضبط اتجاه نقاط خط المحطات للعربية (RTL)، وتقليل المسافات الرأسية في شاشة العدّ التنازلي بدون تمرير.",
-  "notesEn": "v15.0.1: Dark frosted glass background for Daily Intention pill, RTL-aligned milestone mini-timeline dots, and tightened vertical spacing on FocusScreen."
+  "versionCode": 21,
+  "versionName": "15.0.2",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v15.0.2.apk",
+  "notesAr": "الإصدار v15.0.2: إصلاح إشعارات آية اليوم (طلب إذن الإشعارات تلقائياً، عرض المواعيد، زر تجربة الآن، وعدم استبدال الآيات السابقة).",
+  "notesEn": "v15.0.2: Fix Daily Ayah notifications (auto POST_NOTIFICATIONS prompt, schedule times preview, Test Now button & non-overwriting IDs)."
 }
