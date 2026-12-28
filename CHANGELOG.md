@@ -1,5 +1,11 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v16.3.0 (2026-12-28) — New Calligraphy Icon, Luxury Splash & Heads-Up Notifications
+- **New Obsidian & Gold Calligraphy App Icon:** Custom Arabic calligraphy «ميعاد» with a delicate golden crescent on deep midnight obsidian, complete with adaptive foreground, all mipmap densities, and themed monochrome icon.
+- **Refined Luxury Splash Screen:** Soft radial golden halo glow, animated scale/fade entrance of the new calligraphy icon, and **IBM Plex Sans Arabic** «ميعاد · رفيق يومك» branding.
+- **Live Heads-Up Pop-Up Notifications:** Upgraded all notification channels (`_v2`) to `IMPORTANCE_HIGH` with sound, gentle vibration, and lockscreen visibility so alerts pop up cleanly in front of you instead of hiding silently in the shade (old silent channels are migrated automatically).
+- **Larger Notification Font & Icon:** Increased IBM Plex Sans Arabic notification typography (`17sp` title / `14.8sp` body), added a crisp rounded-gold large app icon, and replaced the small status badge with a bold full-bleed crescent silhouette (`ic_stat_miad`).
+
 ## v16.2.0 (2026-12-28) — Authentic King Fahd 15-Line Madinah Mushaf (Ayah Style)
 - **Official 15-Line King Fahd Complex Madinah Mushaf:** Every page (1–604) now renders with authentic **QCF V1 (Uthman Taha calligraphy)**, exact 15-line page layout (and ornate framed 8-line opening pages for Al-Fatiha & Al-Baqarah), calligraphic **Thuluth Surah Cartouche Headers**, and authentic **King Fahd Basmala** — matching dedicated apps like Ayah.
 - **Smart Local Cache + 1-Tap Offline Pack:** Keeps the APK light (~4 MB). Pages 1 & 2 work offline immediately; every other page downloads automatically (~100 KB), caches permanently, prefetches adjacent pages silently, plus a 1-tap **"تحميل المصحف كاملاً للأوفلاين (٦٠٤ صفحة)"** downloader.

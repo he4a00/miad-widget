@@ -42,15 +42,8 @@ class MilestoneAlarmReceiver : BroadcastReceiver() {
         MiadWidgetProvider.updateAllWidgets(context)
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "miad_milestones"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                if (config.isArabic) "تنبيهات العدّاد" else "Countdown Milestones",
-                NotificationManager.IMPORTANCE_DEFAULT
-            )
-            manager.createNotificationChannel(channel)
-        }
+        app.miad.countdown.widget.NotificationStyleHelper.ensureAllHighPriorityChannels(context, config.isArabic)
+        val channelId = app.miad.countdown.widget.NotificationStyleHelper.CHANNEL_MILESTONES
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -63,9 +56,10 @@ class MilestoneAlarmReceiver : BroadcastReceiver() {
         )
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_miad)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
         val notification = app.miad.countdown.widget.NotificationStyleHelper
             .applyIbmPlexStyle(context, builder, title, body, config.isArabic)
             .build()

@@ -152,11 +152,12 @@ class CompanionAlertReceiver : BroadcastReceiver() {
         )
 
         val isArabic = MiadPreferences.getInstance(context).readConfig().isArabic
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+        app.miad.countdown.widget.NotificationStyleHelper.ensureAllHighPriorityChannels(context, isArabic)
+        val builder = NotificationCompat.Builder(context, app.miad.countdown.widget.NotificationStyleHelper.CHANNEL_COMPANION)
+            .setSmallIcon(R.drawable.ic_stat_miad)
             .setContentIntent(pi)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
         val notification = app.miad.countdown.widget.NotificationStyleHelper
             .applyIbmPlexStyle(context, builder, title, body, isArabic)
             .build()
@@ -170,21 +171,12 @@ class CompanionAlertReceiver : BroadcastReceiver() {
     }
 
     private fun ensureChannel(context: Context) {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "ميعاد · الأذكار والمواقيت",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "ملخص الصباح والمساء وتنبيهات مواقيت الصلاة"
-            }
-            manager.createNotificationChannel(channel)
-        }
+        val isArabic = MiadPreferences.getInstance(context).readConfig().isArabic
+        app.miad.countdown.widget.NotificationStyleHelper.ensureAllHighPriorityChannels(context, isArabic)
     }
 
     companion object {
-        private const val CHANNEL_ID = "miad_companion_briefs"
+        private const val CHANNEL_ID = app.miad.countdown.widget.NotificationStyleHelper.CHANNEL_COMPANION
 
         fun sendTestAyahNotification(context: Context): Boolean {
             val config = MiadPreferences.getInstance(context).readConfig()

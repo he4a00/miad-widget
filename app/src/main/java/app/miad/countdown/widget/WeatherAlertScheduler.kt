@@ -174,15 +174,8 @@ object WeatherAlertScheduler {
         isArabic: Boolean
     ) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "miad_weather_alerts"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                if (isArabic) "تنبيهات الطقس" else "Weather Alerts",
-                NotificationManager.IMPORTANCE_DEFAULT
-            )
-            manager.createNotificationChannel(channel)
-        }
+        NotificationStyleHelper.ensureAllHighPriorityChannels(context, isArabic)
+        val channelId = NotificationStyleHelper.CHANNEL_WEATHER
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -196,9 +189,10 @@ object WeatherAlertScheduler {
         )
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_miad)
             .setContentIntent(pi)
             .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
         val notification = NotificationStyleHelper
             .applyIbmPlexStyle(context, builder, title, body, isArabic)
             .build()

@@ -6,11 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.miad.countdown.data.MiadPreferences
 import app.miad.countdown.data.WeatherRepository
@@ -21,6 +24,7 @@ import app.miad.countdown.widget.MiadAlarmScheduler
 import app.miad.countdown.widget.MiadTodayGlanceWidgetProvider
 import app.miad.countdown.widget.MiadWeatherWidgetProvider
 import app.miad.countdown.widget.MiadWidgetProvider
+import app.miad.countdown.widget.NotificationStyleHelper
 import app.miad.countdown.widget.WeatherAlertScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +50,7 @@ class MainActivity : ComponentActivity() {
         val appCtx = applicationContext
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             val config = MiadPreferences.getInstance(appCtx).readConfig()
+            NotificationStyleHelper.ensureAllHighPriorityChannels(appCtx, config.isArabic)
             MiadWidgetProvider.updateAllWidgets(appCtx)
             MiadAlarmScheduler.scheduleMilestones(appCtx, config)
             MiadWeatherWidgetProvider.updateAllWidgets(appCtx)
@@ -60,7 +65,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var showSplash by androidx.compose.runtime.remember { mutableStateOf(true) }
             androidx.compose.runtime.LaunchedEffect(Unit) {
-                kotlinx.coroutines.delay(520L)
+                kotlinx.coroutines.delay(760L)
                 showSplash = false
             }
             androidx.compose.foundation.layout.Box(
@@ -75,7 +80,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showSplash,
                     exit = androidx.compose.animation.fadeOut(
-                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 360)
+                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 400)
                     )
                 ) {
                     MiadSplashOverlay()
@@ -90,30 +95,97 @@ class MainActivity : ComponentActivity() {
             MiadPreferences.getInstance(applicationContext).readConfig().isArabic
         }
         val font = androidx.compose.ui.text.font.FontFamily(
+            androidx.compose.ui.text.font.Font(R.font.ibm_plex_sans_arabic_bold, androidx.compose.ui.text.font.FontWeight.Bold),
             androidx.compose.ui.text.font.Font(R.font.ibm_plex_sans_arabic_semibold, androidx.compose.ui.text.font.FontWeight.SemiBold),
             androidx.compose.ui.text.font.Font(R.font.ibm_plex_sans_arabic_regular, androidx.compose.ui.text.font.FontWeight.Normal)
         )
+        var appeared by androidx.compose.runtime.remember { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { appeared = true }
+        val scale by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (appeared) 1f else 0.92f,
+            animationSpec = androidx.compose.animation.core.tween(durationMillis = 520),
+            label = "splash_scale"
+        )
+        val alpha by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (appeared) 1f else 0f,
+            animationSpec = androidx.compose.animation.core.tween(durationMillis = 420),
+            label = "splash_alpha"
+        )
+
         androidx.compose.foundation.layout.Box(
             modifier = androidx.compose.ui.Modifier
                 .fillMaxSize()
-                .background(androidx.compose.ui.graphics.Color(0xFF0B101D)),
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFF070B16),
+                            androidx.compose.ui.graphics.Color(0xFF0A1020),
+                            androidx.compose.ui.graphics.Color(0xFF060912)
+                        )
+                    )
+                ),
             contentAlignment = androidx.compose.ui.Alignment.Center
         ) {
+            // Soft radial golden halo behind the emblem
+            androidx.compose.foundation.Canvas(
+                modifier = androidx.compose.ui.Modifier.size(310.dp)
+            ) {
+                drawCircle(
+                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(
+                            androidx.compose.ui.graphics.Color(0x38E8C680),
+                            androidx.compose.ui.graphics.Color(0x12E8C680),
+                            androidx.compose.ui.graphics.Color.Transparent
+                        ),
+                        center = center,
+                        radius = size.minDimension / 2f
+                    )
+                )
+            }
+
             androidx.compose.foundation.layout.Column(
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                modifier = androidx.compose.ui.Modifier
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        alpha = alpha
+                    )
             ) {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_launcher_foreground),
-                    contentDescription = "Miad",
-                    modifier = androidx.compose.ui.Modifier.size(112.dp)
-                )
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier
+                        .size(128.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(32.dp))
+                        .border(
+                            width = 1.dp,
+                            color = androidx.compose.ui.graphics.Color(0x44E8C680),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
+                        )
+                ) {
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_launcher_art),
+                        contentDescription = "Miad",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                    )
+                }
+
+                androidx.compose.foundation.layout.Spacer(modifier = androidx.compose.ui.Modifier.size(4.dp))
+
                 androidx.compose.material3.Text(
                     text = if (isArabic) "ميعاد" else "Miad",
                     fontFamily = font,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    fontSize = androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp),
-                    color = androidx.compose.ui.graphics.Color(0xFFF7EFE0)
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    color = androidx.compose.ui.graphics.Color(0xFFF8F1E3)
+                )
+                androidx.compose.material3.Text(
+                    text = if (isArabic) "رفيق يومك" else "Your Daily Companion",
+                    fontFamily = font,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+                    fontSize = androidx.compose.ui.unit.TextUnit(13.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    color = androidx.compose.ui.graphics.Color(0xB8E8C680)
                 )
             }
         }
