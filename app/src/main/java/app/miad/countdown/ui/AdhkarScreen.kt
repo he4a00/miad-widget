@@ -377,11 +377,71 @@ fun AdhkarScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = if (isArabic) "إشعارات آية عشوائية يومياً" else "Daily Random Ayah Notifications",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = secondaryText
-                    )
+                    val notifPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                    ) { granted ->
+                        if (granted) {
+                            app.miad.countdown.widget.CompanionAlertScheduler.rescheduleAll(context)
+                            android.widget.Toast.makeText(
+                                context,
+                                if (isArabic) "تم تفعيل إشعارات آية اليوم ✓" else "Daily Ayah notifications enabled ✓",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            android.widget.Toast.makeText(
+                                context,
+                                if (isArabic) "اسمح بالإشعارات من إعدادات التطبيق" else "Please allow notifications in App Settings",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isArabic) "إشعارات آية عشوائية يومياً" else "Daily Random Ayah Notifications",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = secondaryText
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(accent.copy(alpha = 0.16f))
+                                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(100.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val hasPerm = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+                                        androidx.core.content.ContextCompat.checkSelfPermission(
+                                            context,
+                                            android.Manifest.permission.POST_NOTIFICATIONS
+                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    if (!hasPerm && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                        notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        val sent = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestAyahNotification(context)
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (sent) {
+                                                if (isArabic) "تم إرسال إشعار تجريبي ✓" else "Test notification sent ✓"
+                                            } else {
+                                                if (isArabic) "الإشعارات معطّلة من إعدادات الهاتف" else "Notifications blocked in Settings"
+                                            },
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "تجربة الآن" else "Test Now",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = accent
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -409,6 +469,15 @@ fun AdhkarScreen(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         ayahNotifCount = freq
                                         ayahRepo.saveDailyNotificationCount(freq)
+                                        if (freq > 0 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                                                context,
+                                                android.Manifest.permission.POST_NOTIFICATIONS
+                                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                            if (!granted) {
+                                                notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                        }
                                         app.miad.countdown.widget.CompanionAlertScheduler.rescheduleAll(context)
                                     }
                                     .padding(vertical = 6.dp),
@@ -424,6 +493,15 @@ fun AdhkarScreen(
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = app.miad.countdown.widget.CompanionAlertScheduler.formatAyahScheduleLabel(
+                            ayahNotifCount, isArabic, config.numeralStyle
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryText.copy(alpha = 0.85f),
+                        textAlign = TextAlign.Center
+                    )
                 }
 
                 // 2. Calm Digital Tasbih Counter (المسبحة الهادئة)

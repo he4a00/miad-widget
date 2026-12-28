@@ -88,13 +88,7 @@ object CompanionAlertScheduler {
 
         // 4. Configurable Offline Daily Quran Ayah Notifications (0, 1, 2, 3, or 5 times/day)
         val ayahFreq = app.miad.countdown.data.QuranAyahRepository.getInstance(context).readDailyNotificationCount()
-        val slots: List<Pair<Int, Int>> = when (ayahFreq) {
-            1 -> listOf(11 to 0)
-            2 -> listOf(10 to 0, 18 to 30)
-            3 -> listOf(9 to 30, 14 to 30, 20 to 30)
-            5 -> listOf(8 to 30, 11 to 30, 14 to 30, 17 to 30, 21 to 0)
-            else -> emptyList()
-        }
+        val slots = ayahSlotsFor(ayahFreq)
         for (idx in 0 until 5) {
             val reqCode = REQ_AYAH_BASE + idx
             if (idx < slots.size) {
@@ -114,6 +108,35 @@ object CompanionAlertScheduler {
                 cancelAlarm(context, reqCode)
             }
         }
+    }
+
+    fun ayahSlotsFor(freq: Int): List<Pair<Int, Int>> = when (freq) {
+        1 -> listOf(11 to 0)
+        2 -> listOf(10 to 0, 18 to 30)
+        3 -> listOf(9 to 30, 14 to 30, 20 to 30)
+        5 -> listOf(8 to 30, 11 to 30, 14 to 30, 17 to 30, 21 to 0)
+        else -> emptyList()
+    }
+
+    fun formatAyahScheduleLabel(
+        freq: Int,
+        isArabic: Boolean,
+        numeralStyle: app.miad.countdown.data.NumeralStyle
+    ): String {
+        val slots = ayahSlotsFor(freq)
+        if (slots.isEmpty()) return if (isArabic) "الإشعارات متوقفة" else "Notifications off"
+        val formatted = slots.joinToString(" · ") { (h, m) ->
+            val isPm = h >= 12
+            val h12 = when {
+                h == 0 -> 12
+                h > 12 -> h - 12
+                else -> h
+            }
+            val raw = if (m == 0) "$h12:00" else String.format(java.util.Locale.US, "%d:%02d", h12, m)
+            val suffix = if (isArabic) (if (isPm) "م" else "ص") else (if (isPm) "PM" else "AM")
+            "${app.miad.countdown.data.CountdownCalculator.applyNumeralStyle(raw, numeralStyle)} $suffix"
+        }
+        return if (isArabic) "المواعيد: $formatted" else "Times: $formatted"
     }
 
     private fun scheduleOneShot(

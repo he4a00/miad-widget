@@ -91,7 +91,8 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                     "Daily Ayah · ${ayah.reference(false)}"
                 }
                 val body = "﴿ ${ayah.textAr} ﴾\n${ayah.tafsir(isArabic)}"
-                showNotification(context, 7300, title, body, MainActivity.DEST_ADHKAR)
+                val notifId = 7300 + ((System.currentTimeMillis() / 1000L) % 50L).toInt()
+                showNotification(context, notifId, title, body, MainActivity.DEST_ADHKAR)
             }
         }
 
@@ -105,13 +106,13 @@ class CompanionAlertReceiver : BroadcastReceiver() {
         title: String,
         body: String,
         destination: String
-    ) {
+    ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
+            if (!granted) return false
         }
 
         ensureChannel(context)
@@ -136,7 +137,12 @@ class CompanionAlertReceiver : BroadcastReceiver() {
             .applyIbmPlexStyle(context, builder, title, body, isArabic)
             .build()
 
-        NotificationManagerCompat.from(context).notify(notificationId, notification)
+        return try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     private fun ensureChannel(context: Context) {
@@ -155,5 +161,24 @@ class CompanionAlertReceiver : BroadcastReceiver() {
 
     companion object {
         private const val CHANNEL_ID = "miad_companion_briefs"
+
+        fun sendTestAyahNotification(context: Context): Boolean {
+            val config = MiadPreferences.getInstance(context).readConfig()
+            val isArabic = config.isArabic
+            val ayah = app.miad.countdown.data.QuranAyahRepository.getInstance(context).nextNotificationAyah()
+            val title = if (isArabic) {
+                "آية اليوم · ${ayah.reference(true)}"
+            } else {
+                "Daily Ayah · ${ayah.reference(false)}"
+            }
+            val body = "﴿ ${ayah.textAr} ﴾\n${ayah.tafsir(isArabic)}"
+            return CompanionAlertReceiver().showNotification(
+                context,
+                7399,
+                title,
+                body,
+                MainActivity.DEST_ADHKAR
+            )
+        }
     }
 }
