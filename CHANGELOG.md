@@ -1,5 +1,11 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v18.0.0 (2026-12-28) — Complete Offline Hadith Library (`الحديث والسنّة`) & Daily Hadith Widget
+- **100% Offline Hadith Library (1,938 Hadiths):** Complete **Al-Arba'un An-Nawawiyyah (42 Hadiths)** and **Riyad as-Salihin (1,896 Hadiths across 20 Chapters)** bundled offline with voweled Arabic text plus English narrator & translation.
+- **Unified 5th Tab (`الأذكار | الحديث`):** Keeps the floating glass dock clean and uncrowded at 5 icons, with a sleek top segmented pill switching seamlessly between **Adhkar** and **Hadith**.
+- **Hadith of the Day, Offline Search & Focused Reader:** Daily hero card (read, shuffle, bookmark, share poster card), instant offline search across all 1,938 hadiths, quiet topic filters (**Heart · Manners · Provision · Patience · Dhikr · Family**), and a clean reader (`A− / A+`, `EN` translation toggle, favorite, copy, and poster card share).
+- **6th Home Screen Widget (`حديث اليوم · 4×2`) & Daily Reminder:** Pin a live **Daily Hadith** widget (with 1-tap shuffle & tap-to-open reader) styled via its own Studio scope, plus an optional 1:00 PM Daily Hadith notification.
+
 ## v17.1.0 (2026-12-28) — Prayer-Time Weather, 5-Prayer Check-In, App Shortcuts & Quiet Weather Signals
 - **Prayer-Time Weather & 5-Prayer Check-In:** Subtle temperature + weather icon beside every prayer time, plus 1-tap prayer check-in with a compact `5/5` counter synced directly to the 30-day heatmap.
 - **Long-Press App Icon Shortcuts:** Jump straight to **Resume Mushaf**, **Adhkar Now**, or **Qibla Compass** in 1 gesture from your home screen.

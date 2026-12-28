@@ -420,6 +420,45 @@ object PosterCardExporter {
         context.startActivity(Intent.createChooser(shareIntent, title))
     }
 
+    fun shareHadithPosterCard(
+        context: Context,
+        config: MiadConfig,
+        hadith: app.miad.countdown.data.HadithItem,
+        chapterName: String? = null
+    ) {
+        val isAr = config.isArabic
+        val ref = hadith.reference(isAr, chapterName)
+        val mainText = if (isAr) hadith.shortPreviewAr(420) else hadith.shortPreviewEn(420)
+        val subText = if (isAr) {
+            hadith.shortPreviewEn(180).ifBlank { ref }
+        } else {
+            hadith.narratorEn.ifBlank { ref }
+        }
+        val synthetic = app.miad.countdown.data.QuranAyah(
+            id = "hadith_${hadith.id}",
+            textAr = mainText,
+            surahAr = ref,
+            surahEn = hadith.reference(false, chapterName),
+            ayahNumber = hadith.numberInBook,
+            tafsirAr = subText,
+            tafsirEn = subText
+        )
+        val bitmap = renderAyahPoster(context, config, synthetic)
+        val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
+        val file = File(dir, "miad_hadith_card.png")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val title = if (isAr) "مشاركة بطاقة حديث" else "Share Hadith Card"
+        context.startActivity(Intent.createChooser(shareIntent, title))
+    }
+
     private fun renderAyahPoster(
         context: Context,
         config: MiadConfig,

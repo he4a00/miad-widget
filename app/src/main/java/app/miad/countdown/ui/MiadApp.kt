@@ -144,7 +144,7 @@ import java.util.Calendar
 
 private enum class AppRoute { COUNTDOWN, WEATHER, PRAYER, QURAN, ADHKAR, STUDIO }
 
-private enum class StudioScope { COUNTDOWN, WEATHER, PRAYER, QURAN, ADHKAR }
+private enum class StudioScope { COUNTDOWN, WEATHER, PRAYER, QURAN, ADHKAR, HADITH }
 
 private enum class StudioTab(
     val icon: ImageVector,
@@ -178,7 +178,8 @@ fun MiadApp(
     focusReaderRequestId: Int = 0,
     openSurahRequest: Int = 0,
     openAyahRequest: Int = 0,
-    openQiblaRequest: Int = 0
+    openQiblaRequest: Int = 0,
+    openHadithId: Int = 0
 ) {
     val context = LocalContext.current
     val prefs = remember { MiadPreferences.getInstance(context) }
@@ -193,18 +194,26 @@ fun MiadApp(
         MainActivity.DEST_WEATHER -> AppRoute.WEATHER
         MainActivity.DEST_PRAYER -> AppRoute.PRAYER
         MainActivity.DEST_QURAN -> AppRoute.QURAN
-        MainActivity.DEST_ADHKAR -> AppRoute.ADHKAR
+        MainActivity.DEST_ADHKAR, MainActivity.DEST_HADITH -> AppRoute.ADHKAR
         else -> AppRoute.COUNTDOWN
     }
 
     var route by remember { mutableStateOf(destToRoute(initialDestination)) }
     var studioScope by remember { mutableStateOf(StudioScope.COUNTDOWN) }
     var isReadingQuran by remember { mutableStateOf(false) }
+    var adhkarHubSubTab by remember {
+        mutableIntStateOf(if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) 1 else 0)
+    }
 
-    LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest, openQiblaRequest) {
+    LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest, openQiblaRequest, openHadithId) {
+        if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) {
+            adhkarHubSubTab = 1
+        } else if (focusReaderRequestId > 0 || initialDestination == MainActivity.DEST_ADHKAR) {
+            adhkarHubSubTab = 0
+        }
         route = when {
             openQiblaRequest > 0 -> AppRoute.PRAYER
-            focusReaderRequestId > 0 -> AppRoute.ADHKAR
+            focusReaderRequestId > 0 || openHadithId > 0 -> AppRoute.ADHKAR
             openSurahRequest in 1..114 -> AppRoute.QURAN
             else -> destToRoute(initialDestination)
         }
@@ -265,11 +274,19 @@ fun MiadApp(
                                 route = AppRoute.STUDIO
                             }
                         )
-                        AppRoute.ADHKAR -> AdhkarScreen(
+                        AppRoute.ADHKAR -> AdhkarAndHadithHubScreen(
                             config = config,
                             focusReaderRequestId = focusReaderRequestId,
-                            onOpenStudio = {
+                            initialSubTab = adhkarHubSubTab,
+                            openHadithId = openHadithId,
+                            onOpenAdhkarStudio = {
+                                adhkarHubSubTab = 0
                                 studioScope = StudioScope.ADHKAR
+                                route = AppRoute.STUDIO
+                            },
+                            onOpenHadithStudio = {
+                                adhkarHubSubTab = 1
+                                studioScope = StudioScope.HADITH
                                 route = AppRoute.STUDIO
                             }
                         )
@@ -293,6 +310,7 @@ fun MiadApp(
                                     MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
                                     MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
+                                    app.miad.countdown.widget.MiadHadithWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.LivePrayerNotificationHelper.refresh(appCtx)
                                     WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
                                     CompanionAlertScheduler.rescheduleAll(appCtx)
@@ -313,6 +331,7 @@ fun MiadApp(
                                     MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
                                     MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
+                                    app.miad.countdown.widget.MiadHadithWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.LivePrayerNotificationHelper.refresh(appCtx)
                                     WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
                                     CompanionAlertScheduler.rescheduleAll(appCtx)
@@ -324,7 +343,7 @@ fun MiadApp(
                                     StudioScope.WEATHER -> AppRoute.WEATHER
                                     StudioScope.PRAYER -> AppRoute.PRAYER
                                     StudioScope.QURAN -> AppRoute.QURAN
-                                    StudioScope.ADHKAR -> AppRoute.ADHKAR
+                                    StudioScope.ADHKAR, StudioScope.HADITH -> AppRoute.ADHKAR
                                     StudioScope.COUNTDOWN -> AppRoute.COUNTDOWN
                                 }
                             }
@@ -681,6 +700,7 @@ private fun StudioScreen(
             StudioScope.PRAYER -> listOf(StudioTab.PRAYER, StudioTab.ALERTS, StudioTab.THEMES)
             StudioScope.QURAN -> listOf(StudioTab.THEMES)
             StudioScope.ADHKAR -> listOf(StudioTab.TEXT, StudioTab.ALERTS, StudioTab.THEMES)
+            StudioScope.HADITH -> listOf(StudioTab.THEMES)
         }
     }
 
@@ -741,6 +761,7 @@ private fun StudioScreen(
         MiadAdhkarWidgetProvider.updateAllWidgets(context)
         MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
         app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(context)
+        app.miad.countdown.widget.MiadHadithWidgetProvider.updateAllWidgets(context)
     }
 
     val backdropPickerLauncher = rememberLauncherForActivityResult(
@@ -826,6 +847,7 @@ private fun StudioScreen(
                         StudioScope.PRAYER -> if (isArabic) "الصلاة واليوم" else "Prayer & Glance"
                         StudioScope.QURAN -> if (isArabic) "القرآن والورد" else "Quran & Wird"
                         StudioScope.ADHKAR -> if (isArabic) "الأذكار والمسبحة" else "Edit Adhkar"
+                        StudioScope.HADITH -> if (isArabic) "حديث اليوم" else "Daily Hadith"
                     },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = StudioInk,
@@ -911,6 +933,7 @@ private fun StudioScreen(
                                 StudioScope.PRAYER -> requestPinGlanceWidget(context, isArabic)
                                 StudioScope.QURAN -> requestPinQuranWidget(context, isArabic)
                                 StudioScope.ADHKAR -> requestPinAdhkarWidget(context, isArabic)
+                                StudioScope.HADITH -> requestPinHadithWidget(context, isArabic)
                                 StudioScope.COUNTDOWN -> requestPinWidget(context, isArabic)
                             }
                         }
@@ -930,6 +953,7 @@ private fun StudioScreen(
                             StudioScope.PRAYER -> if (isArabic) "أضف" else "Add"
                             StudioScope.QURAN -> if (isArabic) "أضف" else "Add"
                             StudioScope.ADHKAR -> if (isArabic) "أضف" else "Add"
+                            StudioScope.HADITH -> if (isArabic) "أضف" else "Add"
                             StudioScope.COUNTDOWN -> if (isArabic) "أضف" else "Add"
                         },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -1310,6 +1334,10 @@ private fun StudioScreen(
                         dhikrRefreshKey = dhikrRefreshKey,
                         persConfig = persConfig
                     )
+                    StudioScope.HADITH -> LiveHadithWidgetBitmapPreview(
+                        config = config,
+                        persConfig = persConfig
+                    )
                     StudioScope.COUNTDOWN -> LiveWidgetBitmapPreview(
                         config = config,
                         snapshot = snapshot,
@@ -1425,6 +1453,20 @@ private fun StudioScreen(
                             ) {
                                 Text(
                                     text = if (isArabic) "أذكار ومسبحة · 4×2" else "Adhkar & Tasbih · 4×2",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = StudioInk
+                                )
+                            }
+                        }
+                        StudioScope.HADITH -> {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(Color(0xFF27272E))
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (isArabic) "حديث اليوم · 4×2" else "Daily Hadith · 4×2",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = StudioInk
                                 )
@@ -3522,6 +3564,49 @@ private fun requestPinQuranWidget(context: Context, isArabic: Boolean) {
             Toast.LENGTH_LONG
         ).show()
     }
+}
+
+private fun requestPinHadithWidget(context: Context, isArabic: Boolean) {
+    val manager = AppWidgetManager.getInstance(context)
+    val provider = ComponentName(context, app.miad.countdown.widget.MiadHadithWidgetProvider::class.java)
+    if (manager.isRequestPinAppWidgetSupported) {
+        manager.requestPinAppWidget(provider, null, null)
+    } else {
+        Toast.makeText(
+            context,
+            if (isArabic) "اضغط مطولاً على الشاشة الرئيسية واختر Widgets ← حديث اليوم · السنّة"
+            else "Long-press your Home screen and choose Widgets → Daily Hadith",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
+
+@Composable
+private fun LiveHadithWidgetBitmapPreview(
+    config: MiadConfig,
+    persConfig: app.miad.countdown.data.PersonalizationConfig = app.miad.countdown.data.PersonalizationConfig()
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val widthDp = 312.dp
+    val heightDp = 154.dp
+    val bitmap = remember(config, density, persConfig) {
+        app.miad.countdown.widget.HadithWidgetRenderer.render(
+            context = context,
+            config = config,
+            widthPx = (widthDp.value * density).toInt(),
+            heightPx = (heightDp.value * density).toInt(),
+            density = density
+        )
+    }
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier
+            .width(widthDp)
+            .height(heightDp)
+    )
 }
 
 @Composable

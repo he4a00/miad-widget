@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
     private var openSurahRequest by mutableStateOf(0)
     private var openAyahRequest by mutableStateOf(0)
     private var openQiblaRequest by mutableStateOf(0)
+    private var openHadithId by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +55,7 @@ class MainActivity : ComponentActivity() {
             MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
             MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
             app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
+            app.miad.countdown.widget.MiadHadithWidgetProvider.updateAllWidgets(appCtx)
             WeatherAlertScheduler.scheduleWeatherRefresh(appCtx)
             WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
             CompanionAlertScheduler.rescheduleAll(appCtx)
@@ -73,7 +75,8 @@ class MainActivity : ComponentActivity() {
                     focusReaderRequestId = focusReaderRequestId,
                     openSurahRequest = openSurahRequest,
                     openAyahRequest = openAyahRequest,
-                    openQiblaRequest = openQiblaRequest
+                    openQiblaRequest = openQiblaRequest,
+                    openHadithId = openHadithId
                 )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showSplash,
@@ -221,6 +224,7 @@ class MainActivity : ComponentActivity() {
         }
         openSurahRequest = intent?.getIntExtra(EXTRA_OPEN_SURAH, 0) ?: 0
         openAyahRequest = intent?.getIntExtra(EXTRA_OPEN_AYAH, 0) ?: 0
+        openHadithId = intent?.getIntExtra(EXTRA_OPEN_HADITH_ID, 0) ?: 0
     }
 
     private fun resolveDestination(intent: Intent?): String {
@@ -238,10 +242,12 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_FOCUS_READER = "open_focus_reader"
         const val EXTRA_OPEN_SURAH = "open_surah"
         const val EXTRA_OPEN_AYAH = "open_ayah"
+        const val EXTRA_OPEN_HADITH_ID = "open_hadith_id"
         const val DEST_COUNTDOWN = "countdown"
         const val DEST_WEATHER = "weather"
         const val DEST_PRAYER = "prayer"
         const val DEST_QURAN = "quran"
         const val DEST_ADHKAR = "adhkar"
+        const val DEST_HADITH = "hadith"
     }
 }

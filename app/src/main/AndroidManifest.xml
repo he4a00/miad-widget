@@ -131,6 +131,20 @@
                 android:resource="@xml/miad_quran_widget_info" />
         </receiver>
 
+        <!-- Daily Hadith 4x2 Home Screen Widget -->
+        <receiver
+            android:name=".widget.MiadHadithWidgetProvider"
+            android:exported="true"
+            android:label="@string/hadith_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.miad.countdown.ACTION_HADITH_SHUFFLE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miad_hadith_widget_info" />
+        </receiver>
+
         <receiver
             android:name=".receiver.SystemEventReceiver"
             android:exported="true">

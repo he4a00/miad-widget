@@ -223,19 +223,19 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• الطقس عند كل صلاة: درجة الحرارة وأيقونة الجو بجوار كل وقت صلاة + تتبع هادئ للصلوات الخمس (عداد ٥/٥) يتسجل تلقائياً في خريطة الـ ٣٠ يوم.",
-            "• اختصارات الضغط المطوّل على أيقونة التطبيق: افتح متابعة المصحف أو أذكار الآن أو بوصلة القبلة في خطوة واحدة.",
-            "• إشعار صامت اختياري للصلاة القادمة على شاشة القفل (يُفعّل من إعدادات الصلاة) بدون صوت أو إزعاج.",
-            "• إشارات الطقس العملية الهادئة: سطر تنبيه واحد يظهر فقط عند وجود هبوط حرارة بعد المغرب أو رياح نشطة أو أمطار أو حر شديد.",
-            "• يتضمن التلاوة الصوتية الكاملة على المصحف (٥ قراء)، الأذان المدمج، والتحديث المباشر داخل التطبيق."
+            "• قسم جديد بالكامل: الحديث والسنّة (١,٩٣٨ حديثاً صحيحاً بدون إنترنت) — الأربعون النووية كاملة (٤٢ حديثاً) ورياض الصالحين كاملاً (١,٨٩٦ حديثاً في ٢٠ كتاباً) بالتشكيل والترجمة الإنجليزية.",
+            "• تبويب موحّد وأنيق (الأذكار | الحديث): يحافظ على شريط التنقل السفلي مرتباً بـ ٥ أيقونات فقط مع زر تبديل علوي سلس.",
+            "• حديث اليوم وبحث فوري أوفلاين وقارئ هادئ: بطاقة حديث اليوم (قراءة · تبديل · مفضلة · مشاركة كبطاقة فنية)، فلاتر مواضيع، تكبير وتصغير الخط، وزر ترجمة EN.",
+            "• ويدجت سادسة جديدة للشاشة الرئيسية (حديث اليوم · 4×2) مع زر تبديل مباشر وتخصيص الثيم من الاستوديو، بالإضافة إلى تنبيه يومي اختياري الساعة ١:٠٠ ظهراً.",
+            "• يتضمن الطقس عند كل صلاة، تتبع الصلوات الخمس، التلاوة الصوتية للمصحف، والتحديث المباشر داخل التطبيق."
         )
     } else {
         listOf(
-            "• Prayer-Time Weather & 5-Prayer Check-In: inline temp + sky icon beside every prayer time + 1-tap prayer check-in (with 5/5 pill) synced to your 30-day heatmap.",
-            "• Long-Press App Icon Shortcuts: jump straight to Resume Mushaf, Adhkar Now, or Qibla Compass in 1 gesture.",
-            "• Optional Silent Ongoing Next-Prayer Glance: minimal lock-screen/status-bar countdown (toggleable in Prayer Alerts).",
-            "• Quiet Practical Weather Signals: a single calm advisory that only appears when evening drop, strong wind, rain, or high heat actually matters.",
-            "• Includes full Quran Audio Recitation (5 reciters), offline Makkah/Madinah Adhan, and 1-tap in-app updater."
+            "• New Offline Category: Hadith & Sunnah (1,938 authentic hadiths 100% offline) — complete 40 Nawawi (42) and Riyad as-Salihin (1,896 across 20 chapters) with Arabic diacritics & English translation.",
+            "• Unified 5th Tab (Adhkar | Hadith): keeps the floating bottom dock uncrowded at 5 icons with a clean top segmented switcher.",
+            "• Hadith of the Day, Instant Offline Search & Focused Reader: daily hero card (read, shuffle, bookmark, share poster card), quiet topic filters, A−/A+ sizing, and EN translation toggle.",
+            "• New 6th Home Screen Widget (Daily Hadith · 4×2) with 1-tap shuffle, dedicated Studio theme preview, and optional 1:00 PM daily reminder.",
+            "• Includes Prayer-Time Weather, 5-Prayer Check-In, full Mushaf audio recitation, and 1-tap in-app updater."
         )
     }
 

@@ -24,6 +24,7 @@ object CompanionAlertScheduler {
     const val KIND_QURAN_WIRD = "quran_wird"
     const val KIND_FRIDAY_KAHF = "friday_kahf"
     const val KIND_FASTING = "sunnah_fasting"
+    const val KIND_HADITH = "daily_hadith"
     const val ACTION_STOP_ADHAN = "app.miad.countdown.ACTION_STOP_ADHAN"
 
     private const val REQ_MORNING = 7101
@@ -34,6 +35,7 @@ object CompanionAlertScheduler {
     private const val REQ_QURAN_WIRD = 7401
     private const val REQ_FRIDAY_KAHF = 7402
     private const val REQ_FASTING = 7410
+    private const val REQ_HADITH = 7420
 
     fun rescheduleAll(context: Context) {
         val prayerConfig = PrayerRepository.getInstance(context).readConfig()
@@ -177,6 +179,23 @@ object CompanionAlertScheduler {
             scheduleOneShot(context, REQ_FASTING, cal.timeInMillis, KIND_FASTING, null)
         } else {
             cancelAlarm(context, REQ_FASTING)
+        }
+
+        // 7. Daily Hadith Reminder (1:00 PM — optional, enabled in HadithScreen)
+        if (app.miad.countdown.data.HadithRepository.getInstance(context).isDailyNotificationEnabled()) {
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = now
+                set(Calendar.HOUR_OF_DAY, 13)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now + 30_000L) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+            scheduleOneShot(context, REQ_HADITH, cal.timeInMillis, KIND_HADITH, null)
+        } else {
+            cancelAlarm(context, REQ_HADITH)
         }
     }
 

@@ -158,6 +158,19 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                 }
                 showNotification(context, 7402, title, body, MainActivity.DEST_QURAN)
             }
+
+            CompanionAlertScheduler.KIND_HADITH -> {
+                val repo = app.miad.countdown.data.HadithRepository.getInstance(context)
+                val hadith = repo.dailyHadith()
+                if (hadith != null) {
+                    val ch = repo.chapterFor(hadith.chapterId)
+                    val chTitle = if (isArabic) ch?.titleAr else ch?.titleEn
+                    val ref = CountdownCalculator.applyNumeralStyle(hadith.reference(isArabic, chTitle), config.numeralStyle)
+                    val title = if (isArabic) "حديث اليوم · $ref" else "Daily Hadith · $ref"
+                    val body = if (isArabic) hadith.shortPreviewAr(220) else hadith.shortPreviewEn(220)
+                    showNotification(context, 7420, title, body, MainActivity.DEST_HADITH, extraHadithId = hadith.id)
+                }
+            }
         }
 
         // Reschedule next occurrence cleanly
@@ -170,7 +183,8 @@ class CompanionAlertReceiver : BroadcastReceiver() {
         title: String,
         body: String,
         destination: String,
-        includeStopAdhanAction: Boolean = false
+        includeStopAdhanAction: Boolean = false,
+        extraHadithId: Int = 0
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -184,6 +198,9 @@ class CompanionAlertReceiver : BroadcastReceiver() {
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_START_DESTINATION, destination)
+            if (extraHadithId > 0) {
+                putExtra(MainActivity.EXTRA_OPEN_HADITH_ID, extraHadithId)
+            }
         }
         val pi = PendingIntent.getActivity(
             context,
@@ -254,6 +271,26 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                 title,
                 body,
                 MainActivity.DEST_ADHKAR
+            )
+        }
+
+        fun sendTestHadithNotification(context: Context): Boolean {
+            val config = MiadPreferences.getInstance(context).readConfig()
+            val isArabic = config.isArabic
+            val repo = app.miad.countdown.data.HadithRepository.getInstance(context)
+            val hadith = repo.dailyHadith() ?: return false
+            val ch = repo.chapterFor(hadith.chapterId)
+            val chTitle = if (isArabic) ch?.titleAr else ch?.titleEn
+            val ref = CountdownCalculator.applyNumeralStyle(hadith.reference(isArabic, chTitle), config.numeralStyle)
+            val title = if (isArabic) "حديث اليوم · $ref" else "Daily Hadith · $ref"
+            val body = if (isArabic) hadith.shortPreviewAr(220) else hadith.shortPreviewEn(220)
+            return CompanionAlertReceiver().showNotification(
+                context,
+                7421,
+                title,
+                body,
+                MainActivity.DEST_HADITH,
+                extraHadithId = hadith.id
             )
         }
     }
