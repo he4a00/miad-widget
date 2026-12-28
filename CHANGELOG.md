@@ -1,5 +1,9 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v16.4.0 (2026-12-28) — Auto Release Notes & Live Update Pop-Ups
+- **Automatic Post-Update Release Notes Pop-Up (`ما الجديد في ميعاد`):** Automatically welcomes you once after every update with a clean Obsidian & Gold summary of what changed.
+- **Automatic Update Available Pop-Up (`تحديث جديد متاح`):** Silently checks GitHub on launch and pops up a clean notification dialog with live release notes and a 1-tap **Download Update** button whenever a newer version is published (with a smart 12-hour "Later" cooldown).
+
 ## v16.3.0 (2026-12-28) — New Calligraphy Icon, Luxury Splash & Heads-Up Notifications
 - **New Obsidian & Gold Calligraphy App Icon:** Custom Arabic calligraphy «ميعاد» with a delicate golden crescent on deep midnight obsidian, complete with adaptive foreground, all mipmap densities, and themed monochrome icon.
 - **Refined Luxury Splash Screen:** Soft radial golden halo glow, animated scale/fade entrance of the new calligraphy icon, and **IBM Plex Sans Arabic** «ميعاد · رفيق يومك» branding.

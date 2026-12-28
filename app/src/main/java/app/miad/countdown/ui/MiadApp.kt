@@ -353,9 +353,177 @@ fun MiadApp(
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
+
+                // Automatic Post-Update Release Notes & Live Update Available Pop-ups
+                var showAutoReleaseNotes by remember { mutableStateOf(false) }
+                var pendingUpdatePopup by remember { mutableStateOf<app.miad.countdown.data.AppUpdateInfo?>(null) }
+
+                LaunchedEffect(Unit) {
+                    delay(1150L) // Wait cleanly for splash screen fade-out
+                    if (app.miad.countdown.data.UpdateChecker.shouldShowReleaseNotes(context)) {
+                        showAutoReleaseNotes = true
+                    }
+                    val remote = app.miad.countdown.data.UpdateChecker.checkForUpdate(context)
+                    if (remote != null && app.miad.countdown.data.UpdateChecker.shouldPromptUpdate(context, remote)) {
+                        pendingUpdatePopup = remote
+                    }
+                }
+
+                if (showAutoReleaseNotes) {
+                    val verName = remember { app.miad.countdown.data.UpdateChecker.currentVersionName(context) }
+                    MiadReleaseNotesDialog(
+                        versionName = verName,
+                        isArabic = config.isArabic,
+                        onDismiss = {
+                            app.miad.countdown.data.UpdateChecker.markReleaseNotesSeen(context)
+                            showAutoReleaseNotes = false
+                        }
+                    )
+                } else {
+                    val updateInfo = pendingUpdatePopup
+                    if (updateInfo != null) {
+                        MiadUpdateAvailableDialog(
+                            info = updateInfo,
+                            isArabic = config.isArabic,
+                            onDownload = {
+                                app.miad.countdown.data.UpdateChecker.dismissUpdatePrompt(context, updateInfo.latestVersionCode)
+                                pendingUpdatePopup = null
+                                try {
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse(updateInfo.apkUrl)
+                                        )
+                                    )
+                                } catch (_: Exception) {}
+                            },
+                            onLater = {
+                                app.miad.countdown.data.UpdateChecker.dismissUpdatePrompt(context, updateInfo.latestVersionCode)
+                                pendingUpdatePopup = null
+                            }
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun MiadReleaseNotesDialog(
+    versionName: String,
+    isArabic: Boolean,
+    onDismiss: () -> Unit
+) {
+    val notes = remember(isArabic) { app.miad.countdown.data.UpdateChecker.currentReleaseNotes(isArabic) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF121622),
+        titleContentColor = Color(0xFFF8F1E3),
+        textContentColor = Color(0xFFD6DCE5),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (isArabic) "ما الجديد في ميعاد ✨" else "What's New in Miad ✨",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color(0xFFF8F1E3)
+                )
+                Text(
+                    text = "v$versionName",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFE8C680)
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                notes.forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                        color = Color(0xFFE2E8F0)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text(
+                    text = if (isArabic) "رائع، ابدأ" else "Awesome, Let's Go",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color(0xFFE8C680)
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun MiadUpdateAvailableDialog(
+    info: app.miad.countdown.data.AppUpdateInfo,
+    isArabic: Boolean,
+    onDownload: () -> Unit,
+    onLater: () -> Unit
+) {
+    val remoteNotes = if (isArabic) info.notesAr else info.notesEn
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onLater,
+        containerColor = Color(0xFF121622),
+        titleContentColor = Color(0xFFF8F1E3),
+        textContentColor = Color(0xFFD6DCE5),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (isArabic) "تحديث جديد متاح ✨" else "Update Available ✨",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color(0xFFF8F1E3)
+                )
+                Text(
+                    text = if (isArabic) "الإصدار v${info.latestVersionName}" else "Version v${info.latestVersionName}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF6EE7B7)
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (remoteNotes.isNotBlank()) {
+                        remoteNotes
+                    } else if (isArabic) {
+                        "يتوفر إصدار جديد من تطبيق ميعاد يتضمن تحسينات ومزايا جديدة."
+                    } else {
+                        "A new version of Miad is available with improvements and new features."
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                    color = Color(0xFFE2E8F0)
+                )
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onLater) {
+                Text(
+                    text = if (isArabic) "لاحقاً" else "Later",
+                    color = Color(0xFF94A3B8)
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDownload) {
+                Text(
+                    text = if (isArabic) "تحميل التحديث" else "Download Update",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color(0xFF6EE7B7)
+                )
+            }
+        }
+    )
 }
 
 @Composable
@@ -847,48 +1015,10 @@ private fun StudioScreen(
                         }
 
                         if (showReleaseNotes) {
-                            androidx.compose.material3.AlertDialog(
-                                onDismissRequest = { showReleaseNotes = false },
-                                title = {
-                                    Text(if (isArabic) "ما الجديد في ميعاد v$installedVer" else "What's New in Miad v$installedVer")
-                                },
-                                text = {
-                                    Column(
-                                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        val notes = if (isArabic) {
-                                            listOf(
-                                                "• وضع السكون الليلي (OLED StandBy) بشاشة سوداء حقيقية مع ساعة كبيرة والصلاة القادمة وأصوات مطر ونسيم هادئة.",
-                                                "• نية / تركيز اليوم: سطر واحد هادئ ليومك يتجدد تلقائياً كل منتصف ليل.",
-                                                "• وقت الضحى والثلث الأخير من الليل محسوبَين تلقائياً لمدينتك في شاشة الصلاة.",
-                                                "• أفضل وقت للخروج اليوم في شاشة الطقس من تحليل توقعات الساعات القادمة.",
-                                                "• مسبحة تلقائية (سبحان الله ← الحمد لله ← الله أكبر ← تمام المائة) وبطاقة ملخّص الشهر للمشاركة.",
-                                                "• خط IBM Plex Sans Arabic في جميع النصوص، سجل استمرارية زجاجي عصري، ونسخة Release مضغوطة بـ R8."
-                                            )
-                                        } else {
-                                            listOf(
-                                                "• Full-screen OLED StandBy / Nightstand Mode with burn-in drift, live clock, next prayer & procedural Rain/Wind/Brown Noise.",
-                                                "• Daily 1-Line Intention pill on Countdown that resets cleanly at midnight.",
-                                                "• Automatic Duha start & Last Third of the Night times on the Prayer screen.",
-                                                "• Offline Smart 'Best Window Today' outdoor advisor on the Weather screen.",
-                                                "• Auto-advancing Fatima Tasbih cycle & 1-tap Monthly Reflection share card.",
-                                                "• Full IBM Plex Sans Arabic typography, modern dark-glass heatmap & signed R8 Release build."
-                                            )
-                                        }
-                                        notes.forEach { line ->
-                                            Text(
-                                                text = line,
-                                                style = MaterialTheme.typography.bodyMedium
-                                            )
-                                        }
-                                    }
-                                },
-                                confirmButton = {
-                                    androidx.compose.material3.TextButton(onClick = { showReleaseNotes = false }) {
-                                        Text(if (isArabic) "حسناً" else "Done")
-                                    }
-                                }
+                            MiadReleaseNotesDialog(
+                                versionName = installedVer,
+                                isArabic = isArabic,
+                                onDismiss = { showReleaseNotes = false }
                             )
                         }
 
