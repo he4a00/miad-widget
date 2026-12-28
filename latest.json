@@ -1,7 +1,7 @@
 {
-  "versionCode": 31,
-  "versionName": "18.1.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v18.1.0.apk",
-  "notesAr": "• تكبير خط الإشعارات بوضوح (IBM Plex Sans Arabic) بضبط عرض الإشعار لمنع تصغير النص.\n• إصلاح تداخل شريط التبديل (الأذكار | الحديث) بوضعه في صف علوي مستقل وأنيق.\n• تذكير الورد الذكي المتكيّف: يذكّرك غداً في نفس التوقيت الذي أنهيت فيه قراءتك اليوم.\n• تجربة فورية لكل الإشعارات الـ ١٠ (الصباح، المساء، الصلاة، قبل الصلاة، الصيام، الآية، الورد، الكهف، الحديث، والموعد).",
-  "notesEn": "• Larger, crisper IBM Plex Sans Arabic notification typography matched to Android's true notification slot width.\n• Non-overlapping Adhkar | Hadith top switcher pill placed in its own clean header strip.\n• Smart Adaptive Quran Wird Reminder: automatically schedules tomorrow's reminder at the exact time you finished reading today.\n• 1-Tap Test Notifications for all 10 reminders (Morning, Evening, Prayer, Pre-Prayer, Fasting, Daily Ayah, Quran Wird, Friday Al-Kahf, Daily Hadith, and Countdown)."
+  "versionCode": 32,
+  "versionName": "19.0.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v19.0.0.apk",
+  "notesAr": "• تحسين الإشعارات وأزرار سريعة: خط متوازن ومريح، إزالة الأيقونة المكررة، إصلاح التفاف الأرقام، وإضافة أزرار «نسخ» و«حفظ ★» مباشرة داخل إشعارات الآية والحديث.\n• فاصل الورد المتحرك وملاحظات الآيات: عند وضع فاصل الورد على صفحة جديدة ينتقل تلقائياً من الصفحة السابقة، مع بقاء الآيات المفضلة مستقلة وإضافة ملاحظة تدبّر شخصية داخل التفسير.\n• تقدم القراءة والملاحظات في الحديث: متابعة ما قرأته في الأربعين النووية وكتب رياض الصالحين، مع زر «تمت القراءة ✓» وملاحظة شخصية.\n• تنبيهات مرنة للعدّاد (٦٠ · ٣٠ · ١٤ · ٧ · ٣ · ١ يوم + رقم مخصص) ونسخ احتياطي واستعادة بضغطة واحدة (⚙).",
+  "notesEn": "• Notification Polish & Quick Actions: balanced IBM Plex Sans Arabic typography, removed duplicate One UI icon, fixed BiDi wrapping, and added Copy & Save ★ buttons inside Daily Ayah & Hadith alerts.\n• Single Moving Wird Ribbon & Ayah Notes: placing فاصل الورد on a new Mushaf page moves it automatically off the old page, keeping Starred Ayahs separate, plus personal reflection notes inside Tafsir.\n• Hadith Reading Progress & Notes: track progress across 40 Nawawi & all 20 Riyad as-Salihin chapters with Mark Read ✓ and personal reflection notes.\n• Flexible Countdown Milestones (60d–1d + custom days) & 1-Tap JSON Backup/Restore in Global Settings (⚙)."
 }
