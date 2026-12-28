@@ -1,7 +1,7 @@
 {
-  "versionCode": 21,
-  "versionName": "15.0.2",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v15.0.2.apk",
-  "notesAr": "الإصدار v15.0.2: إصلاح إشعارات آية اليوم (طلب إذن الإشعارات تلقائياً، عرض المواعيد، زر تجربة الآن، وعدم استبدال الآيات السابقة).",
-  "notesEn": "v15.0.2: Fix Daily Ayah notifications (auto POST_NOTIFICATIONS prompt, schedule times preview, Test Now button & non-overwriting IDs)."
+  "versionCode": 22,
+  "versionName": "16.0.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v16.0.0.apk",
+  "notesAr": "الإصدار v16.0.0 (3.4 ميجا فقط): قسم القرآن والورد اليومي (١١٤ سورة + التفسير الميسّر كاملاً بدون إنترنت)، قارئ مريح (الثيم / ورق دافئ / OLED)، بحث فوري في الآيات، ويدجت ورد القرآن اليومي، وتنبيهات الورد والكهف.",
+  "notesEn": "v16.0.0 (3.4 MB): Offline Quran Reader & Daily Wird (all 114 Surahs + full Tafsir Al-Muyassar), serene reader (Theme / Sepia / OLED), offline Ayah search, new 4×2 Quran Wird widget & gentle Wird/Friday Al-Kahf reminders."
 }
