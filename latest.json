@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "16.0.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v16.0.0.apk",
-  "notesAr": "الإصدار v16.0.0 (3.4 ميجا فقط): قسم القرآن والورد اليومي (١١٤ سورة + التفسير الميسّر كاملاً بدون إنترنت)، قارئ مريح (الثيم / ورق دافئ / OLED)، بحث فوري في الآيات، ويدجت ورد القرآن اليومي، وتنبيهات الورد والكهف.",
-  "notesEn": "v16.0.0 (3.4 MB): Offline Quran Reader & Daily Wird (all 114 Surahs + full Tafsir Al-Muyassar), serene reader (Theme / Sepia / OLED), offline Ayah search, new 4×2 Quran Wird widget & gentle Wird/Friday Al-Kahf reminders."
+  "versionCode": 23,
+  "versionName": "16.0.1",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v16.0.1.apk",
+  "notesAr": "الإصدار v16.0.1: إصلاح تحميل ملفات القرآن والتفسير داخل التطبيق — الآن تظهر جميع السور الـ ١١٤ والأجزاء الـ ٣٠ والآيات والتفسير الميسّر فوراً بدون إنترنت.",
+  "notesEn": "v16.0.1: Fixed Quran & Tafsir asset loading (aapt2 auto-gunzips .gz assets) so all 114 Surahs, 30 Juz, 6,236 Ayahs & Tafsir Al-Muyassar load instantly offline."
 }
