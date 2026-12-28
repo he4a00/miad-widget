@@ -1,7 +1,7 @@
 {
-  "versionCode": 30,
-  "versionName": "18.0.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v18.0.0.apk",
-  "notesAr": "• قسم جديد بالكامل: الحديث والسنّة (١,٩٣٨ حديثاً صحيحاً بدون إنترنت) — الأربعون النووية (٤٢) ورياض الصالحين (١,٨٩٦ في ٢٠ كتاباً) بالتشكيل والترجمة الإنجليزية.\n• تبويب موحّد (الأذكار | الحديث) يحافظ على شريط التنقل السفلي بـ ٥ أيقونات فقط.\n• بطاقة حديث اليوم + بحث فوري أوفلاين + فلاتر مواضيع + قارئ هادئ + مشاركة كبطاقة فنية.\n• ويدجت سادسة جديدة للشاشة الرئيسية (حديث اليوم · 4×2) + تنبيه يومي اختياري ١:٠٠ ظهراً.",
-  "notesEn": "• New Offline Category: Hadith & Sunnah (1,938 authentic hadiths offline) — complete 40 Nawawi (42) & Riyad as-Salihin (1,896 across 20 chapters) with Arabic diacritics & English translation.\n• Unified 5th Tab (Adhkar | Hadith) keeping the floating dock uncrowded at 5 icons.\n• Hadith of the Day hero card, instant offline search, quiet topic filters, focused reader & shareable poster cards.\n• New 6th Home Screen Widget (Daily Hadith · 4×2) + optional 1:00 PM daily reminder."
+  "versionCode": 31,
+  "versionName": "18.1.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v18.1.0.apk",
+  "notesAr": "• تكبير خط الإشعارات بوضوح (IBM Plex Sans Arabic) بضبط عرض الإشعار لمنع تصغير النص.\n• إصلاح تداخل شريط التبديل (الأذكار | الحديث) بوضعه في صف علوي مستقل وأنيق.\n• تذكير الورد الذكي المتكيّف: يذكّرك غداً في نفس التوقيت الذي أنهيت فيه قراءتك اليوم.\n• تجربة فورية لكل الإشعارات الـ ١٠ (الصباح، المساء، الصلاة، قبل الصلاة، الصيام، الآية، الورد، الكهف، الحديث، والموعد).",
+  "notesEn": "• Larger, crisper IBM Plex Sans Arabic notification typography matched to Android's true notification slot width.\n• Non-overlapping Adhkar | Hadith top switcher pill placed in its own clean header strip.\n• Smart Adaptive Quran Wird Reminder: automatically schedules tomorrow's reminder at the exact time you finished reading today.\n• 1-Tap Test Notifications for all 10 reminders (Morning, Evening, Prayer, Pre-Prayer, Fasting, Daily Ayah, Quran Wird, Friday Al-Kahf, Daily Hadith, and Countdown)."
 }
