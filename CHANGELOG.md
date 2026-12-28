@@ -1,5 +1,10 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v16.1.0 (2026-12-28) — Authentic 604-Page Mushaf & Quran Studio
+- **True 604-Page Paginated Mushaf Reader:** Swipe page-by-page across the complete Mushaf in authentic **Amiri Regular** calligraphic script with justified continuous flow, inline ayah markers (`۝١`), delicate Surah header frames, and duplicate Bismillah prefix stripped from ayah 1.
+- **Distraction-Free Full-Screen Reading:** The bottom 5-tab dock automatically hides while reading. Tap the page to reveal minimal controls (`Back`, `A− / A+`, **Theme / Warm Sepia / Pure OLED**, **Page Jump 1–604 slider**, and Bookmark page).
+- **Dedicated Quran Studio (`القرآن والورد`):** Tap the new Edit (`✎`) button in the Quran top bar to customize your **ورد القرآن · 4×2** widget theme, see a live preview, and pin it directly to your home screen.
+
 ## v16.0.0 (2026-12-28) — Quran Reader & Daily Wird (`القرآن`)
 - **5th Bottom Tab (`القرآن`):** Dedicated standalone Quran category in the floating glass dock with a balanced 5-tab layout.
 - **100% Offline Full Quran + Tafsir Al-Muyassar:** All 114 Surahs (6,236 Ayahs) + full Arabic Tafsir Al-Muyassar bundled right inside the APK in compact gzipped format (~814 KB total!).

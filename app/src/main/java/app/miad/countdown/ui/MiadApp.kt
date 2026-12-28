@@ -144,7 +144,7 @@ import java.util.Calendar
 
 private enum class AppRoute { COUNTDOWN, WEATHER, PRAYER, QURAN, ADHKAR, STUDIO }
 
-private enum class StudioScope { COUNTDOWN, WEATHER, PRAYER, ADHKAR }
+private enum class StudioScope { COUNTDOWN, WEATHER, PRAYER, QURAN, ADHKAR }
 
 private enum class StudioTab(
     val icon: ImageVector,
@@ -198,12 +198,19 @@ fun MiadApp(
 
     var route by remember { mutableStateOf(destToRoute(initialDestination)) }
     var studioScope by remember { mutableStateOf(StudioScope.COUNTDOWN) }
+    var isReadingQuran by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest) {
         route = when {
             focusReaderRequestId > 0 -> AppRoute.ADHKAR
             openSurahRequest in 1..114 -> AppRoute.QURAN
             else -> destToRoute(initialDestination)
+        }
+    }
+
+    LaunchedEffect(route) {
+        if (route != AppRoute.QURAN) {
+            isReadingQuran = false
         }
     }
 
@@ -249,8 +256,9 @@ fun MiadApp(
                             config = config,
                             openSurahRequest = openSurahRequest,
                             openAyahRequest = openAyahRequest,
+                            onReadingModeChanged = { isReadingQuran = it },
                             onOpenStudio = {
-                                studioScope = StudioScope.COUNTDOWN
+                                studioScope = StudioScope.QURAN
                                 route = AppRoute.STUDIO
                             }
                         )
@@ -310,6 +318,7 @@ fun MiadApp(
                                 route = when (targetScope) {
                                     StudioScope.WEATHER -> AppRoute.WEATHER
                                     StudioScope.PRAYER -> AppRoute.PRAYER
+                                    StudioScope.QURAN -> AppRoute.QURAN
                                     StudioScope.ADHKAR -> AppRoute.ADHKAR
                                     StudioScope.COUNTDOWN -> AppRoute.COUNTDOWN
                                 }
@@ -319,7 +328,7 @@ fun MiadApp(
                 }
 
                 // Unified Floating Glass Bottom Dock across the 5 main sanctuary screens
-                if (route != AppRoute.STUDIO) {
+                if (route != AppRoute.STUDIO && !isReadingQuran) {
                     val activeTab = when (route) {
                         AppRoute.WEATHER -> MainTab.WEATHER
                         AppRoute.PRAYER -> MainTab.PRAYER
@@ -372,6 +381,7 @@ private fun StudioScreen(
             StudioScope.COUNTDOWN -> listOf(StudioTab.THEMES, StudioTab.LAYOUT, StudioTab.DATE, StudioTab.ALERTS)
             StudioScope.WEATHER -> listOf(StudioTab.WEATHER, StudioTab.THEMES)
             StudioScope.PRAYER -> listOf(StudioTab.PRAYER, StudioTab.ALERTS, StudioTab.THEMES)
+            StudioScope.QURAN -> listOf(StudioTab.THEMES)
             StudioScope.ADHKAR -> listOf(StudioTab.TEXT, StudioTab.ALERTS, StudioTab.THEMES)
         }
     }
@@ -432,6 +442,7 @@ private fun StudioScreen(
         MiadWeatherWidgetProvider.updateAllWidgets(context)
         MiadAdhkarWidgetProvider.updateAllWidgets(context)
         MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+        app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(context)
     }
 
     val backdropPickerLauncher = rememberLauncherForActivityResult(
@@ -515,6 +526,7 @@ private fun StudioScreen(
                         StudioScope.COUNTDOWN -> if (isArabic) "تعديل العدّاد" else "Edit Miad"
                         StudioScope.WEATHER -> if (isArabic) "تعديل الطقس" else "Edit Weather"
                         StudioScope.PRAYER -> if (isArabic) "الصلاة واليوم" else "Prayer & Glance"
+                        StudioScope.QURAN -> if (isArabic) "القرآن والورد" else "Quran & Wird"
                         StudioScope.ADHKAR -> if (isArabic) "الأذكار والمسبحة" else "Edit Adhkar"
                     },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -599,6 +611,7 @@ private fun StudioScreen(
                             when (scope) {
                                 StudioScope.WEATHER -> requestPinWeatherWidget(context, isArabic)
                                 StudioScope.PRAYER -> requestPinGlanceWidget(context, isArabic)
+                                StudioScope.QURAN -> requestPinQuranWidget(context, isArabic)
                                 StudioScope.ADHKAR -> requestPinAdhkarWidget(context, isArabic)
                                 StudioScope.COUNTDOWN -> requestPinWidget(context, isArabic)
                             }
@@ -617,6 +630,7 @@ private fun StudioScreen(
                         text = when (scope) {
                             StudioScope.WEATHER -> if (isArabic) "أضف" else "Add"
                             StudioScope.PRAYER -> if (isArabic) "أضف" else "Add"
+                            StudioScope.QURAN -> if (isArabic) "أضف" else "Add"
                             StudioScope.ADHKAR -> if (isArabic) "أضف" else "Add"
                             StudioScope.COUNTDOWN -> if (isArabic) "أضف" else "Add"
                         },
@@ -1027,6 +1041,10 @@ private fun StudioScreen(
                         dhikrRefreshKey = dhikrRefreshKey,
                         persConfig = persConfig
                     )
+                    StudioScope.QURAN -> LiveQuranWirdBitmapPreview(
+                        config = config,
+                        persConfig = persConfig
+                    )
                     StudioScope.ADHKAR -> LiveAdhkarWidgetBitmapPreview(
                         config = config,
                         dhikrRefreshKey = dhikrRefreshKey,
@@ -1119,6 +1137,20 @@ private fun StudioScreen(
                             ) {
                                 Text(
                                     text = if (isArabic) "نظرة اليوم · 4×2" else "Today Glance · 4×2",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = StudioInk
+                                )
+                            }
+                        }
+                        StudioScope.QURAN -> {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(Color(0xFF27272E))
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (isArabic) "ورد القرآن · 4×2" else "Quran Wird · 4×2",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = StudioInk
                                 )
@@ -3031,6 +3063,49 @@ private fun requestPinGlanceWidget(context: Context, isArabic: Boolean) {
             Toast.LENGTH_LONG
         ).show()
     }
+}
+
+private fun requestPinQuranWidget(context: Context, isArabic: Boolean) {
+    val manager = AppWidgetManager.getInstance(context)
+    val provider = ComponentName(context, app.miad.countdown.widget.MiadQuranWirdWidgetProvider::class.java)
+    if (manager.isRequestPinAppWidgetSupported) {
+        manager.requestPinAppWidget(provider, null, null)
+    } else {
+        Toast.makeText(
+            context,
+            if (isArabic) "اضغط مطولاً على الشاشة الرئيسية واختر Widgets ← ورد القرآن اليومي"
+            else "Long-press your Home screen and choose Widgets → Daily Quran Wird",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
+
+@Composable
+private fun LiveQuranWirdBitmapPreview(
+    config: MiadConfig,
+    persConfig: app.miad.countdown.data.PersonalizationConfig = app.miad.countdown.data.PersonalizationConfig()
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val widthDp = 312.dp
+    val heightDp = 154.dp
+    val bitmap = remember(config, density, persConfig) {
+        app.miad.countdown.widget.QuranWirdWidgetRenderer.render(
+            context = context,
+            config = config,
+            widthPx = (widthDp.value * density).toInt(),
+            heightPx = (heightDp.value * density).toInt(),
+            density = density
+        )
+    }
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier
+            .width(widthDp)
+            .height(heightDp)
+    )
 }
 
 @Composable

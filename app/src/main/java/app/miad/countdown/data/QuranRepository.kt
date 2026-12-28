@@ -35,6 +35,21 @@ data class QuranSurah(
     val startJuz: Int get() = ayahs.firstOrNull()?.juz ?: 1
 }
 
+data class MushafPageItem(
+    val surah: QuranSurah,
+    val ayah: QuranSurahAyah,
+    val cleanText: String,
+    val showSurahHeader: Boolean
+)
+
+data class MushafPage(
+    val pageNumber: Int,
+    val juz: Int,
+    val primarySurahNameAr: String,
+    val primarySurahNameEn: String,
+    val items: List<MushafPageItem>
+)
+
 data class QuranBookmark(
     val surahNumber: Int = 1,
     val ayahNumber: Int = 1,
@@ -135,6 +150,69 @@ class QuranRepository private constructor(private val context: Context) {
 
     fun getSurah(number: Int): QuranSurah? =
         loadSurahs().firstOrNull { it.number == number }
+
+    @Volatile
+    private var cachedMushafPages: Map<Int, MushafPage>? = null
+
+    fun getMushafPage(pageNumber: Int): MushafPage? {
+        val pages = cachedMushafPages ?: synchronized(this) {
+            cachedMushafPages ?: buildMushafPagesIndex().also { cachedMushafPages = it }
+        }
+        return pages[pageNumber.coerceIn(1, TOTAL_PAGES)]
+    }
+
+    private fun buildMushafPagesIndex(): Map<Int, MushafPage> {
+        val grouped = LinkedHashMap<Int, MutableList<MushafPageItem>>(TOTAL_PAGES)
+        for (surah in loadSurahs()) {
+            for (ayah in surah.ayahs) {
+                val clean = stripBismillahPrefix(surah.number, ayah.numberInSurah, ayah.text)
+                val list = grouped.getOrPut(ayah.page) { mutableListOf() }
+                list.add(
+                    MushafPageItem(
+                        surah = surah,
+                        ayah = ayah,
+                        cleanText = clean,
+                        showSurahHeader = ayah.numberInSurah == 1
+                    )
+                )
+            }
+        }
+        return grouped.mapValues { (pageNum, items) ->
+            val first = items.first()
+            MushafPage(
+                pageNumber = pageNum,
+                juz = first.ayah.juz,
+                primarySurahNameAr = first.surah.nameAr.removePrefix("سُورَةُ ").trim(),
+                primarySurahNameEn = first.surah.nameEn,
+                items = items
+            )
+        }
+    }
+
+    private fun stripBismillahPrefix(surahNumber: Int, ayahNumber: Int, rawText: String): String {
+        if (ayahNumber != 1 || surahNumber == 1 || surahNumber == 9) return rawText
+        val trimmed = rawText.trimStart()
+        // Uthmani bismillah prefix ends with "ٱلرَّحِيمِ " or "الرَّحِيمِ "
+        val markers = listOf(
+            "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ",
+            "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ",
+            "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ "
+        )
+        for (m in markers) {
+            if (trimmed.startsWith(m)) {
+                return trimmed.removePrefix(m).trimStart()
+            }
+        }
+        // Fallback: if first 4 space-separated tokens match normalized bismillah
+        val parts = trimmed.split(" ", limit = 5)
+        if (parts.size >= 5) {
+            val headNorm = normalizeArabic(parts.take(4).joinToString(" "))
+            if (headNorm.startsWith("بسم الله الرحمن الرحيم")) {
+                return parts[4].trimStart()
+            }
+        }
+        return rawText
+    }
 
     fun getTafsir(surahNumber: Int, ayahNumber: Int): String {
         val list = cachedTafsir ?: synchronized(this) {

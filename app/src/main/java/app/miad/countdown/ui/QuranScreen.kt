@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Search
@@ -102,6 +103,7 @@ fun QuranScreen(
     config: MiadConfig,
     openSurahRequest: Int = 0,
     openAyahRequest: Int = 0,
+    onReadingModeChanged: (Boolean) -> Unit = {},
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -123,6 +125,13 @@ fun QuranScreen(
 
     var activeSurah by remember { mutableStateOf<QuranSurah?>(null) }
     var activeScrollAyah by remember { mutableIntStateOf(1) }
+
+    LaunchedEffect(activeSurah) {
+        onReadingModeChanged(activeSurah != null)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onReadingModeChanged(false) }
+    }
 
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) { repo.loadSurahs() }
@@ -152,13 +161,17 @@ fun QuranScreen(
         ayahSearchHits = withContext(Dispatchers.IO) { repo.searchOffline(q, limit = 30) }
     }
 
-    // Full-screen Surah Reader when a Surah is selected
+    // Full-screen paginated Mushaf Reader when a Surah is selected
     val opened = activeSurah
     if (opened != null) {
-        QuranSurahReaderScreen(
+        val initialPage = remember(opened.number, activeScrollAyah) {
+            opened.ayahs.firstOrNull { it.numberInSurah == activeScrollAyah }?.page
+                ?: opened.ayahs.firstOrNull()?.page
+                ?: bookmark.page
+        }
+        MushafReaderScreen(
             config = config,
-            surah = opened,
-            initialAyah = activeScrollAyah,
+            initialPage = initialPage.coerceIn(1, 604),
             bookmark = bookmark,
             wirdConfig = wirdConfig,
             repo = repo,
@@ -251,19 +264,38 @@ fun QuranScreen(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showWirdDialog = true
-                        },
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.Notifications, contentDescription = "Wird Settings", tint = primaryText, modifier = Modifier.size(17.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, CircleShape)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showWirdDialog = true
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Notifications, contentDescription = "Wird Settings", tint = primaryText, modifier = Modifier.size(17.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, CircleShape)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenStudio()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Quran Studio", tint = primaryText, modifier = Modifier.size(17.dp))
+                    }
                 }
             }
 
