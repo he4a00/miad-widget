@@ -17,9 +17,13 @@ object MiadAlarmScheduler {
     private const val MILESTONE_ARRIVAL_CODE = 2003
 
     const val EXTRA_MILESTONE_TYPE = "milestone_type"
+    const val EXTRA_MILESTONE_DAYS = "milestone_days"
     const val MILESTONE_WEEK = "week"
     const val MILESTONE_DAY = "day"
     const val MILESTONE_ARRIVAL = "arrival"
+    const val MILESTONE_CUSTOM_DAYS = "custom_days"
+    private const val MILESTONE_CUSTOM_BASE_CODE = 2100
+    private const val MAX_CUSTOM_SLOTS = 12
 
     fun hasActiveMinuteWidgets(context: Context): Boolean {
         val mgr = android.appwidget.AppWidgetManager.getInstance(context)
@@ -115,6 +119,24 @@ object MiadAlarmScheduler {
             triggerAt = config.targetEpochMillis,
             enabled = config.alertOnArrival && config.targetEpochMillis > now
         )
+
+        val customSorted = config.customMilestoneDays
+            .filter { it in 1..365 && it != 7 && it != 1 }
+            .sorted()
+            .take(MAX_CUSTOM_SLOTS)
+        for (slot in 0 until MAX_CUSTOM_SLOTS) {
+            val days = customSorted.getOrNull(slot)
+            val triggerAt = if (days != null) config.targetEpochMillis - days * dayMillis else 0L
+            updateMilestoneAlarm(
+                context = context,
+                alarmManager = alarmManager,
+                requestCode = MILESTONE_CUSTOM_BASE_CODE + slot,
+                milestoneType = MILESTONE_CUSTOM_DAYS,
+                triggerAt = triggerAt,
+                enabled = days != null && triggerAt > now,
+                customDays = days ?: 0
+            )
+        }
     }
 
     private fun updateMilestoneAlarm(
@@ -123,10 +145,12 @@ object MiadAlarmScheduler {
         requestCode: Int,
         milestoneType: String,
         triggerAt: Long,
-        enabled: Boolean
+        enabled: Boolean,
+        customDays: Int = 0
     ) {
         val intent = Intent(context, MilestoneAlarmReceiver::class.java).apply {
             putExtra(EXTRA_MILESTONE_TYPE, milestoneType)
+            if (customDays > 0) putExtra(EXTRA_MILESTONE_DAYS, customDays)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,

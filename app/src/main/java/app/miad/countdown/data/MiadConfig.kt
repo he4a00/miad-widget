@@ -418,7 +418,8 @@ data class MiadConfig(
     val numeralStyle: NumeralStyle = NumeralStyle.WESTERN,
     val alertWeekBefore: Boolean = false,
     val alertDayBefore: Boolean = false,
-    val alertOnArrival: Boolean = true
+    val alertOnArrival: Boolean = true,
+    val customMilestoneDays: Set<Int> = emptySet()
 ) {
     val isArabic: Boolean
         get() = language == AppLanguage.ARABIC

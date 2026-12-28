@@ -35,6 +35,17 @@ class MilestoneAlarmReceiver : BroadcastReceiver() {
                 if (config.isArabic) "حان الآن موعد: ${config.title}" else "It's time for: ${config.title}",
                 4003
             )
+            MiadAlarmScheduler.MILESTONE_CUSTOM_DAYS -> {
+                val days = intent.getIntExtra(MiadAlarmScheduler.EXTRA_MILESTONE_DAYS, 0)
+                if (days <= 0) return
+                val daysStr = app.miad.countdown.data.CountdownCalculator.applyNumeralStyle(days.toString(), config.numeralStyle)
+                val unit = app.miad.countdown.data.CountdownCalculator.dayUnitLabel(days.toLong(), config.isArabic)
+                Triple(
+                    if (config.isArabic) "باقي $daysStr $unit على موعدك ⏳" else "$daysStr $unit left! ⏳",
+                    if (config.isArabic) "اقترب موعد: ${config.title}" else "$daysStr $unit until: ${config.title}",
+                    4100 + (days % 200)
+                )
+            }
             else -> return
         }
 

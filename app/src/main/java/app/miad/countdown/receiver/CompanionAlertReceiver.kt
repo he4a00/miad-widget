@@ -27,13 +27,69 @@ import app.miad.countdown.widget.CompanionAlertScheduler
 class CompanionAlertReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == CompanionAlertScheduler.ACTION_STOP_ADHAN) {
-            app.miad.countdown.widget.AdhanPlayer.stop()
-            val notifId = intent.getIntExtra("stop_notif_id", -1)
-            if (notifId > 0) {
-                runCatching { NotificationManagerCompat.from(context).cancel(notifId) }
+        val isAr = MiadPreferences.getInstance(context).readConfig().isArabic
+        when (intent.action) {
+            CompanionAlertScheduler.ACTION_STOP_ADHAN -> {
+                app.miad.countdown.widget.AdhanPlayer.stop()
+                val notifId = intent.getIntExtra("stop_notif_id", -1)
+                if (notifId > 0) {
+                    runCatching { NotificationManagerCompat.from(context).cancel(notifId) }
+                }
+                return
             }
-            return
+            ACTION_NOTIF_COPY -> {
+                val copyText = intent.getStringExtra(EXTRA_COPY_TEXT).orEmpty()
+                if (copyText.isNotBlank()) {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Miad", copyText))
+                    android.widget.Toast.makeText(
+                        context,
+                        if (isAr) "تم النسخ ✓" else "Copied ✓",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return
+            }
+            ACTION_NOTIF_SAVE_FAV -> {
+                val hadithId = intent.getIntExtra(EXTRA_SAVE_HADITH_ID, 0)
+                val ayahSurahAr = intent.getStringExtra(EXTRA_SAVE_AYAH_SURAH_AR).orEmpty()
+                val ayahNum = intent.getIntExtra(EXTRA_SAVE_AYAH_NUM, 0)
+                if (hadithId > 0) {
+                    val hRepo = app.miad.countdown.data.HadithRepository.getInstance(context)
+                    if (!hRepo.isFavorite(hadithId)) {
+                        hRepo.toggleFavorite(hadithId)
+                    }
+                    android.widget.Toast.makeText(
+                        context,
+                        if (isAr) "تم حفظ الحديث في المفضلة ★" else "Hadith saved to Favorites ★",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else if (ayahSurahAr.isNotBlank() && ayahNum > 0) {
+                    val qRepo = app.miad.countdown.data.QuranRepository.getInstance(context)
+                    val matched = qRepo.loadSurahs().firstOrNull {
+                        app.miad.countdown.data.QuranRepository.normalizeArabic(it.nameAr)
+                            .contains(app.miad.countdown.data.QuranRepository.normalizeArabic(ayahSurahAr))
+                    }
+                    val ayah = matched?.ayahs?.firstOrNull { it.numberInSurah == ayahNum }
+                    if (matched != null && ayah != null) {
+                        val existing = qRepo.readSavedBookmarks().any {
+                            it.surahNumber == matched.number && it.ayahNumber == ayah.numberInSurah
+                        }
+                        if (!existing) {
+                            qRepo.toggleSavedBookmark(
+                                matched.number, ayah.numberInSurah, ayah.page, ayah.juz,
+                                matched.nameAr, matched.nameEn
+                            )
+                        }
+                    }
+                    android.widget.Toast.makeText(
+                        context,
+                        if (isAr) "تم حفظ الآية في المفضلة ★" else "Ayah saved to Favorites ★",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return
+            }
         }
 
         val kind = intent.getStringExtra(CompanionAlertScheduler.EXTRA_ALERT_KIND) ?: return
@@ -131,19 +187,31 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                     "Daily Ayah · ${ayah.reference(false)}"
                 }
                 val body = "﴿ ${ayah.textAr} ﴾\n${ayah.tafsir(isArabic)}"
+                val copyPayload = "﴿ ${ayah.textAr} ﴾\n— ${ayah.reference(isArabic)}"
                 val notifId = 7300 + ((System.currentTimeMillis() / 1000L) % 50L).toInt()
-                showNotification(context, notifId, title, body, MainActivity.DEST_ADHKAR)
+                showNotification(
+                    context = context,
+                    notificationId = notifId,
+                    title = title,
+                    body = body,
+                    destination = MainActivity.DEST_ADHKAR,
+                    copyText = copyPayload,
+                    saveAyahSurahAr = ayah.surahAr,
+                    saveAyahNum = ayah.ayahNumber
+                )
             }
 
             CompanionAlertScheduler.KIND_QURAN_WIRD -> {
                 val qRepo = app.miad.countdown.data.QuranRepository.getInstance(context)
                 if (!qRepo.isWirdCompletedToday()) {
                     val bm = qRepo.readBookmark()
+                    val ayStr = CountdownCalculator.applyNumeralStyle(bm.ayahNumber.toString(), config.numeralStyle)
+                    val pStr = CountdownCalculator.applyNumeralStyle(bm.page.toString(), config.numeralStyle)
                     val title = if (isArabic) "لا تنسَ وردك اليوم 📖" else "Daily Quran Wird 📖"
                     val body = if (isArabic) {
-                        "توقفت عند ${bm.surahNameAr} · آية ${bm.ayahNumber}"
+                        "توقفت عند ${bm.surahNameAr} · آية $ayStr · صفحة $pStr"
                     } else {
-                        "Resume at ${bm.surahNameEn} · Ayah ${bm.ayahNumber}"
+                        "Resume at ${bm.surahNameEn} · Ayah $ayStr · p.$pStr"
                     }
                     showNotification(context, 7401, title, body, MainActivity.DEST_QURAN)
                 }
@@ -168,7 +236,17 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                     val ref = CountdownCalculator.applyNumeralStyle(hadith.reference(isArabic, chTitle), config.numeralStyle)
                     val title = if (isArabic) "حديث اليوم · $ref" else "Daily Hadith · $ref"
                     val body = if (isArabic) hadith.shortPreviewAr(220) else hadith.shortPreviewEn(220)
-                    showNotification(context, 7420, title, body, MainActivity.DEST_HADITH, extraHadithId = hadith.id)
+                    val copyPayload = "${if (isArabic) hadith.textAr else hadith.textEn}\n— $ref"
+                    showNotification(
+                        context = context,
+                        notificationId = 7420,
+                        title = title,
+                        body = body,
+                        destination = MainActivity.DEST_HADITH,
+                        extraHadithId = hadith.id,
+                        copyText = copyPayload,
+                        saveHadithId = hadith.id
+                    )
                 }
             }
         }
@@ -184,7 +262,11 @@ class CompanionAlertReceiver : BroadcastReceiver() {
         body: String,
         destination: String,
         includeStopAdhanAction: Boolean = false,
-        extraHadithId: Int = 0
+        extraHadithId: Int = 0,
+        copyText: String? = null,
+        saveHadithId: Int = 0,
+        saveAyahSurahAr: String? = null,
+        saveAyahNum: Int = 0
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -235,6 +317,38 @@ class CompanionAlertReceiver : BroadcastReceiver() {
             )
         }
 
+        if (!copyText.isNullOrBlank()) {
+            val copyIntent = Intent(context, CompanionAlertReceiver::class.java).apply {
+                action = ACTION_NOTIF_COPY
+                putExtra(EXTRA_COPY_TEXT, copyText)
+            }
+            val copyPi = PendingIntent.getBroadcast(
+                context,
+                notificationId + 700,
+                copyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, if (isArabic) "نسخ" else "Copy", copyPi)
+        }
+
+        if (saveHadithId > 0 || (!saveAyahSurahAr.isNullOrBlank() && saveAyahNum > 0)) {
+            val saveIntent = Intent(context, CompanionAlertReceiver::class.java).apply {
+                action = ACTION_NOTIF_SAVE_FAV
+                if (saveHadithId > 0) putExtra(EXTRA_SAVE_HADITH_ID, saveHadithId)
+                if (!saveAyahSurahAr.isNullOrBlank()) {
+                    putExtra(EXTRA_SAVE_AYAH_SURAH_AR, saveAyahSurahAr)
+                    putExtra(EXTRA_SAVE_AYAH_NUM, saveAyahNum)
+                }
+            }
+            val savePi = PendingIntent.getBroadcast(
+                context,
+                notificationId + 900,
+                saveIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, if (isArabic) "حفظ ★" else "Save ★", savePi)
+        }
+
         val notification = app.miad.countdown.widget.NotificationStyleHelper
             .applyIbmPlexStyle(context, builder, title, body, isArabic)
             .build()
@@ -254,6 +368,12 @@ class CompanionAlertReceiver : BroadcastReceiver() {
 
     companion object {
         private const val CHANNEL_ID = app.miad.countdown.widget.NotificationStyleHelper.CHANNEL_COMPANION
+        const val ACTION_NOTIF_COPY = "app.miad.countdown.ACTION_NOTIF_COPY"
+        const val ACTION_NOTIF_SAVE_FAV = "app.miad.countdown.ACTION_NOTIF_SAVE_FAV"
+        const val EXTRA_COPY_TEXT = "extra_copy_text"
+        const val EXTRA_SAVE_HADITH_ID = "extra_save_hadith_id"
+        const val EXTRA_SAVE_AYAH_SURAH_AR = "extra_save_ayah_surah_ar"
+        const val EXTRA_SAVE_AYAH_NUM = "extra_save_ayah_num"
 
         fun sendTestAyahNotification(context: Context): Boolean {
             val config = MiadPreferences.getInstance(context).readConfig()
@@ -265,12 +385,16 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                 "Daily Ayah · ${ayah.reference(false)}"
             }
             val body = "﴿ ${ayah.textAr} ﴾\n${ayah.tafsir(isArabic)}"
+            val copyPayload = "﴿ ${ayah.textAr} ﴾\n— ${ayah.reference(isArabic)}"
             return CompanionAlertReceiver().showNotification(
-                context,
-                7399,
-                title,
-                body,
-                MainActivity.DEST_ADHKAR
+                context = context,
+                notificationId = 7399,
+                title = title,
+                body = body,
+                destination = MainActivity.DEST_ADHKAR,
+                copyText = copyPayload,
+                saveAyahSurahAr = ayah.surahAr,
+                saveAyahNum = ayah.ayahNumber
             )
         }
 
@@ -284,13 +408,16 @@ class CompanionAlertReceiver : BroadcastReceiver() {
             val ref = CountdownCalculator.applyNumeralStyle(hadith.reference(isArabic, chTitle), config.numeralStyle)
             val title = if (isArabic) "حديث اليوم · $ref" else "Daily Hadith · $ref"
             val body = if (isArabic) hadith.shortPreviewAr(220) else hadith.shortPreviewEn(220)
+            val copyPayload = "${if (isArabic) hadith.textAr else hadith.textEn}\n— $ref"
             return CompanionAlertReceiver().showNotification(
-                context,
-                7421,
-                title,
-                body,
-                MainActivity.DEST_HADITH,
-                extraHadithId = hadith.id
+                context = context,
+                notificationId = 7421,
+                title = title,
+                body = body,
+                destination = MainActivity.DEST_HADITH,
+                extraHadithId = hadith.id,
+                copyText = copyPayload,
+                saveHadithId = hadith.id
             )
         }
 
@@ -374,11 +501,13 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                 CompanionAlertScheduler.KIND_QURAN_WIRD -> {
                     val qRepo = app.miad.countdown.data.QuranRepository.getInstance(context)
                     val bm = qRepo.readBookmark()
+                    val ayStr = CountdownCalculator.applyNumeralStyle(bm.ayahNumber.toString(), config.numeralStyle)
+                    val pStr = CountdownCalculator.applyNumeralStyle(bm.page.toString(), config.numeralStyle)
                     val title = if (isArabic) "لا تنسَ وردك اليوم 📖" else "Daily Quran Wird 📖"
                     val body = if (isArabic) {
-                        "توقفت عند ${bm.surahNameAr} · آية ${bm.ayahNumber} (ص ${bm.page})"
+                        "توقفت عند ${bm.surahNameAr} · آية $ayStr · صفحة $pStr"
                     } else {
-                        "Resume at ${bm.surahNameEn} · Ayah ${bm.ayahNumber} (p.${bm.page})"
+                        "Resume at ${bm.surahNameEn} · Ayah $ayStr · p.$pStr"
                     }
                     receiver.showNotification(context, 7506, title, body, MainActivity.DEST_QURAN)
                 }

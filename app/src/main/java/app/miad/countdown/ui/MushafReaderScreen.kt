@@ -280,6 +280,7 @@ fun MushafReaderScreen(
     var showJumpIndex by remember { mutableStateOf(false) }
     var showReciterDialog by remember { mutableStateOf(false) }
     var savedBookmarks by remember { mutableStateOf(repo.readSavedBookmarks()) }
+    var wirdRibbonPage by remember { mutableIntStateOf(repo.readWirdRibbonPage()) }
     var sliderPage by remember(currentPage) { mutableFloatStateOf(currentPage.toFloat()) }
 
     val pal = remember(wirdConfig.readerMode) { resolveMushafPalette(wirdConfig.readerMode) }
@@ -313,9 +314,7 @@ fun MushafReaderScreen(
     }
 
     val currentPageData = remember(currentPage) { repo.getMushafPage(currentPage) }
-    val isCurrentPageBookmarked = remember(savedBookmarks, currentPage) {
-        savedBookmarks.any { it.page == currentPage }
-    }
+    val isCurrentPageBookmarked = wirdRibbonPage == currentPage
 
     Box(
         modifier = Modifier
@@ -332,9 +331,7 @@ fun MushafReaderScreen(
                 val pageNum = pageIdx + 1
                 val pageData = remember(pageNum) { repo.getMushafPage(pageNum) }
                 val layoutLines = remember(pageNum) { repo.getMushafLayoutPage(pageNum) }
-                val pageHasBookmark = remember(savedBookmarks, pageNum) {
-                    savedBookmarks.any { it.page == pageNum }
-                }
+                val pageHasBookmark = wirdRibbonPage == pageNum
                 val recitingHere = if (audioState.isActive && audioState.pageNumber == pageNum) {
                     audioState.surahNumber to audioState.ayahNumber
                 } else null
@@ -644,15 +641,15 @@ fun MushafReaderScreen(
                                 )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    val added = repo.togglePageBookmark(currentPage)
-                                    savedBookmarks = repo.readSavedBookmarks()
+                                    val placed = repo.toggleWirdRibbonPage(currentPage)
+                                    wirdRibbonPage = repo.readWirdRibbonPage()
                                     Toast.makeText(
                                         context,
-                                        if (added) {
-                                            if (isArabic) "تم وضع الفاصل في صفحة ${toArabicIndicDigits(currentPage)} ✓"
-                                            else "Bookmarked page $currentPage ✓"
+                                        if (placed) {
+                                            if (isArabic) "تم وضع فاصل الورد في صفحة ${toArabicIndicDigits(currentPage)} ✓"
+                                            else "Wird ribbon moved to page $currentPage ✓"
                                         } else {
-                                            if (isArabic) "تم إزالة الفاصل من الصفحة" else "Removed page bookmark"
+                                            if (isArabic) "تم إزالة فاصل الورد" else "Removed Wird ribbon"
                                         },
                                         Toast.LENGTH_SHORT
                                     ).show()
@@ -901,13 +898,29 @@ fun MushafReaderScreen(
             val tafsirText = remember(surah.number, ayah.numberInSurah) {
                 repo.getTafsir(surah.number, ayah.numberInSurah)
             }
+            val initialNote = remember(surah.number, ayah.numberInSurah) {
+                repo.readAyahNote(surah.number, ayah.numberInSurah)
+            }
             MushafTafsirDialog(
                 surahNameAr = surah.nameAr,
                 ayahNumber = ayah.numberInSurah,
                 ayahText = ayah.text,
                 tafsirText = tafsirText,
+                initialNote = initialNote,
                 palette = pal,
                 isArabic = isArabic,
+                onSaveNote = { newNote ->
+                    repo.saveAyahNote(surah.number, ayah.numberInSurah, newNote)
+                    Toast.makeText(
+                        context,
+                        if (newNote.isBlank()) {
+                            if (isArabic) "تم مسح الملاحظة" else "Note cleared"
+                        } else {
+                            if (isArabic) "تم حفظ ملاحظتك ✓" else "Note saved ✓"
+                        },
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
                 onCopy = {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val clip = "${ayah.text}\n\nالتفسير الميسر:\n$tafsirText\n— ${surah.nameAr} (${ayah.numberInSurah})"
@@ -923,7 +936,7 @@ fun MushafReaderScreen(
         }
     }
 
-    // Multiple Bookmarks Sheet
+    // Single Wird Ribbon + Starred Ayahs Sheet
     if (showBookmarksSheet) {
         MushafBookmarksDialog(
             bookmarks = savedBookmarks,
@@ -932,8 +945,8 @@ fun MushafReaderScreen(
             palette = pal,
             isArabic = isArabic,
             onToggleCurrentPage = {
-                repo.togglePageBookmark(currentPage)
-                savedBookmarks = repo.readSavedBookmarks()
+                repo.toggleWirdRibbonPage(currentPage)
+                wirdRibbonPage = repo.readWirdRibbonPage()
             },
             onJumpToPage = { page ->
                 showBookmarksSheet = false
@@ -2044,11 +2057,16 @@ private fun MushafTafsirDialog(
     ayahNumber: Int,
     ayahText: String,
     tafsirText: String,
+    initialNote: String,
     palette: MushafPalette,
     isArabic: Boolean,
+    onSaveNote: (String) -> Unit,
     onCopy: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var noteDraft by remember(initialNote) { mutableStateOf(initialNote) }
+    var showNoteBox by remember(initialNote) { mutableStateOf(initialNote.isNotBlank()) }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -2056,7 +2074,7 @@ private fun MushafTafsirDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .heightIn(max = 560.dp)
+                .heightIn(max = 600.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(palette.chromeBg)
                 .border(1.dp, palette.gold.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
@@ -2138,6 +2156,63 @@ private fun MushafTafsirDialog(
                     ),
                     color = palette.chromeText
                 )
+
+                // Quiet Personal Reflection Note (ملاحظة / تدبّر)
+                if (!showNoteBox) {
+                    Text(
+                        text = if (isArabic) "+ أضف ملاحظة أو تدبّر شخصي" else "+ Add personal reflection note",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.gold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showNoteBox = true }
+                            .padding(vertical = 4.dp)
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (isArabic) "ملاحظتك الشخصية" else "Personal Note",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.gold
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = noteDraft,
+                            onValueChange = { noteDraft = it },
+                            placeholder = {
+                                Text(
+                                    text = if (isArabic) "اكتب خاطرة أو فائدة من الآية..." else "Write a short reflection...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.muted
+                                )
+                            },
+                            maxLines = 3,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = palette.gold,
+                                unfocusedBorderColor = palette.chromeBorder,
+                                focusedTextColor = palette.chromeText,
+                                unfocusedTextColor = palette.chromeText,
+                                cursorColor = palette.gold
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Text(
+                                text = if (isArabic) "حفظ الملاحظة ✓" else "Save Note ✓",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.gold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(palette.gold.copy(alpha = 0.14f))
+                                    .clickable { onSaveNote(noteDraft) }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -231,6 +231,7 @@ fun HadithScreen(
     var chapters by remember { mutableStateOf<List<HadithChapter>>(emptyList()) }
     var dailyHadith by remember { mutableStateOf<HadithItem?>(null) }
     var favoriteIds by remember { mutableStateOf(repo.readFavoriteIds()) }
+    var readIds by remember { mutableStateOf(repo.readCompletedIds()) }
 
     var activeTab by remember { mutableIntStateOf(0) } // 0 = Nawawi 40, 1 = Riyad Chapters, 2 = Favorites
     var activeChapter by remember { mutableStateOf<HadithChapter?>(null) }
@@ -552,7 +553,12 @@ fun HadithScreen(
                 // 4. 3-Section Switcher (40 Nawawi · Riyad Chapters · Favorites) when not searching/filtering by topic
                 if (searchQuery.length < 2 && selectedTopic == HadithTopic.ALL && activeChapter == null) {
                     item {
-                        val nwCount = CountdownCalculator.applyNumeralStyle(nawawiList.size.toString(), config.numeralStyle)
+                        val nwRead = remember(nawawiList, readIds) { nawawiList.count { readIds.contains(it.id) } }
+                        val nwCount = if (nwRead > 0) {
+                            "${CountdownCalculator.applyNumeralStyle(nwRead.toString(), config.numeralStyle)}/${CountdownCalculator.applyNumeralStyle(nawawiList.size.toString(), config.numeralStyle)}"
+                        } else {
+                            CountdownCalculator.applyNumeralStyle(nawawiList.size.toString(), config.numeralStyle)
+                        }
                         val chCount = CountdownCalculator.applyNumeralStyle(chapters.size.toString(), config.numeralStyle)
                         val favCount = CountdownCalculator.applyNumeralStyle(favoriteIds.size.toString(), config.numeralStyle)
                         Row(
@@ -714,11 +720,14 @@ fun HadithScreen(
 
                     activeTab == 1 -> {
                         items(chapters, key = { "ch_${it.id}" }) { ch ->
-                            val count = remember(ch.id, allHadiths) {
-                                allHadiths.count { it.book == HadithBook.RIYAD_SALIHIN && it.chapterId == ch.id }
+                            val chHadiths = remember(ch.id, allHadiths) {
+                                allHadiths.filter { it.book == HadithBook.RIYAD_SALIHIN && it.chapterId == ch.id }
                             }
+                            val count = chHadiths.size
+                            val readCount = remember(chHadiths, readIds) { chHadiths.count { readIds.contains(it.id) } }
                             val numStr = CountdownCalculator.applyNumeralStyle(ch.id.toString(), config.numeralStyle)
                             val cntStr = CountdownCalculator.applyNumeralStyle(count.toString(), config.numeralStyle)
+                            val readStr = CountdownCalculator.applyNumeralStyle(readCount.toString(), config.numeralStyle)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -753,9 +762,13 @@ fun HadithScreen(
                                         color = primaryText
                                     )
                                     Text(
-                                        text = if (isArabic) "$cntStr حديثاً" else "$cntStr hadiths",
+                                        text = if (readCount > 0) {
+                                            if (isArabic) "قرأت $readStr من $cntStr حديثاً" else "Read $readStr / $cntStr hadiths"
+                                        } else {
+                                            if (isArabic) "$cntStr حديثاً" else "$cntStr hadiths"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = secondaryText
+                                        color = if (readCount > 0) Color(0xFF4ADE80) else secondaryText
                                     )
                                 }
                             }
@@ -780,6 +793,7 @@ fun HadithScreen(
                                     hadith = h,
                                     chapterName = repo.chapterFor(h.chapterId)?.let { if (isArabic) it.titleAr else it.titleEn },
                                     isFav = true,
+                                    isRead = readIds.contains(h.id),
                                     isArabic = isArabic,
                                     numeralStyle = config.numeralStyle,
                                     accent = accent,
@@ -801,10 +815,13 @@ fun HadithScreen(
     val reading = readerHadith
     if (reading != null) {
         val chName = repo.chapterFor(reading.chapterId)?.let { if (isArabic) it.titleAr else it.titleEn }
+        val initialNote = remember(reading.id) { repo.readNote(reading.id) }
         HadithReaderDialog(
             hadith = reading,
             chapterName = chName,
             isFav = favoriteIds.contains(reading.id),
+            isRead = readIds.contains(reading.id),
+            initialNote = initialNote,
             fontSizeSp = fontSizeSp,
             isArabic = isArabic,
             accent = accent,
@@ -816,6 +833,23 @@ fun HadithScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 repo.toggleFavorite(reading.id)
                 favoriteIds = repo.readFavoriteIds()
+            },
+            onToggleRead = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                repo.toggleRead(reading.id)
+                readIds = repo.readCompletedIds()
+            },
+            onSaveNote = { newNote ->
+                repo.saveNote(reading.id, newNote)
+                Toast.makeText(
+                    context,
+                    if (newNote.isBlank()) {
+                        if (isArabic) "تم مسح الملاحظة" else "Note cleared"
+                    } else {
+                        if (isArabic) "تم حفظ ملاحظتك ✓" else "Note saved ✓"
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
             },
             onCopy = {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -916,6 +950,7 @@ private fun HadithListCard(
     hadith: HadithItem,
     chapterName: String?,
     isFav: Boolean,
+    isRead: Boolean = false,
     isArabic: Boolean,
     numeralStyle: app.miad.countdown.data.NumeralStyle,
     accent: Color,
@@ -946,8 +981,17 @@ private fun HadithListCard(
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = accent
             )
-            if (isFav) {
-                Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (isRead) {
+                    Text(
+                        text = "✓",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFF4ADE80)
+                    )
+                }
+                if (isFav) {
+                    Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                }
             }
         }
         Text(
@@ -972,16 +1016,22 @@ private fun HadithReaderDialog(
     hadith: HadithItem,
     chapterName: String?,
     isFav: Boolean,
+    isRead: Boolean,
+    initialNote: String,
     fontSizeSp: Float,
     isArabic: Boolean,
     accent: Color,
     onFontSizeChange: (Float) -> Unit,
     onToggleFav: () -> Unit,
+    onToggleRead: () -> Unit,
+    onSaveNote: (String) -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var showEnglish by remember(isArabic) { mutableStateOf(!isArabic) }
+    var noteDraft by remember(hadith.id, initialNote) { mutableStateOf(initialNote) }
+    var showNoteBox by remember(hadith.id, initialNote) { mutableStateOf(initialNote.isNotBlank()) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -990,7 +1040,7 @@ private fun HadithReaderDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .heightIn(max = 640.dp)
+                .heightIn(max = 660.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0xFF10141F))
                 .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(24.dp))
@@ -1070,6 +1120,90 @@ private fun HadithReaderDialog(
                         style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
                         color = Color(0xFFCBD5E1)
                     )
+                }
+
+                // Quiet Read Progress Toggle + Collapsible Personal Note
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(if (isRead) Color(0x2A4ADE80) else Color.White.copy(alpha = 0.06f))
+                            .border(
+                                1.dp,
+                                if (isRead) Color(0x884ADE80) else Color.White.copy(alpha = 0.14f),
+                                RoundedCornerShape(100.dp)
+                            )
+                            .clickable(onClick = onToggleRead)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isRead) {
+                                if (isArabic) "تمت القراءة ✓" else "Read ✓"
+                            } else {
+                                if (isArabic) "تحديد كمقروء" else "Mark Read"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isRead) Color(0xFF4ADE80) else Color(0xFFE2E8F0)
+                        )
+                    }
+
+                    if (!showNoteBox) {
+                        Text(
+                            text = if (isArabic) "+ ملاحظة شخصية" else "+ Personal note",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .clickable { showNoteBox = true }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                if (showNoteBox) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = noteDraft,
+                            onValueChange = { noteDraft = it },
+                            placeholder = {
+                                Text(
+                                    text = if (isArabic) "اكتب فائدة أو ملاحظة شخصية من الحديث..." else "Write a short reflection...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF94A3B8)
+                                )
+                            },
+                            maxLines = 3,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = accent,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+                                focusedTextColor = Color(0xFFF8F1E3),
+                                unfocusedTextColor = Color(0xFFF8F1E3),
+                                cursorColor = accent
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Text(
+                                text = if (isArabic) "حفظ الملاحظة ✓" else "Save Note ✓",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(accent.copy(alpha = 0.16f))
+                                    .clickable { onSaveNote(noteDraft) }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                 }
             }
 

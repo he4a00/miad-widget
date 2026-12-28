@@ -476,25 +476,59 @@ class QuranRepository private constructor(private val context: Context) {
         }
     }
 
-    fun togglePageBookmark(pageNumber: Int): Boolean {
+    fun readWirdRibbonPage(): Int = prefs.getInt(KEY_WIRD_RIBBON_PAGE, 0).coerceIn(0, TOTAL_PAGES)
+
+    fun setWirdRibbonPage(pageNumber: Int) {
+        val p = pageNumber.coerceIn(0, TOTAL_PAGES)
+        prefs.edit().putInt(KEY_WIRD_RIBBON_PAGE, p).apply()
+    }
+
+    /**
+     * Single moving crimson Wird ribbon (فاصل الورد):
+     * placing it on a new page automatically moves it off the previous page.
+     */
+    fun toggleWirdRibbonPage(pageNumber: Int): Boolean {
         val p = pageNumber.coerceIn(1, TOTAL_PAGES)
-        val current = readSavedBookmarks().toMutableList()
-        val existingOnPage = current.filter { it.page == p }
-        return if (existingOnPage.isNotEmpty()) {
-            current.removeAll { it.page == p }
-            writeSavedBookmarks(current)
+        return if (readWirdRibbonPage() == p) {
+            setWirdRibbonPage(0)
             false
         } else {
-            val pageData = getMushafPage(p)
-            val first = pageData?.items?.firstOrNull()
-            val sNum = first?.surah?.number ?: 1
-            val aNum = first?.ayah?.numberInSurah ?: 1
-            val juz = pageData?.juz ?: 1
-            val nameAr = first?.surah?.nameAr ?: ""
-            val nameEn = first?.surah?.nameEn ?: ""
-            toggleSavedBookmark(sNum, aNum, p, juz, nameAr, nameEn)
+            setWirdRibbonPage(p)
+            true
         }
     }
+
+    fun readAllAyahNotes(): Map<String, String> {
+        val raw = prefs.getString(KEY_AYAH_NOTES, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val map = LinkedHashMap<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optString(k, "").trim()
+                if (v.isNotEmpty()) map[k] = v
+            }
+            map
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun readAyahNote(surahNumber: Int, ayahNumber: Int): String =
+        readAllAyahNotes()["$surahNumber:$ayahNumber"].orEmpty()
+
+    fun saveAyahNote(surahNumber: Int, ayahNumber: Int, note: String) {
+        val map = readAllAyahNotes().toMutableMap()
+        val key = "$surahNumber:$ayahNumber"
+        val trimmed = note.trim()
+        if (trimmed.isEmpty()) map.remove(key) else map[key] = trimmed
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        prefs.edit().putString(KEY_AYAH_NOTES, obj.toString()).apply()
+    }
+
+    fun togglePageBookmark(pageNumber: Int): Boolean = toggleWirdRibbonPage(pageNumber)
 
     fun removeSavedBookmark(id: String) {
         val current = readSavedBookmarks().filterNot { it.id == id }
@@ -645,6 +679,8 @@ class QuranRepository private constructor(private val context: Context) {
         private const val KEY_WIRD_DONE_DAY = "wird_done_day"
         private const val KEY_WIRD_LAST_HOUR = "wird_last_read_hour"
         private const val KEY_WIRD_LAST_MINUTE = "wird_last_read_minute"
+        private const val KEY_WIRD_RIBBON_PAGE = "wird_ribbon_page"
+        private const val KEY_AYAH_NOTES = "ayah_notes_json"
         private const val KEY_DAILY_PAGES = "daily_pages_goal"
         private const val KEY_KHATMA_DAYS = "khatma_days_goal"
         private const val KEY_FONT_SIZE = "reader_font_size"

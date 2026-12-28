@@ -79,7 +79,13 @@ class MiadPreferences(context: Context) {
             ),
             alertWeekBefore = prefs.getBoolean(KEY_ALERT_WEEK, false),
             alertDayBefore = prefs.getBoolean(KEY_ALERT_DAY, false),
-            alertOnArrival = prefs.getBoolean(KEY_ALERT_ARRIVAL, true)
+            alertOnArrival = prefs.getBoolean(KEY_ALERT_ARRIVAL, true),
+            customMilestoneDays = prefs.getString(KEY_CUSTOM_MILESTONES, "")
+                .orEmpty()
+                .split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it in 1..365 }
+                .toSet()
         )
     }
 
@@ -115,6 +121,7 @@ class MiadPreferences(context: Context) {
             .putBoolean(KEY_ALERT_WEEK, config.alertWeekBefore)
             .putBoolean(KEY_ALERT_DAY, config.alertDayBefore)
             .putBoolean(KEY_ALERT_ARRIVAL, config.alertOnArrival)
+            .putString(KEY_CUSTOM_MILESTONES, config.customMilestoneDays.sorted().joinToString(","))
             .apply()
         _configFlow.value = readConfig()
     }
@@ -153,6 +160,7 @@ class MiadPreferences(context: Context) {
         private const val KEY_ALERT_WEEK = "alert_week_before"
         private const val KEY_ALERT_DAY = "alert_day_before"
         private const val KEY_ALERT_ARRIVAL = "alert_on_arrival"
+        private const val KEY_CUSTOM_MILESTONES = "custom_milestone_days"
 
         @Volatile
         private var instance: MiadPreferences? = null

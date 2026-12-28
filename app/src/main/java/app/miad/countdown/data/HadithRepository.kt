@@ -219,6 +219,8 @@ class HadithRepository private constructor(private val appContext: Context) {
         return raw.mapNotNull { it.toIntOrNull() }.toSet()
     }
 
+    fun isFavorite(hadithId: Int): Boolean = readFavoriteIds().contains(hadithId)
+
     fun toggleFavorite(hadithId: Int): Boolean {
         val current = readFavoriteIds().toMutableSet()
         val added = if (current.contains(hadithId)) {
@@ -230,6 +232,53 @@ class HadithRepository private constructor(private val appContext: Context) {
         }
         prefs.edit().putStringSet(KEY_FAVORITES, current.map { it.toString() }.toSet()).apply()
         return added
+    }
+
+    fun readCompletedIds(): Set<Int> {
+        val raw = prefs.getStringSet(KEY_READ_IDS, emptySet()).orEmpty()
+        return raw.mapNotNull { it.toIntOrNull() }.toSet()
+    }
+
+    fun toggleRead(hadithId: Int): Boolean {
+        val current = readCompletedIds().toMutableSet()
+        val nowRead = if (current.contains(hadithId)) {
+            current.remove(hadithId)
+            false
+        } else {
+            current.add(hadithId)
+            true
+        }
+        prefs.edit().putStringSet(KEY_READ_IDS, current.map { it.toString() }.toSet()).apply()
+        return nowRead
+    }
+
+    fun readAllNotes(): Map<Int, String> {
+        val raw = prefs.getString(KEY_NOTES_JSON, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val map = LinkedHashMap<Int, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val id = k.toIntOrNull() ?: continue
+                val v = obj.optString(k, "").trim()
+                if (v.isNotEmpty()) map[id] = v
+            }
+            map
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun readNote(hadithId: Int): String = readAllNotes()[hadithId].orEmpty()
+
+    fun saveNote(hadithId: Int, note: String) {
+        val map = readAllNotes().toMutableMap()
+        val trimmed = note.trim()
+        if (trimmed.isEmpty()) map.remove(hadithId) else map[hadithId] = trimmed
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k.toString(), v) }
+        prefs.edit().putString(KEY_NOTES_JSON, obj.toString()).apply()
     }
 
     fun readFontSizeSp(): Float = prefs.getFloat(KEY_FONT_SIZE, 19f).coerceIn(15f, 28f)
@@ -247,6 +296,8 @@ class HadithRepository private constructor(private val appContext: Context) {
     companion object {
         private const val PREFS_NAME = "miad_hadith_prefs"
         private const val KEY_FAVORITES = "favorite_ids"
+        private const val KEY_READ_IDS = "completed_read_ids"
+        private const val KEY_NOTES_JSON = "hadith_notes_json"
         private const val KEY_SHUFFLE_OFFSET = "daily_shuffle_offset"
         private const val KEY_FONT_SIZE = "reader_font_size_sp"
         private const val KEY_DAILY_NOTIF = "daily_hadith_notif"

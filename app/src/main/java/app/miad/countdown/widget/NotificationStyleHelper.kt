@@ -128,12 +128,9 @@ object NotificationStyleHelper {
             setImageViewBitmap(R.id.notif_ibm_plex_bitmap, expandedBmp)
         }
 
-        val largeIcon = getNotificationLargeIcon(context)
-
         return builder
             .setSmallIcon(R.drawable.ic_stat_miad)
             .setColor(Color.parseColor("#E8C680"))
-            .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -146,42 +143,6 @@ object NotificationStyleHelper {
             .setCustomHeadsUpContentView(compactViews)
     }
 
-    private fun getNotificationLargeIcon(context: Context): Bitmap? {
-        cachedLargeIcon?.let { if (!it.isRecycled) return it }
-        return runCatching {
-            val d = context.resources.displayMetrics.density.coerceIn(1.5f, 4f)
-            val sizePx = (52f * d).toInt().coerceIn(96, 192)
-            val raw = BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_art) ?: return null
-            val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(out)
-            val rect = RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
-            val radius = sizePx * 0.26f
-            val clipPath = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
-            canvas.save()
-            canvas.clipPath(clipPath)
-            // Slight zoom into the calligraphy emblem so it reads boldly at notification size
-            val inset = (raw.width * 0.06f).toInt()
-            val srcRect = Rect(inset, inset, raw.width - inset, raw.height - inset)
-            canvas.drawBitmap(raw, srcRect, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            canvas.restore()
-            // Subtle gold rim
-            val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 1.2f * d
-                color = Color.parseColor("#55E8C680")
-            }
-            val halfStroke = rimPaint.strokeWidth / 2f
-            canvas.drawRoundRect(
-                RectF(halfStroke, halfStroke, sizePx - halfStroke, sizePx - halfStroke),
-                radius,
-                radius,
-                rimPaint
-            )
-            cachedLargeIcon = out
-            out
-        }.getOrNull()
-    }
-
     private fun renderNotificationBitmap(
         context: Context,
         title: String,
@@ -191,8 +152,8 @@ object NotificationStyleHelper {
     ): Bitmap {
         val dm = context.resources.displayMetrics
         val d = dm.density.coerceIn(1.5f, 4f)
-        // Match Android DecoratedCustomViewStyle content column (~242dp) so the bitmap is not downscaled
-        val widthPx = (242f * d).toInt().coerceAtLeast(440)
+        // Full DecoratedCustomViewStyle content column without duplicate right-hand largeIcon
+        val widthPx = (268f * d).toInt().coerceAtLeast(480)
 
         val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val isDark = nightMode == Configuration.UI_MODE_NIGHT_YES
@@ -200,36 +161,38 @@ object NotificationStyleHelper {
         val bodyColor = if (isDark) Color.parseColor("#E2E8F0") else Color.parseColor("#334155")
 
         val align = if (isArabic) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
+        val safeTitle = if (isArabic) "\u200F$title" else title
+        val safeBody = if (isArabic) body.split("\n").joinToString("\n") { "\u200F$it" } else body
 
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold ?: Typeface.DEFAULT_BOLD
-            textSize = 20f * d
+            textSize = 16.5f * d
             color = titleColor
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfRegular ?: Typeface.DEFAULT
-            textSize = 17.5f * d
+            textSize = 14.2f * d
             color = bodyColor
         }
 
         val titleLayout = StaticLayout.Builder
-            .obtain(title, 0, title.length, titlePaint, widthPx)
+            .obtain(safeTitle, 0, safeTitle.length, titlePaint, widthPx)
             .setAlignment(align)
             .setMaxLines(1)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
 
         val bodyLayout = StaticLayout.Builder
-            .obtain(body, 0, body.length, bodyPaint, widthPx)
+            .obtain(safeBody, 0, safeBody.length, bodyPaint, widthPx)
             .setAlignment(align)
-            .setLineSpacing(3.5f * d, 1.0f)
+            .setLineSpacing(2.6f * d, 1.0f)
             .setMaxLines(maxBodyLines)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
 
-        val gap = (5f * d).toInt()
-        val padV = (4f * d).toInt()
-        val totalH = (padV * 2 + titleLayout.height + gap + bodyLayout.height).coerceAtLeast((50f * d).toInt())
+        val gap = (4f * d).toInt()
+        val padV = (3f * d).toInt()
+        val totalH = (padV * 2 + titleLayout.height + gap + bodyLayout.height).coerceAtLeast((42f * d).toInt())
 
         val bmp = Bitmap.createBitmap(widthPx, totalH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)

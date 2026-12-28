@@ -223,19 +223,19 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• تكبير خط الإشعارات بوضوح: تم ضبط عرض إشعارات IBM Plex Sans Arabic وتكبير العنوان والنص لتظهر واضحة ومريحة للقراءة بدون تصغير.",
-            "• إصلاح تداخل شريط التبديل (الأذكار | الحديث): أصبح الزر في صف علوي مستقل وأنيق بدون أي تداخل مع العناوين أو الأزرار.",
-            "• تذكير الورد الذكي المتكيّف: يحفظ التطبيق تلقائياً الوقت الذي أنهيت فيه قراءتك اليوم ليذكّرك غداً في نفس التوقيت بالضبط.",
-            "• تجربة فورية لكل الإشعارات: أزرار تجربة بضغطة واحدة لجميع التنبيهات الـ ١٠ (الصباح، المساء، الصلاة، قبل الصلاة، الصيام، الآية، الورد، الكهف، الحديث، والموعد).",
-            "• يتضمن مكتبة الحديث الكاملة بدون إنترنت (١,٩٣٨ حديثاً) وويدجت حديث اليوم الجديدة."
+            "• تحسين الإشعارات وأزرار سريعة: خط متوازن ومريح، إزالة الأيقونة المكررة، إصلاح التفاف الأرقام، وإضافة أزرار «نسخ» و«حفظ ★» مباشرة داخل إشعارات الآية والحديث.",
+            "• فاصل الورد المتحرك وملاحظات الآيات: عند وضع فاصل الورد على صفحة جديدة ينتقل تلقائياً من الصفحة السابقة، مع بقاء الآيات المفضلة مستقلة وإضافة ملاحظة تدبّر شخصية داخل التفسير.",
+            "• تقدم القراءة والملاحظات في الحديث: متابعة ما قرأته في الأربعين النووية وكتب رياض الصالحين، مع زر «تمت القراءة ✓» وملاحظة شخصية داخل قارئ الحديث.",
+            "• تنبيهات مرنة للعدّاد: شرائح متعددة (٦٠ · ٣٠ · ١٤ · ٧ · ٣ · ١ يوم · عند الوصول) مع إمكانية إضافة أي عدد أيام مخصص.",
+            "• النسخ الاحتياطي والاستعادة بضغطة واحدة (⚙): حفظ أو مشاركة ملف بياناتك بالكامل واستعادته بسهولة في أي وقت."
         )
     } else {
         listOf(
-            "• Larger, Crisper Notification Typography: matched Android's true notification column width and increased IBM Plex Sans Arabic title & body sizes so alerts read clearly without shrinking.",
-            "• Clean Non-Overlapping Adhkar | Hadith Switcher: moved into its own dedicated top header strip above both screens.",
-            "• Smart Adaptive Quran Wird Reminder: automatically learns the exact time you finish reading today and schedules tomorrow's Wird reminder for that same time.",
-            "• 1-Tap Test Buttons for All 10 Reminders: test Morning, Evening, Prayer, Pre-Prayer, Fasting, Daily Ayah, Quran Wird, Friday Al-Kahf, Daily Hadith, and Countdown alerts anytime.",
-            "• Includes the full 1,938-hadith offline library and Daily Hadith 4×2 home-screen widget."
+            "• Notification Polish & Quick Actions: balanced IBM Plex Sans Arabic sizing, removed duplicate One UI icon, fixed BiDi wrapping, and added Copy & Save ★ buttons right inside Daily Ayah & Hadith alerts.",
+            "• Single Moving Wird Ribbon & Ayah Notes: placing فاصل الورد on a new Mushaf page automatically moves it off the old page, keeping Starred Ayahs separate, plus personal reflection notes inside Tafsir.",
+            "• Hadith Reading Progress & Notes: track progress across 40 Nawawi and all 20 Riyad as-Salihin chapters with a Mark Read ✓ toggle and personal reflection notes.",
+            "• Flexible Countdown Milestones: multi-select chips (60d, 30d, 14d, 7d, 3d, 1d, On arrival) + custom days input.",
+            "• 1-Tap Backup & Restore (⚙): export via Save File or Share Sheet and restore all Miad data anytime with preview & confirmation."
         )
     }
 

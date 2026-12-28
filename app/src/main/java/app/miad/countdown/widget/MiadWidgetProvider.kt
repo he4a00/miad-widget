@@ -69,6 +69,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
                 } else {
                     updateAllWidgets(context)
                 }
+                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
             }
         }
     }

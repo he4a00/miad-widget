@@ -1,5 +1,12 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v19.0.0 (2026-12-28) — Notification Polish & Quick Actions, Moving Wird Ribbon, Hadith/Ayah Notes, Custom Milestones & 1-Tap Backup
+- **Notification Polish & Quick Actions:** Removed the duplicate right-hand One UI icon for full text width, tuned IBM Plex Sans Arabic to the sweet-spot size (`16.5sp` / `14.2sp`), fixed Arabic/number BiDi line wrapping, and added **`نسخ` (Copy)** and **`حفظ ★` (Save to Favorites)** action buttons directly inside Daily Hadith & Daily Ayah notifications.
+- **Single Moving `فاصل الورد` Ribbon + Separate Starred Ayahs & Notes:** Tapping the crimson ribbon on a new Mushaf page automatically moves `فاصل الورد` off the previous page (just like a physical Mushaf), while Starred Ayahs stay separate — plus a quiet personal reflection note (`ملاحظة / تدبّر`) inside Tafsir Al-Muyassar.
+- **Hadith Reading Progress & Personal Notes:** Track read progress on both **40 Nawawi (`١٢/٤٢`)** and all **20 Riyad as-Salihin chapters**, with a 1-tap **"تمت القراءة ✓"** toggle and collapsible personal reflection note inside the Hadith reader.
+- **Flexible Countdown Milestones:** Multi-select chip row (`60d · 30d · 14d · 7d · 3d · 1d · On arrival`) plus custom day input (`1–365`) scheduled automatically, with synced Today Glance refresh on widget event cycling.
+- **1-Tap Backup & Restore (`نسخ احتياطي واستعادة`):** Export all Miad settings, events, Mushaf bookmark/ribbon/notes, Hadith progress/favorites/notes, custom Adhkar, and 30-day heatmap via **Save File** or **Share Sheet**, and restore anytime with preview & confirmation inside Global Settings (`⚙`).
+
 ## v18.1.0 (2026-12-28) — Larger Notification Text, Clean Adhkar|Hadith Switcher, Adaptive Wird Time & Test All Alerts
 - **Larger, Crisper Notification Text:** Matched the custom IBM Plex Sans Arabic notification canvas to Android's true notification slot width (`242dp` instead of downscaled `300dp`) and increased title/body font sizes (`20sp` / `17.5sp`) so every heads-up and expanded alert reads comfortably.
 - **Zero-Overlap `الأذكار | الحديث` Switcher:** Placed the segmented switcher in its own dedicated top header strip above both `AdhkarScreen` and `HadithScreen`, eliminating any overlap with titles or action buttons.

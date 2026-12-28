@@ -787,6 +787,42 @@ private fun StudioScreen(
         }
     }
 
+    var pendingRestoreSummary by remember { mutableStateOf<app.miad.countdown.data.BackupSummary?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val ok = app.miad.countdown.data.MiadBackupManager.writeBackupToUri(context, uri)
+            Toast.makeText(
+                context,
+                if (ok) {
+                    if (isArabic) "تم حفظ النسخة الاحتياطية بنجاح ✓" else "Backup saved successfully ✓"
+                } else {
+                    if (isArabic) "تعذّر حفظ النسخة الاحتياطية" else "Failed to save backup"
+                },
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val summary = app.miad.countdown.data.MiadBackupManager.inspectBackupUri(context, uri)
+            if (summary != null) {
+                pendingRestoreSummary = summary
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isArabic) "ملف النسخة الاحتياطية غير صالح" else "Invalid Miad backup file",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     val backupImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -1204,6 +1240,82 @@ private fun StudioScreen(
                             }
                         }
 
+                        // 1-Tap Full Offline Backup & Restore
+                        HorizontalDivider(color = StudioBorder)
+                        Text(
+                            text = if (isArabic) "النسخ الاحتياطي والاستعادة (JSON)" else "Backup & Restore (JSON)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = StudioInk
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(StudioSurface)
+                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        exportBackupLauncher.launch(
+                                            app.miad.countdown.data.MiadBackupManager.defaultBackupFileName()
+                                        )
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isArabic) "حفظ ملف" else "Save File",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color(0xFFE8C680)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(StudioSurface)
+                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val ok = app.miad.countdown.data.MiadBackupManager.shareBackupFile(context)
+                                        if (!ok) {
+                                            Toast.makeText(
+                                                context,
+                                                if (isArabic) "تعذّر مشاركة النسخة" else "Could not share backup",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isArabic) "مشاركة ↗" else "Share ↗",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = StudioInk
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(StudioSurface)
+                                .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                }
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = if (isArabic) "استعادة من نسخة احتياطية" else "Restore from Backup File",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFF6EE7B7)
+                            )
+                        }
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1228,6 +1340,57 @@ private fun StudioScreen(
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = { showGlobalSettings = false }) {
                         Text(if (isArabic) "إغلاق" else "Close")
+                    }
+                }
+            )
+        }
+
+        val restoreCandidate = pendingRestoreSummary
+        if (restoreCandidate != null) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingRestoreSummary = null },
+                title = { Text(if (isArabic) "تأكيد استعادة النسخة؟" else "Restore Backup?") },
+                text = {
+                    val datePart = restoreCandidate.exportedAt.ifBlank { "—" }
+                    val entriesStr = CountdownCalculator.applyNumeralStyle(restoreCandidate.entryCount.toString(), config.numeralStyle)
+                    Text(
+                        text = if (isArabic) {
+                            "سيتم استبدال إعداداتك الحالية وبيانات المصحف والحديث والأذكار بهذه النسخة (تاريخ: $datePart · $entriesStr عنصراً)."
+                        } else {
+                            "This will replace your current settings, Mushaf/Hadith data, Adhkar, and events with this backup (Date: $datePart · $entriesStr entries)."
+                        }
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            val ok = app.miad.countdown.data.MiadBackupManager.restoreFromJson(context, restoreCandidate.rawJson)
+                            pendingRestoreSummary = null
+                            showGlobalSettings = false
+                            if (ok) {
+                                onConfigChange(MiadPreferences.getInstance(context).readConfig())
+                                onWeatherConfigChange(weatherRepo.readWeatherWidgetConfig())
+                                onPrayerConfigChange(PrayerRepository.getInstance(context).readConfig())
+                                Toast.makeText(
+                                    context,
+                                    if (isArabic) "تمت الاستعادة بنجاح ✓" else "Backup restored successfully ✓",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    if (isArabic) "تعذّرت الاستعادة" else "Restore failed",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    ) {
+                        Text(if (isArabic) "استعادة الآن" else "Restore Now", color = Color(0xFF6EE7B7))
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { pendingRestoreSummary = null }) {
+                        Text(if (isArabic) "إلغاء" else "Cancel")
                     }
                 }
             )
@@ -3165,22 +3328,139 @@ private fun AlertsPanel(
     val targetDateLabel = CountdownCalculator.formatDate(config.targetEpochMillis, config.language, config.numeralStyle)
     HorizontalDivider(color = StudioBorder)
     SectionLabel(if (isArabic) "تنبيهات الموعد ($targetDateLabel)" else "Countdown Milestones ($targetDateLabel)")
-    ToggleRow(
-        title = if (isArabic) "قبل الموعد بـ 7 أيام" else "7 days before",
-        checked = config.alertWeekBefore,
-        onCheckedChange = {
-            if (it) ensurePermission()
-            onChange(config.copy(alertWeekBefore = it))
+    var customDayInput by remember { mutableStateOf("") }
+    val presetDays = listOf(60, 30, 14, 7, 3, 1)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        presetDays.forEach { d ->
+            val enabled = when (d) {
+                7 -> config.alertWeekBefore
+                1 -> config.alertDayBefore
+                else -> config.customMilestoneDays.contains(d)
+            }
+            val dStr = CountdownCalculator.applyNumeralStyle(d.toString(), config.numeralStyle)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(if (enabled) Color(0xFF27272E) else StudioSurface)
+                    .border(
+                        width = if (enabled) 1.2.dp else 1.dp,
+                        color = if (enabled) StudioInk else StudioBorder,
+                        shape = RoundedCornerShape(100.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (!enabled) ensurePermission()
+                        when (d) {
+                            7 -> onChange(config.copy(alertWeekBefore = !enabled))
+                            1 -> onChange(config.copy(alertDayBefore = !enabled))
+                            else -> {
+                                val next = config.customMilestoneDays.toMutableSet()
+                                if (enabled) next.remove(d) else next.add(d)
+                                onChange(config.copy(customMilestoneDays = next))
+                            }
+                        }
+                    }
+                    .padding(horizontal = 13.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = if (isArabic) "قبل $dStr يوم" else "${dStr}d before",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (enabled) FontWeight.Bold else FontWeight.Medium),
+                    color = if (enabled) StudioInk else StudioMuted
+                )
+            }
         }
-    )
-    ToggleRow(
-        title = if (isArabic) "قبل الموعد بيوم واحد" else "1 day before",
-        checked = config.alertDayBefore,
-        onCheckedChange = {
-            if (it) ensurePermission()
-            onChange(config.copy(alertDayBefore = it))
+    }
+
+    // Extra user-added custom days (outside presets)
+    val extraCustomDays = config.customMilestoneDays.filter { it !in presetDays }.sortedDescending()
+    if (extraCustomDays.isNotEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            extraCustomDays.forEach { d ->
+                val dStr = CountdownCalculator.applyNumeralStyle(d.toString(), config.numeralStyle)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(Color(0x28E8C680))
+                        .border(1.dp, Color(0x66E8C680), RoundedCornerShape(100.dp))
+                        .clickable {
+                            val next = config.customMilestoneDays.toMutableSet().apply { remove(d) }
+                            onChange(config.copy(customMilestoneDays = next))
+                        }
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "قبل $dStr يوم ✕" else "${dStr}d ✕",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFFE8C680)
+                    )
+                }
+            }
         }
-    )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedTextField(
+            value = customDayInput,
+            onValueChange = { raw -> customDayInput = raw.filter { it.isDigit() }.take(3) },
+            placeholder = {
+                Text(
+                    text = if (isArabic) "رقم أيام مخصص (مثلاً 45)" else "Custom days (e.g. 45)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioMuted
+                )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = StudioInk,
+                unfocusedBorderColor = StudioBorder,
+                focusedTextColor = StudioInk,
+                unfocusedTextColor = StudioInk,
+                cursorColor = StudioInk
+            ),
+            modifier = Modifier.weight(1f)
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(StudioInk)
+                .clickable {
+                    val d = customDayInput.toIntOrNull()
+                    if (d != null && d in 1..365) {
+                        ensurePermission()
+                        when (d) {
+                            7 -> onChange(config.copy(alertWeekBefore = true))
+                            1 -> onChange(config.copy(alertDayBefore = true))
+                            else -> onChange(config.copy(customMilestoneDays = config.customMilestoneDays + d))
+                        }
+                        customDayInput = ""
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (isArabic) "+ إضافة" else "+ Add",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = StudioBg
+            )
+        }
+    }
+
     ToggleRow(
         title = if (isArabic) "عند وصول الموعد ($targetDateLabel)" else "On arrival ($targetDateLabel)",
         checked = config.alertOnArrival,
