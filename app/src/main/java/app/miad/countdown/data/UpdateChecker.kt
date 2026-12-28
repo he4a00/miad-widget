@@ -223,17 +223,19 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• التلاوة الصوتية الكاملة على مصحف المدينة (٥ قراء مشهورين): تظليل حي للآية المتلوّة، تقليب تلقائي للصفحة، تشغيل بالخلفية وإشعار شاشة القفل، تكرار للحفظ (1×..∞)، سرعة التلاوة، مؤقت نوم، وتحميل السورة أوفلاين.",
-            "• الأذان الذكي المدمج أوفلاين (مكة · المدينة · نغمة هادئة · صامت) مع احترام وضع الصامت وزر إيقاف الأذان من الإشعار + تذكير قبل الصلاة (5/10/15 دقيقة) بتحكم مستقل لكل صلاة.",
-            "• التاريخ الهجري مع تعديل رؤية الهلال (-2..+2 يوم) + تذكير صيام الإثنين والخميس والأيام البيض + قوالب عدّاد إسلامية جاهزة (رمضان، عيد الفطر، عرفة، عيد الأضحى).",
-            "• التحديث المباشر داخل التطبيق بضغطة واحدة مع شريط تقدم حي وفتح مثبّت أندرويد تلقائياً."
+            "• الطقس عند كل صلاة: درجة الحرارة وأيقونة الجو بجوار كل وقت صلاة + تتبع هادئ للصلوات الخمس (عداد ٥/٥) يتسجل تلقائياً في خريطة الـ ٣٠ يوم.",
+            "• اختصارات الضغط المطوّل على أيقونة التطبيق: افتح متابعة المصحف أو أذكار الآن أو بوصلة القبلة في خطوة واحدة.",
+            "• إشعار صامت اختياري للصلاة القادمة على شاشة القفل (يُفعّل من إعدادات الصلاة) بدون صوت أو إزعاج.",
+            "• إشارات الطقس العملية الهادئة: سطر تنبيه واحد يظهر فقط عند وجود هبوط حرارة بعد المغرب أو رياح نشطة أو أمطار أو حر شديد.",
+            "• يتضمن التلاوة الصوتية الكاملة على المصحف (٥ قراء)، الأذان المدمج، والتحديث المباشر داخل التطبيق."
         )
     } else {
         listOf(
-            "• Full Quran Audio Recitation on the 15-line Madinah Mushaf (5 renowned reciters): live ayah highlighting, auto page-turn, background lock-screen controls, memorization repeat (1×..∞), playback speed, sleep timer & offline Surah download.",
-            "• Bundled Offline Adhan (Makkah · Madinah · Calm Chime · Silent) respecting silent mode with Stop button in notification + pre-prayer reminders (5/10/15 min) per prayer.",
-            "• Hijri Date with moon-sighting offset (-2..+2 days), Mon/Thu & White Days fasting reminders, and 1-tap Islamic countdown presets (Ramadan, Eid al-Fitr, Arafah, Eid al-Adha).",
-            "• 1-Tap In-App Self-Updater with live MB/% download progress bar and direct Android installer launch."
+            "• Prayer-Time Weather & 5-Prayer Check-In: inline temp + sky icon beside every prayer time + 1-tap prayer check-in (with 5/5 pill) synced to your 30-day heatmap.",
+            "• Long-Press App Icon Shortcuts: jump straight to Resume Mushaf, Adhkar Now, or Qibla Compass in 1 gesture.",
+            "• Optional Silent Ongoing Next-Prayer Glance: minimal lock-screen/status-bar countdown (toggleable in Prayer Alerts).",
+            "• Quiet Practical Weather Signals: a single calm advisory that only appears when evening drop, strong wind, rain, or high heat actually matters.",
+            "• Includes full Quran Audio Recitation (5 reciters), offline Makkah/Madinah Adhan, and 1-tap in-app updater."
         )
     }
 

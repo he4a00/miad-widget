@@ -452,6 +452,28 @@ private fun CityWeatherPage(
             )
         }
 
+        // 1.5 Quiet Practical Weather Signal (ONLY appears when evening drop >=5C, wind >=30km/h, rain >=40%, or heat >=35C)
+        val practicalSignal = remember(report, isArabic, config.tempUnit, config.numeralStyle) {
+            WeatherAdvisor.practicalSignalLine(report, isArabic, config.tempUnit, config.numeralStyle)
+        }
+        if (practicalSignal != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0x28F59E0B))
+                    .border(1.dp, Color(0x66F59E0B), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = practicalSignal,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = primaryText
+                )
+            }
+        }
+
         // 2. Smart Outfit & Mood Advice Banner
         Row(
             modifier = Modifier

@@ -14,4 +14,10 @@
     <string name="refresh_widget">تحديث</string>
     <string name="shuffle_dhikr">ذكر جديد</string>
     <string name="tasbih_increment">تسبيح</string>
+    <string name="shortcut_mushaf_short">متابعة المصحف</string>
+    <string name="shortcut_mushaf_long">متابعة قراءة المصحف</string>
+    <string name="shortcut_adhkar_short">أذكار الآن</string>
+    <string name="shortcut_adhkar_long">أذكار الصباح والمساء الآن</string>
+    <string name="shortcut_qibla_short">اتجاه القبلة</string>
+    <string name="shortcut_qibla_long">فتح بوصلة القبلة</string>
 </resources>

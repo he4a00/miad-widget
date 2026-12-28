@@ -100,7 +100,8 @@ data class PrayerConfig(
     val adhanSound: AdhanSound = AdhanSound.MAKKAH,
     val prePrayerMinutes: Int = 10,
     val hijriOffsetDays: Int = 0,
-    val fastingRemindersEnabled: Boolean = false
+    val fastingRemindersEnabled: Boolean = false,
+    val livePrayerNotificationEnabled: Boolean = false
 ) {
     fun isPrayerReminderEnabled(prayer: PrayerName): Boolean {
         if (!remindersEnabled || !prayer.isObligatory) return false
@@ -145,8 +146,9 @@ data class PrayerSchedule(
 }
 
 class PrayerRepository private constructor(context: Context) {
+    private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun readConfig(): PrayerConfig = PrayerConfig(
         method = PrayerCalcMethod.fromName(prefs.getString(KEY_METHOD, null)),
@@ -162,7 +164,8 @@ class PrayerRepository private constructor(context: Context) {
         adhanSound = AdhanSound.fromName(prefs.getString(KEY_ADHAN_SOUND, null)),
         prePrayerMinutes = prefs.getInt(KEY_PRE_PRAYER_MIN, 10).coerceIn(0, 30),
         hijriOffsetDays = prefs.getInt(KEY_HIJRI_OFFSET, 0).coerceIn(-2, 2),
-        fastingRemindersEnabled = prefs.getBoolean(KEY_FASTING_REMINDERS, false)
+        fastingRemindersEnabled = prefs.getBoolean(KEY_FASTING_REMINDERS, false),
+        livePrayerNotificationEnabled = prefs.getBoolean(KEY_LIVE_PRAYER_NOTIF, false)
     )
 
     fun saveConfig(config: PrayerConfig) {
@@ -181,7 +184,32 @@ class PrayerRepository private constructor(context: Context) {
             .putInt(KEY_PRE_PRAYER_MIN, config.prePrayerMinutes.coerceIn(0, 30))
             .putInt(KEY_HIJRI_OFFSET, config.hijriOffsetDays.coerceIn(-2, 2))
             .putBoolean(KEY_FASTING_REMINDERS, config.fastingRemindersEnabled)
+            .putBoolean(KEY_LIVE_PRAYER_NOTIF, config.livePrayerNotificationEnabled)
             .apply()
+    }
+
+    private fun todayDateKey(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    fun readCheckedPrayersToday(): Set<PrayerName> {
+        val key = "${KEY_PRAYER_CHECK_PREFIX}${todayDateKey()}"
+        val mask = prefs.getInt(key, 0)
+        return PrayerName.entries.filter { it.isObligatory && (mask and (1 shl it.ordinal)) != 0 }.toSet()
+    }
+
+    fun togglePrayerCheckedToday(prayer: PrayerName): Boolean {
+        if (!prayer.isObligatory) return false
+        val key = "${KEY_PRAYER_CHECK_PREFIX}${todayDateKey()}"
+        val mask = prefs.getInt(key, 0)
+        val bit = 1 shl prayer.ordinal
+        val nowChecked = (mask and bit) == 0
+        val nextMask = if (nowChecked) (mask or bit) else (mask and bit.inv())
+        prefs.edit().putInt(key, nextMask).apply()
+        if (nowChecked) {
+            // Feed quietly into the 30-day consistency heatmap
+            StructuredAdhkarRepository.getInstance(appContext).recordTasbihActivity()
+        }
+        return nowChecked
     }
 
     companion object {
@@ -200,6 +228,8 @@ class PrayerRepository private constructor(context: Context) {
         private const val KEY_PRE_PRAYER_MIN = "pre_prayer_minutes"
         private const val KEY_HIJRI_OFFSET = "hijri_offset_days"
         private const val KEY_FASTING_REMINDERS = "fasting_reminders_enabled"
+        private const val KEY_LIVE_PRAYER_NOTIF = "live_prayer_notif_enabled"
+        private const val KEY_PRAYER_CHECK_PREFIX = "prayed_mask_"
 
         @Volatile
         private var instance: PrayerRepository? = null

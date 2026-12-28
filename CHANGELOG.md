@@ -1,5 +1,11 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v17.1.0 (2026-12-28) — Prayer-Time Weather, 5-Prayer Check-In, App Shortcuts & Quiet Weather Signals
+- **Prayer-Time Weather & 5-Prayer Check-In:** Subtle temperature + weather icon beside every prayer time, plus 1-tap prayer check-in with a compact `5/5` counter synced directly to the 30-day heatmap.
+- **Long-Press App Icon Shortcuts:** Jump straight to **Resume Mushaf**, **Adhkar Now**, or **Qibla Compass** in 1 gesture from your home screen.
+- **Optional Silent Ongoing Next-Prayer Glance:** Off by default (toggle in Prayer Alerts); displays next prayer + countdown silently on your lock screen & status bar.
+- **Quiet Practical Weather Signals:** A single calm advisory line on the Weather screen that only appears when a real threshold triggers (evening drop `≥ 5°C`, wind `≥ 30 km/h`, rain `≥ 40%`, or heat `≥ 35°C`).
+
 ## v17.0.0 (2026-12-28) — Quran Audio Recitation, Smart Adhan, Hijri Companion & 1-Tap Self-Updater
 - **Full Quran Audio Recitation on the 15-Line Mushaf:** 5 renowned reciters (**Alafasy · Al-Husary · Al-Minshawi · Abdul Basit · As-Sudais**), live emerald ayah highlighting, automatic page turning, background foreground playback with lock-screen media controls, per-ayah caching + 1-tap offline Surah download, memorization repeat (`1× · 2× · 3× · 5× · ∞`), playback speed (`0.75×..1.5×`), and sleep timer (`15 / 30 / 60m / End of Surah`).
 - **Bundled Offline Adhan & Pre-Prayer Reminders:** Short Makkah / Madinah Adhan & Calm Chime built right into the app (respecting phone Silent/Vibrate mode), Stop Adhan button in notifications, Test Sound button, and configurable pre-prayer reminders (`5 / 10 / 15 min`) with per-prayer toggles.

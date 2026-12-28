@@ -92,14 +92,18 @@ fun PrayerScreen(
     config: MiadConfig,
     prayerConfig: PrayerConfig,
     activeCityId: String,
+    openQiblaRequest: Int = 0,
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     val weatherRepo = remember { WeatherRepository.getInstance(context) }
+    val prayerRepo = remember { app.miad.countdown.data.PrayerRepository.getInstance(context) }
     val activeCity = remember(activeCityId) { weatherRepo.getActiveCity() }
     val cityUtcOffset = remember(activeCity.id) { weatherRepo.readCityUtcOffsetSeconds(activeCity.id) }
+    val cachedWeather = remember(activeCity.id) { weatherRepo.readCachedReport(activeCity.id) }
+    var checkedPrayers by remember { mutableStateOf(prayerRepo.readCheckedPrayersToday()) }
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -249,7 +253,10 @@ fun PrayerScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            var showQiblaSheet by remember { mutableStateOf(false) }
+            var showQiblaSheet by remember { mutableStateOf(openQiblaRequest > 0) }
+            LaunchedEffect(openQiblaRequest) {
+                if (openQiblaRequest > 0) showQiblaSheet = true
+            }
             if (showQiblaSheet) {
                 QiblaCompassDialog(
                     cityName = schedule.cityName,
@@ -628,11 +635,39 @@ fun PrayerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (isArabic) "مواقيت اليوم" else "Today's Prayer Times",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = primaryText
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "مواقيت اليوم" else "Today's Prayer Times",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = primaryText
+                            )
+                            val doneCount = checkedPrayers.size
+                            val doneStr = CountdownCalculator.applyNumeralStyle(doneCount.toString(), config.numeralStyle)
+                            val totalStr = CountdownCalculator.applyNumeralStyle("5", config.numeralStyle)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(
+                                        if (doneCount == 5) Color(0x2E4ADE80)
+                                        else accent.copy(alpha = 0.14f)
+                                    )
+                                    .border(
+                                        0.8.dp,
+                                        if (doneCount == 5) Color(0x884ADE80) else accent.copy(alpha = 0.35f),
+                                        RoundedCornerShape(100.dp)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "$doneStr/$totalStr",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (doneCount == 5) Color(0xFF4ADE80) else accent
+                                )
+                            }
+                        }
                         Text(
                             text = if (isArabic) prayerConfig.method.labelAr else prayerConfig.method.labelEn,
                             style = MaterialTheme.typography.labelMedium,
@@ -643,6 +678,15 @@ fun PrayerScreen(
                     schedule.entries.forEach { entry ->
                         val isNextToday = !schedule.isNextPrayerTomorrow && entry.name == schedule.nextPrayer.name
                         val passed = entry.epochMillis < nowMillis && !isNextToday
+                        val isChecked = entry.name.isObligatory && checkedPrayers.contains(entry.name)
+                        val weatherBadge = remember(cachedWeather, entry.epochMillis, config.tempUnit, config.numeralStyle) {
+                            app.miad.countdown.data.WeatherAdvisor.weatherBadgeForEpoch(
+                                report = cachedWeather,
+                                epochMillis = entry.epochMillis,
+                                tempUnit = config.tempUnit,
+                                numeralStyle = config.numeralStyle
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -653,6 +697,15 @@ fun PrayerScreen(
                                     color = if (isNextToday) accent.copy(alpha = 0.60f) else Color.Transparent,
                                     shape = RoundedCornerShape(13.dp)
                                 )
+                                .then(
+                                    if (entry.name.isObligatory) {
+                                        Modifier.clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            prayerRepo.togglePrayerCheckedToday(entry.name)
+                                            checkedPrayers = prayerRepo.readCheckedPrayersToday()
+                                        }
+                                    } else Modifier
+                                )
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -661,37 +714,79 @@ fun PrayerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
-                                Icon(
-                                    imageVector = prayerIconFor(entry.name),
-                                    contentDescription = null,
-                                    tint = when {
-                                        isNextToday -> accent
-                                        passed -> secondaryText.copy(alpha = 0.50f)
-                                        else -> secondaryText
-                                    },
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                if (entry.name.isObligatory) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isChecked) Color(0xFF22C55E)
+                                                else Color.Transparent
+                                            )
+                                            .border(
+                                                width = 1.2.dp,
+                                                color = when {
+                                                    isChecked -> Color(0xFF22C55E)
+                                                    isNextToday -> accent.copy(alpha = 0.7f)
+                                                    else -> secondaryText.copy(alpha = 0.35f)
+                                                },
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isChecked) {
+                                            Text(
+                                                text = "✓",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
+                                                ),
+                                                color = Color(0xFF07120C)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = prayerIconFor(entry.name),
+                                        contentDescription = null,
+                                        tint = secondaryText.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                                 Text(
                                     text = if (isArabic) entry.name.labelAr else entry.name.labelEn,
                                     style = MaterialTheme.typography.bodyLarge.copy(
                                         fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
                                     ),
                                     color = when {
+                                        isChecked -> primaryText.copy(alpha = 0.72f)
                                         isNextToday -> primaryText
                                         passed -> secondaryText.copy(alpha = 0.60f)
                                         else -> primaryText
                                     }
                                 )
                             }
-                            Text(
-                                text = PrayerEngine.formatTime12h(
-                                    entry.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
-                                ),
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (isNextToday) accent else secondaryText
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (weatherBadge != null) {
+                                    Text(
+                                        text = weatherBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = secondaryText.copy(alpha = 0.80f)
+                                    )
+                                }
+                                Text(
+                                    text = PrayerEngine.formatTime12h(
+                                        entry.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                                    ),
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (isNextToday) accent else secondaryText
+                                )
+                            }
                         }
                     }
                 }

@@ -177,7 +177,8 @@ fun MiadApp(
     initialDestination: String = MainActivity.DEST_COUNTDOWN,
     focusReaderRequestId: Int = 0,
     openSurahRequest: Int = 0,
-    openAyahRequest: Int = 0
+    openAyahRequest: Int = 0,
+    openQiblaRequest: Int = 0
 ) {
     val context = LocalContext.current
     val prefs = remember { MiadPreferences.getInstance(context) }
@@ -200,8 +201,9 @@ fun MiadApp(
     var studioScope by remember { mutableStateOf(StudioScope.COUNTDOWN) }
     var isReadingQuran by remember { mutableStateOf(false) }
 
-    LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest) {
+    LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest, openQiblaRequest) {
         route = when {
+            openQiblaRequest > 0 -> AppRoute.PRAYER
             focusReaderRequestId > 0 -> AppRoute.ADHKAR
             openSurahRequest in 1..114 -> AppRoute.QURAN
             else -> destToRoute(initialDestination)
@@ -247,6 +249,7 @@ fun MiadApp(
                             config = config,
                             prayerConfig = prayerConfig,
                             activeCityId = weatherConfig.activeCityId,
+                            openQiblaRequest = openQiblaRequest,
                             onOpenStudio = {
                                 studioScope = StudioScope.PRAYER
                                 route = AppRoute.STUDIO
@@ -290,6 +293,7 @@ fun MiadApp(
                                     MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
                                     MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
+                                    app.miad.countdown.widget.LivePrayerNotificationHelper.refresh(appCtx)
                                     WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
                                     CompanionAlertScheduler.rescheduleAll(appCtx)
                                 }
@@ -309,6 +313,7 @@ fun MiadApp(
                                     MiadAdhkarWidgetProvider.updateAllWidgets(appCtx)
                                     MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
+                                    app.miad.countdown.widget.LivePrayerNotificationHelper.refresh(appCtx)
                                     WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
                                     CompanionAlertScheduler.rescheduleAll(appCtx)
                                 }
@@ -2905,6 +2910,14 @@ private fun AlertsPanel(
         onCheckedChange = {
             if (it) ensurePermission()
             onPrayerConfigChange(prayerConfig.copy(fastingRemindersEnabled = it))
+        }
+    )
+    ToggleRow(
+        title = if (isArabic) "إشعار صامت مستمر للصلاة القادمة (شاشة القفل)" else "Silent Ongoing Next-Prayer Glance (Lock Screen)",
+        checked = prayerConfig.livePrayerNotificationEnabled,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            onPrayerConfigChange(prayerConfig.copy(livePrayerNotificationEnabled = it))
         }
     )
 

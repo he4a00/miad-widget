@@ -291,6 +291,77 @@ object WeatherAdvisor {
         }
     }
 
+    /**
+     * Quiet practical 1-line weather signal that ONLY appears when a real threshold triggers:
+     * - Evening temp drop ≥ 5°C after sunset/Maghrib
+     * - Strong wind ≥ 30 km/h
+     * - Rain chance ≥ 40%
+     * - Extreme heat ≥ 35°C
+     * Returns null on calm/ordinary days so the Weather screen stays uncluttered.
+     */
+    fun practicalSignalLine(
+        report: FullWeatherReport,
+        isArabic: Boolean,
+        tempUnit: TempUnit,
+        numeralStyle: NumeralStyle
+    ): String? {
+        val next18h = report.hourly.take(18)
+        val maxRain = next18h.maxOfOrNull { it.precipProb } ?: 0
+        val maxTemp = next18h.maxOfOrNull { it.tempC } ?: report.temperatureC
+        val minEveningTemp = next18h.filter { !it.isDay }.minOfOrNull { it.tempC }
+        val dayPeakTemp = next18h.filter { it.isDay }.maxOfOrNull { it.tempC } ?: report.temperatureC
+
+        return when {
+            report.condition == WeatherCondition.STORM || maxRain >= 40 -> {
+                val pct = CountdownCalculator.applyNumeralStyle("$maxRain%", numeralStyle)
+                if (isArabic) "🌧 فرصة أمطار اليوم ($pct) — يُفضّل حمل مظلة عند الخروج"
+                else "🌧 Rain chance today ($pct) — bring an umbrella"
+            }
+            report.windKmh >= 30.0 -> {
+                val spd = CountdownCalculator.applyNumeralStyle(report.windKmh.toInt().toString(), numeralStyle)
+                if (isArabic) "💨 رياح نشطة اليوم ($spd كم/س) — انتبه للغبار"
+                else "💨 Strong winds today ($spd km/h) — expect gusty air"
+            }
+            maxTemp >= 35.0 -> {
+                val hi = formatTempValue(maxTemp, tempUnit, numeralStyle)
+                if (isArabic) "☀️ حرارة مرتفعة اليوم ($hi) — تجنّب الشمس المباشرة وقت الظهيرة"
+                else "☀️ High heat today ($hi) — avoid direct midday sun"
+            }
+            minEveningTemp != null && (dayPeakTemp - minEveningTemp) >= 5.0 -> {
+                val lo = formatTempValue(minEveningTemp, tempUnit, numeralStyle)
+                if (isArabic) "🧥 برودة ملحوظة بعد المغرب ($lo) — خُد جاكيت خفيف معاك"
+                else "🧥 Sharp drop after sunset ($lo) — pack a light jacket"
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * Matches a prayer timestamp to the closest hourly forecast point (within 3 hours)
+     * and returns a tiny inline weather badge like "٩° 🌙" or "٢١° ☀️".
+     */
+    fun weatherBadgeForEpoch(
+        report: FullWeatherReport?,
+        epochMillis: Long,
+        tempUnit: TempUnit,
+        numeralStyle: NumeralStyle
+    ): String? {
+        if (report == null || report.hourly.isEmpty()) return null
+        val closest = report.hourly.minByOrNull { kotlin.math.abs(it.epochMillis - epochMillis) } ?: return null
+        if (kotlin.math.abs(closest.epochMillis - epochMillis) > 3L * 3_600_000L) return null
+        val tempStr = formatTempValue(closest.tempC, tempUnit, numeralStyle)
+        val icon = when (closest.condition) {
+            WeatherCondition.CLEAR -> if (closest.isDay) "☀️" else "🌙"
+            WeatherCondition.PARTLY_CLOUDY -> if (closest.isDay) "⛅" else "☁️"
+            WeatherCondition.CLOUDY -> "☁️"
+            WeatherCondition.FOG -> "🌫"
+            WeatherCondition.RAIN -> "🌧"
+            WeatherCondition.STORM -> "⛈"
+            WeatherCondition.SNOW -> "❄️"
+        }
+        return "$tempStr $icon"
+    }
+
     fun aqiLabel(aqi: Int, isArabic: Boolean): String = when {
         aqi <= 0 -> if (isArabic) "جيد" else "Good"
         aqi <= 50 -> if (isArabic) "جيد" else "Good"

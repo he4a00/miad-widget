@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="resume_mushaf"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_miad"
+        android:shortcutShortLabel="@string/shortcut_mushaf_short"
+        android:shortcutLongLabel="@string/shortcut_mushaf_long">
+        <intent
+            android:action="app.miad.countdown.ACTION_SHORTCUT_MUSHAF"
+            android:targetPackage="app.miad.countdown"
+            android:targetClass="app.miad.countdown.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="adhkar_now"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_miad"
+        android:shortcutShortLabel="@string/shortcut_adhkar_short"
+        android:shortcutLongLabel="@string/shortcut_adhkar_long">
+        <intent
+            android:action="app.miad.countdown.ACTION_SHORTCUT_ADHKAR"
+            android:targetPackage="app.miad.countdown"
+            android:targetClass="app.miad.countdown.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="qibla_compass"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_miad"
+        android:shortcutShortLabel="@string/shortcut_qibla_short"
+        android:shortcutLongLabel="@string/shortcut_qibla_long">
+        <intent
+            android:action="app.miad.countdown.ACTION_SHORTCUT_QIBLA"
+            android:targetPackage="app.miad.countdown"
+            android:targetClass="app.miad.countdown.MainActivity" />
+    </shortcut>
+</shortcuts>

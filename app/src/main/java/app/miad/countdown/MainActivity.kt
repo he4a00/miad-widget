@@ -35,22 +35,19 @@ class MainActivity : ComponentActivity() {
     private var focusReaderRequestId by mutableStateOf(0)
     private var openSurahRequest by mutableStateOf(0)
     private var openAyahRequest by mutableStateOf(0)
+    private var openQiblaRequest by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        startDestination = resolveDestination(intent)
-        if (intent?.getBooleanExtra(EXTRA_OPEN_FOCUS_READER, false) == true) {
-            focusReaderRequestId++
-        }
-        openSurahRequest = intent?.getIntExtra(EXTRA_OPEN_SURAH, 0) ?: 0
-        openAyahRequest = intent?.getIntExtra(EXTRA_OPEN_AYAH, 0) ?: 0
+        applyLaunchIntent(intent)
 
         // Offload widget rendering & alarm scheduling off main thread for instant cold start
         val appCtx = applicationContext
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             val config = MiadPreferences.getInstance(appCtx).readConfig()
             NotificationStyleHelper.ensureAllHighPriorityChannels(appCtx, config.isArabic)
+            app.miad.countdown.widget.LivePrayerNotificationHelper.refresh(appCtx)
             MiadWidgetProvider.updateAllWidgets(appCtx)
             MiadAlarmScheduler.scheduleMilestones(appCtx, config)
             MiadWeatherWidgetProvider.updateAllWidgets(appCtx)
@@ -75,7 +72,8 @@ class MainActivity : ComponentActivity() {
                     initialDestination = startDestination,
                     focusReaderRequestId = focusReaderRequestId,
                     openSurahRequest = openSurahRequest,
-                    openAyahRequest = openAyahRequest
+                    openAyahRequest = openAyahRequest,
+                    openQiblaRequest = openQiblaRequest
                 )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showSplash,
@@ -194,12 +192,35 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        applyLaunchIntent(intent)
+    }
+
+    private fun applyLaunchIntent(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_SHORTCUT_MUSHAF -> {
+                val bm = app.miad.countdown.data.QuranRepository.getInstance(applicationContext).readBookmark()
+                startDestination = DEST_QURAN
+                openSurahRequest = bm.surahNumber
+                openAyahRequest = bm.ayahNumber
+                return
+            }
+            ACTION_SHORTCUT_ADHKAR -> {
+                startDestination = DEST_ADHKAR
+                focusReaderRequestId++
+                return
+            }
+            ACTION_SHORTCUT_QIBLA -> {
+                startDestination = DEST_PRAYER
+                openQiblaRequest++
+                return
+            }
+        }
         startDestination = resolveDestination(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_FOCUS_READER, false)) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_FOCUS_READER, false) == true) {
             focusReaderRequestId++
         }
-        openSurahRequest = intent.getIntExtra(EXTRA_OPEN_SURAH, 0)
-        openAyahRequest = intent.getIntExtra(EXTRA_OPEN_AYAH, 0)
+        openSurahRequest = intent?.getIntExtra(EXTRA_OPEN_SURAH, 0) ?: 0
+        openAyahRequest = intent?.getIntExtra(EXTRA_OPEN_AYAH, 0) ?: 0
     }
 
     private fun resolveDestination(intent: Intent?): String {
@@ -210,6 +231,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val ACTION_SHORTCUT_MUSHAF = "app.miad.countdown.ACTION_SHORTCUT_MUSHAF"
+        const val ACTION_SHORTCUT_ADHKAR = "app.miad.countdown.ACTION_SHORTCUT_ADHKAR"
+        const val ACTION_SHORTCUT_QIBLA = "app.miad.countdown.ACTION_SHORTCUT_QIBLA"
         const val EXTRA_START_DESTINATION = "start_destination"
         const val EXTRA_OPEN_FOCUS_READER = "open_focus_reader"
         const val EXTRA_OPEN_SURAH = "open_surah"
