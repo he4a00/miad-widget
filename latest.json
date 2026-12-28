@@ -1,7 +1,7 @@
 {
-  "versionCode": 29,
-  "versionName": "17.1.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v17.1.0.apk",
-  "notesAr": "الطقس عند كل صلاة + تتبع الصلوات الخمس (عداد ٥/٥ متزامن مع الخريطة) + اختصارات الضغط المطوّل على الأيقونة (المصحف، أذكار الآن، القبلة) + إشعار صامت اختياري للصلاة القادمة + إشارات الطقس العملية الهادئة.",
-  "notesEn": "Prayer-time weather badges + 5-prayer quiet check-in synced to the 30-day heatmap, 3 long-press app icon shortcuts (Resume Mushaf, Adhkar Now, Qibla), optional silent next-prayer glance notification, and quiet practical weather signals."
+  "versionCode": 30,
+  "versionName": "18.0.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v18.0.0.apk",
+  "notesAr": "• قسم جديد بالكامل: الحديث والسنّة (١,٩٣٨ حديثاً صحيحاً بدون إنترنت) — الأربعون النووية (٤٢) ورياض الصالحين (١,٨٩٦ في ٢٠ كتاباً) بالتشكيل والترجمة الإنجليزية.\n• تبويب موحّد (الأذكار | الحديث) يحافظ على شريط التنقل السفلي بـ ٥ أيقونات فقط.\n• بطاقة حديث اليوم + بحث فوري أوفلاين + فلاتر مواضيع + قارئ هادئ + مشاركة كبطاقة فنية.\n• ويدجت سادسة جديدة للشاشة الرئيسية (حديث اليوم · 4×2) + تنبيه يومي اختياري ١:٠٠ ظهراً.",
+  "notesEn": "• New Offline Category: Hadith & Sunnah (1,938 authentic hadiths offline) — complete 40 Nawawi (42) & Riyad as-Salihin (1,896 across 20 chapters) with Arabic diacritics & English translation.\n• Unified 5th Tab (Adhkar | Hadith) keeping the floating dock uncrowded at 5 icons.\n• Hadith of the Day hero card, instant offline search, quiet topic filters, focused reader & shareable poster cards.\n• New 6th Home Screen Widget (Daily Hadith · 4×2) + optional 1:00 PM daily reminder."
 }
