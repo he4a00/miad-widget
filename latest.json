@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "16.2.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v16.2.0.apk",
-  "notesAr": "مصحف المدينة الرسمي ١٥ سطر بخط مجمع الملك فهد (ستايل تطبيق آية)، تقليب من اليمين لليسار، تحميل ذكي للأوفلاين، ٤ ثيمات ورقية وليلية، تظليل الآية مع شريط سريع، فاصل أحمر وفواصل متعددة، وإبقاء الشاشة مضاءة.",
-  "notesEn": "Authentic 15-line King Fahd Complex Madinah Mushaf (Ayah style) with QCF V1 calligraphy, RTL book swiping, smart offline cache + 1-tap full download, 4 paper/night themes, ayah highlight bar, crimson ribbon, multiple bookmarks, and Keep Screen On."
+  "versionCode": 26,
+  "versionName": "16.3.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v16.3.0.apk",
+  "notesAr": "أيقونة خط عربي جديدة «ميعاد» بالذهبي والأسود الليلي، شاشة بداية فخمة بإضاءة ذهبية، وإشعارات منبثقة تظهر أمامك فوراً بخط IBM Plex Sans أكبر وأيقونة أوضح.",
+  "notesEn": "New Obsidian & Gold Arabic calligraphy app icon, refined golden-halo splash screen, and live heads-up pop-up notifications with larger IBM Plex Sans Arabic font and crisper icon."
 }
