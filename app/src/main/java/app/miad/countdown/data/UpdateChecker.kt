@@ -223,19 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• التقويم الهجري والميلادي التفاعلي: اضغط على التاريخ الهجري في شاشة الصلاة أو العدّاد لفتح تقويم شهري كامل يبرز الأيام البيض، صيام الإثنين والخميس، المناسبات الإسلامية، ومواعيدك الشخصية.",
-            "• وضع رمضان المبارك 🌙: يتفعّل تلقائياً في رمضان (مع خيار «معاينة وضع رمضان» في الإعدادات ⚙ لتجربته الآن) ويضم عدّاد الإفطار والسحور، ختمة الـ ٣٠ جزءاً، التراويح، ومتابعة العشر الأواخر.",
-            "• تسجيل الصلاة بضغطة واحدة من الويدجت (✓ ٥/٥): شارة تفاعلية جديدة على ويدجت «نظرة اليوم 4×2» لتسجيل صلاتك وتحديث سلسلتك 🔥 مباشرة من الشاشة الرئيسية.",
-            "• ثيم «رمضان الذهبي» الجديد + ثيم «ألوان الخلفية (Material You)» المتكيّف مع خلفية هاتفك في الاستوديو.",
-            "• جميع بيانات رمضان والسلاسل محفوظة ضمن النسخ الاحتياطي والاستعادة (⚙)."
+            "• توضيح المناسبات والمواعيد في التقويم الهجري: تم تكبير خلايا الأيام وإبراز المناسبات بالذهبي ومواعيدك بالأزرق والأيام البيض بالأخضر مع نقاط واضحة لا تختفي.",
+            "• قائمة «مناسبات ومواعيد هذا الشهر»: تعرض كل مناسبة إسلامية أو موعد ميعاد في الشهر المعروض مباشرة أسفل التقويم مع إمكانية الضغط للانتقال لليوم فوراً.",
+            "• يتضمن وضع رمضان المبارك 🌙، تسجيل الصلاة من ويدجت «نظرة اليوم 4×2»، وثيم رمضان الذهبي."
         )
     } else {
         listOf(
-            "• Interactive Hijri & Gregorian Calendar: tap the Hijri date on Prayer or Focus to view a full monthly calendar with White Days, Mon/Thu Sunnah fasting, Islamic occasions, and your Miad countdown dates.",
-            "• Ramadan Companion Mode 🌙: auto-activates in Ramadan (plus a Preview Ramadan Mode toggle in Global Settings ⚙) with live Iftar/Suhoor countdown, 30-Juz Khatma grid, Taraweeh, and Last 10 Nights tracker.",
-            "• 1-Tap Home-Screen Prayer Check-In (✓ 5/5): tap the new check-in pill right on the Today Glance (4×2) widget to log prayers and update your 🔥 streak without opening the app.",
-            "• New Ramadan Gold theme + Material You dynamic wallpaper theme in Studio.",
-            "• All Ramadan progress & streaks are automatically included in 1-Tap JSON Backup & Restore (⚙)."
+            "• Crystal-Clear Hijri Calendar Events: taller 52dp day cells with distinct Gold/Blue/Emerald tints, borders, and larger 6dp dots so events are immediately visible.",
+            "• Tappable 'Highlights This Month' List: shows every Islamic occasion and personal Miad countdown date in the current month right below the grid.",
+            "• Includes Ramadan Companion Mode 🌙, 1-tap Today Glance prayer check-in, and Ramadan Gold theme."
         )
     }
 

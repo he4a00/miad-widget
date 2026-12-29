@@ -1,5 +1,9 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v21.1.0 (2026-12-28) — Crystal-Clear Hijri Calendar Events & Monthly Highlights
+- **Unmistakable Event Visibility in Hijri Calendar:** Upgraded day cells to `52dp` height with distinct tinted backgrounds & colored borders (Gold for Islamic occasions, Sky Blue for your Miad countdown dates, Emerald for White Days `١٣–١٥`) and larger `6dp` indicator dots so events never clip or blend in.
+- **Tappable Monthly Highlights List (`مناسبات ومواعيد هذا الشهر`):** Lists every Islamic occasion and personal Miad event in the current month right below the calendar; tap any highlight to jump straight to that day.
+
 ## v21.0.0 (2026-12-28) — Interactive Hijri Calendar, Ramadan Companion Mode, 1-Tap Widget Prayer Check-In & Ramadan Gold Theme
 - **Interactive Hijri & Gregorian Monthly Calendar:** Tap the Hijri date on either the **Prayer** or **Focus** screen to open a full monthly Hijri + Gregorian calendar showing **White Days (`١٣–١٥` هـ)**, **Mon/Thu Sunnah fasting**, **Islamic occasions**, and **your personal Miad countdown events** with zero extra clutter.
 - **Ramadan Companion Mode (`وضع رمضان 🌙`):** Auto-activates during Ramadan (respecting your Hijri offset `-2..+2`) + an anytime **"معاينة وضع رمضان"** preview toggle in Global Settings (`⚙`), featuring a live **Iftar/Suhoor countdown**, daily **Taraweeh/Qiyam** check-in, **30-Juz Ramadan Khatma** checklist, and **Last 10 Nights (`العشر الأواخر`)** tracker (all synced to your 1-Tap JSON Backup).
