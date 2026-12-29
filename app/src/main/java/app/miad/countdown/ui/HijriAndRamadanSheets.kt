@@ -363,9 +363,11 @@ fun HijriCalendarDialog(
                 }
 
                 // Selected Day Details Card
+                val gregFmt = remember(isArabic) {
+                    SimpleDateFormat("EEEE، d MMMM yyyy", if (isArabic) Locale.forLanguageTag("ar") else Locale.US)
+                }
                 val sel = selectedDay
                 if (sel != null) {
-                    val gregFmt = SimpleDateFormat("EEEE، d MMMM yyyy", if (isArabic) Locale("ar") else Locale.US)
                     val gregStr = CountdownCalculator.applyNumeralStyle(gregFmt.format(Date(sel.epochMillis)), config.numeralStyle)
                     val hijriStr = "${fmtNum(sel.hijriDay)} ${HijriCalendarHelper.monthName(sel.hijriMonth0, isArabic)} ${fmtNum(sel.hijriYear)} ${if (isArabic) "هـ" else "AH"}"
                     val evTitles = miadEventMap[dayKey(sel)].orEmpty()

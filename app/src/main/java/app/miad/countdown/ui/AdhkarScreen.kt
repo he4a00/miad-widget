@@ -209,7 +209,7 @@ fun AdhkarScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .padding(horizontal = app.miad.countdown.ui.theme.MiadDesignTokens.ScreenPaddingH, vertical = 4.dp)
                     .clip(RoundedCornerShape(100.dp))
                     .background(cardBg)
                     .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
@@ -255,8 +255,13 @@ fun AdhkarScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(
+                        start = app.miad.countdown.ui.theme.MiadDesignTokens.ScreenPaddingH,
+                        end = app.miad.countdown.ui.theme.MiadDesignTokens.ScreenPaddingH,
+                        top = 8.dp,
+                        bottom = app.miad.countdown.ui.theme.MiadDesignTokens.DockBottomClearance
+                    ),
+                verticalArrangement = Arrangement.spacedBy(app.miad.countdown.ui.theme.MiadDesignTokens.SectionSpacing)
             ) {
                 if (adhkarTab == 1) {
                     StructuredAdhkarView(

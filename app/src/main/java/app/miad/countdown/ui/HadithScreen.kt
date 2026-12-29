@@ -1258,7 +1258,7 @@ private fun HadithReaderDialog(
                 }
                 HadithActionPill(
                     icon = if (isFav) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    label = if (isArabic) (if (isFav) "محفوظ" else "حفظ") else "Save",
+                    label = if (isArabic) (if (isFav) "محفوظ" else "حفظ") else (if (isFav) "Saved" else "Save"),
                     tint = if (isFav) accent else Color(0xFFE2E8F0),
                     modifier = Modifier.weight(1f),
                     onClick = onToggleFav

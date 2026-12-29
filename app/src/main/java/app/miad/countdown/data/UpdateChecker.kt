@@ -223,13 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• العودة للتجربة الهادئة والمركّزة: تمت إزالة قسم «صحتي» وويدجت وتنبيهات الصحة للحفاظ على بساطة التطبيق وسلاسته.",
-            "• استعادة الشريط السفلي الكلاسيكي (ميعاد · الطقس · الصلاة · القرآن · أذكار/حديث) مع كل ميزات التقويم الهجري المحدّث ووضع رمضان 🌙 والسلاسل 🔥."
+            "• المرحلة ١ من خطة التلميع: توحيد هوامش وتناسق الشاشات الخمس، انتقالات أسرع وأنعم (220ms)، وتعريب كامل لكل الوحدات (الأشعة فوق البنفسجية، هكتوباسكال).",
+            "• مركز إشعارات موحّد وإعدادات أنظف: إزالة تكرار النسخ الاحتياطي في الإعدادات وجمع تنبيهات ورد القرآن وسورة الكهف والحديث والآية اليومية في مكان واحد.",
+            "• أداء أكثر سلاسة: تحسين رسم صفحات المصحف وبوصلة القبلة ومنحنى الطقس بدون تقطيع."
         )
     } else {
         listOf(
-            "• Back to a Focused, Uncluttered Miad: removed the Health section, widget, and health alerts to keep the app calm and simple.",
-            "• Restored the classic 5-icon dock (Miad · Weather · Prayer · Quran · Adhkar/Hadith) with all Hijri Calendar, Ramadan Mode 🌙, and Streaks 🔥 features intact."
+            "• Polish Masterplan Wave 1: unified design tokens, consistent gutters & 220ms tab transitions, and cleaner Arabic/English copy across all 5 tabs.",
+            "• Cleaner Settings & Unified Notification Center: removed the duplicate Backup section and consolidated Quran Wird, Al-Kahf, Daily Hadith, and Daily Ayah controls into one Alerts panel.",
+            "• Smoother Performance: eliminated per-frame Paint/Path/glyph-measurement allocations in Mushaf Reader, Qibla Compass, and Weather Hourly Curve."
         )
     }
 

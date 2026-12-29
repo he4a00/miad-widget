@@ -110,13 +110,15 @@ fun NightstandOverlay(
     val driftX = (sin(driftPhase) * 6.0).roundToInt()
     val driftY = (cos(driftPhase * 0.7) * 6.0).roundToInt()
 
+    val clockFmt = remember { SimpleDateFormat("hh:mm", Locale.US) }
+    val clockCal = remember { java.util.Calendar.getInstance() }
     val clockStr = remember(nowMillis / 1000L, config.numeralStyle) {
-        val raw = SimpleDateFormat("hh:mm", Locale.US).format(Date(nowMillis))
+        val raw = clockFmt.format(Date(nowMillis))
         CountdownCalculator.applyNumeralStyle(raw, config.numeralStyle)
     }
     val amPmStr = remember(nowMillis / 60_000L, isArabic) {
-        val isPm = java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }
-            .get(java.util.Calendar.AM_PM) == java.util.Calendar.PM
+        clockCal.timeInMillis = nowMillis
+        val isPm = clockCal.get(java.util.Calendar.AM_PM) == java.util.Calendar.PM
         if (isArabic) (if (isPm) "م" else "ص") else (if (isPm) "PM" else "AM")
     }
 

@@ -1,5 +1,10 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v23.0.0 (2026-12-29) — Polish Wave 1: Design Tokens, Unified Alerts Center & Smoothness
+- **Calm Luxury Glass Design System (`MiadDesignTokens`):** Unified horizontal gutters (`18dp`), dock bottom clearance (`96dp`), snappy `220ms` tab cross-fade transitions, and 100% localized Arabic/English labels (`الأشعة فوق البنفسجية`, `هكتوباسكال`, `"Saved"`).
+- **Cleaned Global Settings & Unified Notification Center:** Removed the duplicate legacy Backup & Restore section (keeping only the full `MiadBackupManager`) and unified **Quran Wird, Friday Al-Kahf, Daily Hadith, and Daily Ayah frequency** controls directly inside the central Alerts panel.
+- **Frame-Rate & Smoothness Optimizations:** Pre-allocated `Paint`/`TextPaint`/`Rect`/`Path` objects and memoized widest-line glyph measurement in **Mushaf Reader**, **Qibla Compass**, and **Weather Hourly Curve**, plus memoized `SimpleDateFormat` in **Nightstand** and **Hijri Calendar**.
+
 ## v22.2.0 (2026-12-29) — Back to Focused & Calm Miad
 - **Removed Health (`صحتي`) Section:** Removed the Health tab, Health widget, and Health reminders to keep Miad focused, lightweight, and uncluttered.
 - **Restored Classic 5-Icon Dock:** Back to **`ميعاد` · `الطقس` · `الصلاة` · `القرآن` · `أذكار`** (with `الأذكار | الحديث` inside the 5th tab) and the 6 core home-screen widgets.

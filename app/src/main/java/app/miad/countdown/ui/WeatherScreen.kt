@@ -768,8 +768,8 @@ private fun CityWeatherPage(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     BentoMetricCell(
                         icon = Icons.Rounded.WbSunny,
-                        label = if (isArabic) "الأشعة UV" else "UV Index",
-                        value = num(String.format("%.1f", report.uvIndex)),
+                        label = if (isArabic) "الأشعة فوق البنفسجية" else "UV Index",
+                        value = num(String.format(java.util.Locale.US, "%.1f", report.uvIndex)),
                         sub = WeatherAdvisor.uvLabel(report.uvIndex, isArabic),
                         primary = primaryText, secondary = secondaryText, accent = accent,
                         modifier = Modifier.weight(1f)
@@ -797,7 +797,7 @@ private fun CityWeatherPage(
                         icon = Icons.Rounded.Compress,
                         label = if (isArabic) "الضغط الجوي" else "Pressure",
                         value = num("${report.pressureHpa.roundToInt()}"),
-                        sub = "hPa",
+                        sub = if (isArabic) "هكتوباسكال" else "hPa",
                         primary = primaryText, secondary = secondaryText, accent = accent,
                         modifier = Modifier.weight(1f)
                     )
@@ -805,7 +805,7 @@ private fun CityWeatherPage(
             }
         }
 
-        Spacer(modifier = Modifier.height(92.dp))
+        Spacer(modifier = Modifier.height(app.miad.countdown.ui.theme.MiadDesignTokens.DockBottomClearance))
     }
 }
 
@@ -896,6 +896,7 @@ private fun HourlyCurveCanvas(
 ) {
     val pts = report.hourly.take(12)
     val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val curvePath = remember { Path() }
     Canvas(modifier = modifier) {
         if (pts.size < 2) return@Canvas
         val minT = pts.minOf { it.tempC }
@@ -911,14 +912,13 @@ private fun HourlyCurveCanvas(
             Offset(x, y)
         }
 
-        val path = Path().apply {
-            moveTo(coords[0].x, coords[0].y)
-            for (i in 0 until coords.lastIndex) {
-                val c = (coords[i].x + coords[i + 1].x) / 2f
-                cubicTo(c, coords[i].y, c, coords[i + 1].y, coords[i + 1].x, coords[i + 1].y)
-            }
+        curvePath.reset()
+        curvePath.moveTo(coords[0].x, coords[0].y)
+        for (i in 0 until coords.lastIndex) {
+            val c = (coords[i].x + coords[i + 1].x) / 2f
+            curvePath.cubicTo(c, coords[i].y, c, coords[i + 1].y, coords[i + 1].x, coords[i + 1].y)
         }
-        drawPath(path, color = accent, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(curvePath, color = accent, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
         coords.forEach { pt ->
             drawCircle(color = accent, radius = 3.dp.toPx(), center = pt)
         }

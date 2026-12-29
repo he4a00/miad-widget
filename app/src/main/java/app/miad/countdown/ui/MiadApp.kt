@@ -234,7 +234,10 @@ fun MiadApp(
             Box(modifier = Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = route,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        fadeIn(androidx.compose.animation.core.tween(app.miad.countdown.ui.theme.MiadDesignTokens.TabTransitionMs)) togetherWith
+                            fadeOut(androidx.compose.animation.core.tween(app.miad.countdown.ui.theme.MiadDesignTokens.TabTransitionMs))
+                    },
                     label = "root_route",
                     modifier = Modifier.fillMaxSize()
                 ) { currentRoute ->
@@ -823,35 +826,6 @@ private fun StudioScreen(
         }
     }
 
-    val backupImportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val ok = app.miad.countdown.data.BackupManager.importBackupFromUri(context, uri)
-            if (ok) {
-                val restoredCfg = MiadPreferences.getInstance(context).readConfig()
-                val restoredPrayer = PrayerRepository.getInstance(context).readConfig()
-                persConfig = persRepo.readConfig()
-                onConfigChange(restoredCfg)
-                onPrayerConfigChange(restoredPrayer)
-                dhikrRefreshKey++
-                refreshAllWidgets()
-                CompanionAlertScheduler.rescheduleAll(context)
-                Toast.makeText(
-                    context,
-                    if (isArabic) "تم استعادة النسخة الاحتياطية بنجاح ✓" else "Backup restored successfully ✓",
-                    Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                Toast.makeText(
-                    context,
-                    if (isArabic) "ملف النسخة الاحتياطية غير صالح" else "Invalid backup file",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-    }
-
     androidx.activity.compose.BackHandler {
         onCloseStudio(scope)
     }
@@ -1075,48 +1049,6 @@ private fun StudioScreen(
                                 }
                             }
                         )
-
-                        SectionLabel(if (isArabic) "النسخ الاحتياطي (.miad.json)" else "Backup & Restore (.miad.json)")
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(StudioSurface)
-                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        app.miad.countdown.data.BackupManager.exportAndShareBackup(context)
-                                    }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (isArabic) "تصدير نسخة ↗" else "Export ↗",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = StudioInk
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(StudioSurface)
-                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        backupImportLauncher.launch(arrayOf("application/json", "*/*"))
-                                    }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (isArabic) "استعادة نسخة ↙" else "Import ↙",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = StudioInk
-                                )
-                            }
-                        }
 
                         // In-App GitHub Update Checker & Release Notes
                         val updateScope = rememberCoroutineScope()
@@ -3206,6 +3138,83 @@ private fun AlertsPanel(
             CompanionAlertScheduler.rescheduleAll(context)
         }
     )
+
+    HorizontalDivider(color = StudioBorder)
+    SectionLabel(if (isArabic) "تنبيهات القرآن والحديث والآية اليومية" else "Quran, Hadith & Daily Ayah Alerts")
+    val qRepo = remember { app.miad.countdown.data.QuranRepository.getInstance(context) }
+    var qCfg by remember { mutableStateOf(qRepo.readConfig()) }
+    ToggleRow(
+        title = if (isArabic) "تذكير ورد القرآن اليومي (تلقائي حسب وقت قراءتك)" else "Daily Quran Wird Reminder (Adaptive time)",
+        checked = qCfg.dailyWirdReminderEnabled,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            qCfg = qCfg.copy(dailyWirdReminderEnabled = it)
+            qRepo.saveConfig(qCfg)
+            CompanionAlertScheduler.rescheduleAll(context)
+        }
+    )
+    ToggleRow(
+        title = if (isArabic) "تذكير سورة الكهف يوم الجمعة (١٠:٠٠ ص)" else "Friday Surah Al-Kahf Reminder (10:00 AM)",
+        checked = qCfg.fridayKahfReminderEnabled,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            qCfg = qCfg.copy(fridayKahfReminderEnabled = it)
+            qRepo.saveConfig(qCfg)
+            CompanionAlertScheduler.rescheduleAll(context)
+        }
+    )
+    val hRepo = remember { app.miad.countdown.data.HadithRepository.getInstance(context) }
+    var hadithNotifOn by remember { mutableStateOf(hRepo.isDailyNotificationEnabled()) }
+    ToggleRow(
+        title = if (isArabic) "إشعار حديث اليوم (١:٠٠ ظهراً)" else "Daily Hadith Alert (1:00 PM)",
+        checked = hadithNotifOn,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            hadithNotifOn = it
+            hRepo.setDailyNotificationEnabled(it)
+            CompanionAlertScheduler.rescheduleAll(context)
+        }
+    )
+    val ayahRepo = remember { app.miad.countdown.data.QuranAyahRepository.getInstance(context) }
+    var ayahFreq by remember { mutableIntStateOf(ayahRepo.readDailyNotificationCount()) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = if (isArabic) "تكرار إشعار آية اليوم" else "Daily Ayah Frequency",
+            style = MaterialTheme.typography.labelMedium,
+            color = StudioInk.copy(alpha = 0.80f)
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0, 1, 2, 3, 5).forEach { freq ->
+                val selected = ayahFreq == freq
+                val label = if (freq == 0) (if (isArabic) "إيقاف" else "Off")
+                else CountdownCalculator.applyNumeralStyle("${freq}×", config.numeralStyle)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) Color(0xFFE8C680).copy(alpha = 0.22f) else StudioSurface)
+                        .border(1.dp, if (selected) Color(0xFFE8C680) else StudioBorder, RoundedCornerShape(10.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (freq > 0) ensurePermission()
+                            ayahFreq = freq
+                            ayahRepo.saveDailyNotificationCount(freq)
+                            CompanionAlertScheduler.rescheduleAll(context)
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (selected) StudioInk else StudioInk.copy(alpha = 0.72f)
+                    )
+                }
+            }
+        }
+    }
 
     HorizontalDivider(color = StudioBorder)
     SectionLabel(if (isArabic) "الأذان وتنبيهات مواقيت الصلاة" else "Adhan & Prayer Reminders")

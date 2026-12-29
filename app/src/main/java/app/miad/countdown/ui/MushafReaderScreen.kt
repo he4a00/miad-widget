@@ -1267,6 +1267,77 @@ private fun MushafPageCanvas(
     val highlightArgb = palette.highlight.toArgb()
     val recitingHighlightArgb = if (palette.isDark) Color(0x4022C55E).toArgb() else Color(0x3216A34A).toArgb()
 
+    // Pre-allocate Paint/TextPaint/Rect objects and memoize widest-line glyph measurement once per page
+    val maxLineW100 = remember(layoutLines, pageTypeface) {
+        val mp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = pageTypeface
+            textSize = 100f
+        }
+        var widest = 1f
+        for (line in layoutLines) {
+            if (line is MushafLayoutLine.TextLine) {
+                var sum = 0f
+                var wc = 0
+                for (run in line.runs) {
+                    for (g in run.glyphs) {
+                        sum += mp.measureText(g)
+                        wc++
+                    }
+                }
+                sum += (wc - 1).coerceAtLeast(0) * 3.5f
+                if (sum > widest) widest = sum
+            }
+        }
+        widest
+    }
+    val textPaint = remember(pageTypeface, inkArgb) {
+        TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = pageTypeface
+            color = inkArgb
+            textAlign = Paint.Align.LEFT
+        }
+    }
+    val highlightPaint = remember(highlightArgb) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = highlightArgb
+            style = Paint.Style.FILL
+        }
+    }
+    val strokeGoldPaint = remember(goldArgb) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = goldArgb
+            style = Paint.Style.STROKE
+        }
+    }
+    val thinGoldPaint = remember(goldArgb) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = goldArgb
+            alpha = 155
+            style = Paint.Style.STROKE
+        }
+    }
+    val headerFillPaint = remember(headerFillArgb) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = headerFillArgb
+            style = Paint.Style.FILL
+        }
+    }
+    val bsmlPaint = remember(bsmlTypeface, pageTypeface, inkArgb) {
+        TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = bsmlTypeface ?: pageTypeface
+            color = inkArgb
+            textAlign = Paint.Align.LEFT
+        }
+    }
+    val surahPaint = remember(surahNameTypeface, headerTextArgb) {
+        TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = surahNameTypeface ?: Typeface.DEFAULT_BOLD
+            color = headerTextArgb
+            textAlign = Paint.Align.LEFT
+        }
+    }
+    val tmpBounds = remember { Rect() }
+
     Canvas(
         modifier = modifier.pointerInput(pageNumber, layoutLines) {
             detectTapGestures { offset ->
@@ -1300,78 +1371,20 @@ private fun MushafPageCanvas(
         val slotH = if (isOpening) (availH * 0.68f / numSlots) else (availH / numSlots)
         val startY = if (isOpening) topPad + (availH - slotH * numSlots) / 2f else topPad
 
-        // Measure natural widest line at 100px reference size so every line fits crisply without clipping
-        val measurePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = pageTypeface
-            textSize = 100f
-        }
-        var maxLineW100 = 1f
-        for (line in layoutLines) {
-            if (line is MushafLayoutLine.TextLine) {
-                var sum = 0f
-                var wc = 0
-                for (run in line.runs) {
-                    for (g in run.glyphs) {
-                        sum += measurePaint.measureText(g)
-                        wc++
-                    }
-                }
-                sum += (wc - 1).coerceAtLeast(0) * 3.5f
-                if (sum > maxLineW100) maxLineW100 = sum
-            }
-        }
-
         val targetWidthRatio = if (isOpening) 0.86f else 0.985f
         val fontSizePx = min(
             (availW * targetWidthRatio / maxLineW100) * 100f,
             slotH * if (isOpening) 0.64f else 0.67f
         ).coerceAtLeast(14f)
 
-        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = pageTypeface
-            textSize = fontSizePx
-            color = inkArgb
-            textAlign = Paint.Align.LEFT
-        }
+        textPaint.textSize = fontSizePx
         val textFm = textPaint.fontMetrics
         val baselineOffset = -(textFm.ascent + textFm.descent) / 2f
 
-        val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = highlightArgb
-            style = Paint.Style.FILL
-        }
-
-        val strokeGoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = goldArgb
-            style = Paint.Style.STROKE
-            strokeWidth = 1.4.dp.toPx()
-        }
-        val thinGoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = goldArgb
-            alpha = 155
-            style = Paint.Style.STROKE
-            strokeWidth = 0.8.dp.toPx()
-        }
-        val headerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = headerFillArgb
-            style = Paint.Style.FILL
-        }
-
-        val bsmlPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = bsmlTypeface ?: pageTypeface
-            textSize = min(slotH * 0.62f, availW * 0.088f)
-            color = inkArgb
-            textAlign = Paint.Align.LEFT
-        }
-
-        val surahPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = surahNameTypeface ?: Typeface.DEFAULT_BOLD
-            textSize = min(slotH * 0.62f, availW * 0.086f)
-            color = headerTextArgb
-            textAlign = Paint.Align.LEFT
-        }
-
-        val tmpBounds = Rect()
+        strokeGoldPaint.strokeWidth = 1.4.dp.toPx()
+        thinGoldPaint.strokeWidth = 0.8.dp.toPx()
+        bsmlPaint.textSize = min(slotH * 0.62f, availW * 0.088f)
+        surahPaint.textSize = min(slotH * 0.62f, availW * 0.086f)
 
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas

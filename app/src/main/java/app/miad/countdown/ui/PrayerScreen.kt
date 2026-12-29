@@ -948,6 +948,13 @@ fun PrayerScreen(
                         val cardinalWest = if (isArabic) "غ" else "W"
                         val accentArgb = accent.toArgb()
                         val secArgb = secondaryText.toArgb()
+                        val labelPaint = remember {
+                            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                textAlign = Paint.Align.CENTER
+                                isFakeBoldText = true
+                            }
+                        }
+                        val needlePath = remember { Path() }
 
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val cx = size.width / 2f
@@ -965,7 +972,7 @@ fun PrayerScreen(
                                     val angle = i * 30f
                                     rotate(angle, pivot = Offset(cx, cy)) {
                                         val isCardinal = i % 3 == 0
-                                        val tickLen = if (isCardinal) 9.dp.toPx() else 4.5.dp.toPx()
+                                        val tickLen = if (isCardinal) 8.dp.toPx() else 4.dp.toPx()
                                         drawLine(
                                             color = if (i == 0) accent else primaryText.copy(alpha = 0.35f),
                                             start = Offset(cx, cy - radius + 2.dp.toPx()),
@@ -976,11 +983,7 @@ fun PrayerScreen(
                                     }
                                 }
                                 drawIntoCanvas { c ->
-                                    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                        textSize = 11.dp.toPx()
-                                        textAlign = Paint.Align.CENTER
-                                        isFakeBoldText = true
-                                    }
+                                    labelPaint.textSize = 11.dp.toPx()
                                     val labelR = radius + 10.dp.toPx()
                                     val labels = listOf(
                                         Triple(cardinalNorth, 0.0, accentArgb),
@@ -999,13 +1002,12 @@ fun PrayerScreen(
                             }
 
                             rotate(qiblaRelativeAngle, pivot = Offset(cx, cy)) {
-                                val needlePath = Path().apply {
-                                    moveTo(cx, cy - radius + 16.dp.toPx())
-                                    lineTo(cx - 10.dp.toPx(), cy + 8.dp.toPx())
-                                    lineTo(cx, cy + 2.dp.toPx())
-                                    lineTo(cx + 10.dp.toPx(), cy + 8.dp.toPx())
-                                    close()
-                                }
+                                needlePath.reset()
+                                needlePath.moveTo(cx, cy - radius + 16.dp.toPx())
+                                needlePath.lineTo(cx - 10.dp.toPx(), cy + 8.dp.toPx())
+                                needlePath.lineTo(cx, cy + 2.dp.toPx())
+                                needlePath.lineTo(cx + 10.dp.toPx(), cy + 8.dp.toPx())
+                                needlePath.close()
                                 drawPath(needlePath, color = accent)
                             }
 
