@@ -1,7 +1,7 @@
 {
-  "versionCode": 32,
-  "versionName": "19.0.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v19.0.0.apk",
-  "notesAr": "• تحسين الإشعارات وأزرار سريعة: خط متوازن ومريح، إزالة الأيقونة المكررة، إصلاح التفاف الأرقام، وإضافة أزرار «نسخ» و«حفظ ★» مباشرة داخل إشعارات الآية والحديث.\n• فاصل الورد المتحرك وملاحظات الآيات: عند وضع فاصل الورد على صفحة جديدة ينتقل تلقائياً من الصفحة السابقة، مع بقاء الآيات المفضلة مستقلة وإضافة ملاحظة تدبّر شخصية داخل التفسير.\n• تقدم القراءة والملاحظات في الحديث: متابعة ما قرأته في الأربعين النووية وكتب رياض الصالحين، مع زر «تمت القراءة ✓» وملاحظة شخصية.\n• تنبيهات مرنة للعدّاد (٦٠ · ٣٠ · ١٤ · ٧ · ٣ · ١ يوم + رقم مخصص) ونسخ احتياطي واستعادة بضغطة واحدة (⚙).",
-  "notesEn": "• Notification Polish & Quick Actions: balanced IBM Plex Sans Arabic typography, removed duplicate One UI icon, fixed BiDi wrapping, and added Copy & Save ★ buttons inside Daily Ayah & Hadith alerts.\n• Single Moving Wird Ribbon & Ayah Notes: placing فاصل الورد on a new Mushaf page moves it automatically off the old page, keeping Starred Ayahs separate, plus personal reflection notes inside Tafsir.\n• Hadith Reading Progress & Notes: track progress across 40 Nawawi & all 20 Riyad as-Salihin chapters with Mark Read ✓ and personal reflection notes.\n• Flexible Countdown Milestones (60d–1d + custom days) & 1-Tap JSON Backup/Restore in Global Settings (⚙)."
+  "versionCode": 33,
+  "versionName": "20.0.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v20.0.0.apk",
+  "notesAr": "• نظام السلاسل والإحصائيات (🔥) لكل قسم: تتبع تلقائي للقرآن، الصلوات الخمس (٥/٥)، الأذكار والمسبحة، الحديث والسنّة، وسلسلة ميعاد الشاملة.\n• يوم راحة تلقائي كل أسبوع (🛡) يحمي سلسلتك الطويلة إذا فاتك يوم واحد.\n• لوحة إحصائيات غنية لكل قسم (شبكة ٣٠ يوماً · الإجماليات · مشاركة بطاقة الإنجاز كصورة).\n• شارة 🔥 هادئة على ويدجت ورد القرآن ونظرة اليوم + تذكير اختياري لحماية السلسلة ١٠:٣٠ م.",
+  "notesEn": "• Streaks & Statistics (🔥) for Every Section: automatic tracking for Quran Wird, 5/5 Prayers, Adhkar & Tasbih, Hadith & Sunnah, and Overall Companion Streak.\n• 1 Automatic Weekly Grace Day (🛡) so a single busy day never breaks a long streak.\n• Rich Per-Section Stats Sheet: Current/Best streak, 30-day activity grid, 2×2 totals, Overall Streak, and 1-tap Share Progress Card.\n• Subtle 🔥 badges on Quran Wird & Today Glance widgets + opt-in 10:30 PM Streak-Saver nudge."
 }
