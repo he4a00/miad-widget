@@ -21,6 +21,17 @@ import app.miad.countdown.data.MiadConfig
 
 object HadithWidgetRenderer {
 
+    @Volatile private var cachedBold: Typeface? = null
+    @Volatile private var cachedSemibold: Typeface? = null
+    @Volatile private var cachedRegular: Typeface? = null
+
+    private fun getFonts(context: Context): Triple<Typeface, Typeface, Typeface> {
+        val b = cachedBold ?: (ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD).also { cachedBold = it }
+        val sb = cachedSemibold ?: (ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: b).also { cachedSemibold = it }
+        val r = cachedRegular ?: (ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT).also { cachedRegular = it }
+        return Triple(b, sb, r)
+    }
+
     fun render(
         context: Context,
         config: MiadConfig,
@@ -28,9 +39,9 @@ object HadithWidgetRenderer {
         heightPx: Int,
         density: Float
     ): Bitmap {
-        val w = widthPx.coerceAtLeast(220)
+        val w = widthPx.coerceAtLeast(240)
         val h = heightPx.coerceAtLeast(110)
-        val d = density.coerceAtLeast(1f)
+        val d = density.coerceAtLeast(1.25f)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
@@ -40,45 +51,36 @@ object HadithWidgetRenderer {
         val radius = config.cornerRadiusDp.coerceIn(12f, 30f) * d
         val clipPath = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
 
+        val dayPhase = ThemeArtworkRenderer.currentDayPhase(context = context)
+        val topBg = ThemeArtworkRenderer.applyDaylightTint(palette.bgTop, palette.isLight, config.daylightAdaptive, dayPhase)
+        val bgAlpha = (config.glassOpacity.coerceIn(0.35f, 1.0f) * 255).toInt()
+
         canvas.save()
         canvas.clipPath(clipPath)
 
-        // Base surface matching Miad themes
+        // Base surface matching Miad themes & glass opacity
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                palette.bgTop, palette.bgBottom, Shader.TileMode.CLAMP
+                ThemeArtworkRenderer.withAlpha(topBg, bgAlpha),
+                ThemeArtworkRenderer.withAlpha(palette.bgBottom, bgAlpha),
+                Shader.TileMode.CLAMP
             )
         }
         canvas.drawRect(rect, bgPaint)
         ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
         ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, 0.45f, d)
 
-        val bold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD
-        val semibold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: bold
-        val regular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
-
+        val (_, semibold, regular) = getFonts(context)
         val repo = HadithRepository.getInstance(context)
         val hadith = repo.dailyHadith()
         val isAr = config.isArabic
 
-        val padH = 18f * d
+        val padH = 16f * d
         val align = if (isAr) Paint.Align.RIGHT else Paint.Align.LEFT
         val anchorX = if (isAr) w - padH else padH
 
-        // Top eyebrow label
-        canvas.drawText(
-            if (isAr) "حديث اليوم · السنّة" else "HADITH OF THE DAY",
-            anchorX, 25f * d,
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = semibold
-                textSize = 11f * d
-                color = accent
-                textAlign = align
-            }
-        )
-
-        // Shuffle pill on top-left (always aligns with hadith_shuffle_zone_left)
+        // Shuffle pill on top-left (always aligns with hadith_shuffle_zone_left in widget_miad_hadith.xml)
         val pillText = if (isAr) "↻ حديث آخر" else "↻ Next"
         val pillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = semibold
@@ -108,13 +110,26 @@ object HadithWidgetRenderer {
             pillPaint
         )
 
-        // Main Hadith body text (wrapped cleanly up to 3 lines)
-        val bodyStr = if (hadith != null) {
+        // Top eyebrow label — always anchored to top-right so it NEVER collides with top-left shuffle pill in LTR or RTL
+        val eyebrowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = semibold
+            textSize = 11f * d
+            color = accent
+            textAlign = Paint.Align.RIGHT
+        }
+        val eyebrowAvailW = (w - padH - pillRect.right - 10f * d).coerceAtLeast(60f * d)
+        val eyebrowRaw = if (isAr) "حديث اليوم · السنّة" else "HADITH OF THE DAY"
+        val eyebrowStr = TextUtils.ellipsize(eyebrowRaw, eyebrowPaint, eyebrowAvailW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(eyebrowStr, w - padH, 24.5f * d, eyebrowPaint)
+
+        // Main Hadith body text (wrapped cleanly up to 3 lines with user numeral style)
+        val rawBody = if (hadith != null) {
             if (isAr) hadith.shortPreviewAr(170) else hadith.shortPreviewEn(170)
         } else {
             if (isAr) "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى"
             else "Actions are judged by intentions."
         }
+        val bodyStr = CountdownCalculator.applyNumeralStyle(rawBody, config.numeralStyle)
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = semibold
             textSize = (if (isAr) 13.5f else 12.5f) * d
@@ -142,7 +157,10 @@ object HadithWidgetRenderer {
             val chTitle = if (isAr) ch?.titleAr else ch?.titleEn
             CountdownCalculator.applyNumeralStyle(hadith.reference(isAr, chTitle), config.numeralStyle)
         } else {
-            if (isAr) "الأربعون النووية · حديث ١" else "40 Nawawi #1"
+            CountdownCalculator.applyNumeralStyle(
+                if (isAr) "الأربعون النووية · حديث 1" else "40 Nawawi #1",
+                config.numeralStyle
+            )
         }
         val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = regular
@@ -153,15 +171,18 @@ object HadithWidgetRenderer {
         val ellipsizedRef = TextUtils.ellipsize(refStr, footerPaint, w - padH * 2, TextUtils.TruncateAt.END).toString()
         canvas.drawText(ellipsizedRef, anchorX, h - 13f * d, footerPaint)
 
-        // Crisp hairline border
+        // Unified luminous gradient hairline border
         canvas.restore()
         canvas.drawRoundRect(
             RectF(0.75f * d, 0.75f * d, w - 0.75f * d, h - 0.75f * d),
             radius, radius,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 1f * d
-                color = palette.borderTop
+                strokeWidth = 1.1f * d
+                shader = LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    palette.borderTop, palette.borderBottom, Shader.TileMode.CLAMP
+                )
             }
         )
         return bitmap

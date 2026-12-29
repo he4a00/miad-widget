@@ -1,5 +1,11 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v24.0.0 (2026-12-29) — Polish Wave 2: Calm 4-Block Weather & 6-Widget Visual Unification
+- **Calm 4-Block Weather Redesign:** Reduced Weather from 9 stacked vertical cards into 4 spacious, scannable blocks (**Hero + unified Daily Tip card**, **24h Curve**, **7-Day Forecast**, and a **compact Humidity/UV/AQI/Wind Glance Strip**), with **Live Radar Map, Sky Moments, Sun & Moon Arc, and full 2×3 Metrics** neatly accessible in 1 tap.
+- **Home-Screen Widget Suite Unification:**
+  - Fixed the English LTR top-left overlap bug in **Daily Hadith (`4×2`)** widget where `"HADITH OF THE DAY"` collided with `"↻ Next"`.
+  - Unified **Daily Hadith** and **Quran Wird** widgets with the rest of the suite: cached IBM Plex Sans Arabic fonts, `glassOpacity` & `applyDaylightTint` support, luminous gradient hairline borders, `TextUtils.ellipsize` protection on narrow widths, and consistent numeral styling.
+
 ## v23.0.0 (2026-12-29) — Polish Wave 1: Design Tokens, Unified Alerts Center & Smoothness
 - **Calm Luxury Glass Design System (`MiadDesignTokens`):** Unified horizontal gutters (`18dp`), dock bottom clearance (`96dp`), snappy `220ms` tab cross-fade transitions, and 100% localized Arabic/English labels (`الأشعة فوق البنفسجية`, `هكتوباسكال`, `"Saved"`).
 - **Cleaned Global Settings & Unified Notification Center:** Removed the duplicate legacy Backup & Restore section (keeping only the full `MiadBackupManager`) and unified **Quran Wird, Friday Al-Kahf, Daily Hadith, and Daily Ayah frequency** controls directly inside the central Alerts panel.

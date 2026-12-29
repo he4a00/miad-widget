@@ -223,15 +223,13 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• المرحلة ١ من خطة التلميع: توحيد هوامش وتناسق الشاشات الخمس، انتقالات أسرع وأنعم (220ms)، وتعريب كامل لكل الوحدات (الأشعة فوق البنفسجية، هكتوباسكال).",
-            "• مركز إشعارات موحّد وإعدادات أنظف: إزالة تكرار النسخ الاحتياطي في الإعدادات وجمع تنبيهات ورد القرآن وسورة الكهف والحديث والآية اليومية في مكان واحد.",
-            "• أداء أكثر سلاسة: تحسين رسم صفحات المصحف وبوصلة القبلة ومنحنى الطقس بدون تقطيع."
+            "• المرحلة ٢ من خطة التلميع — شاشة طقس أهدأ (٤ بطاقات بدل ٩): دمج النصائح وأفضل وقت للخروج في بطاقة واحدة هادئة مع شريط مختصر للرطوبة والأشعة والهواء والرياح، وزر «الرادار الحي والشمس والتفاصيل الكاملة» بضغطة واحدة.",
+            "• توحيد كل ويدجت الشاشة الرئيسية: توحيد شفافية الزجاج وإضاءة النهار والحدود المتدرجة وتخزين الخطوط في ويدجت «حديث اليوم» و«ورد القرآن» مع منع تداخل أو قصّ النصوص في الإنجليزية والعربية."
         )
     } else {
         listOf(
-            "• Polish Masterplan Wave 1: unified design tokens, consistent gutters & 220ms tab transitions, and cleaner Arabic/English copy across all 5 tabs.",
-            "• Cleaner Settings & Unified Notification Center: removed the duplicate Backup section and consolidated Quran Wird, Al-Kahf, Daily Hadith, and Daily Ayah controls into one Alerts panel.",
-            "• Smoother Performance: eliminated per-frame Paint/Path/glyph-measurement allocations in Mushaf Reader, Qibla Compass, and Weather Hourly Curve."
+            "• Polish Masterplan Wave 2 — Calm 4-Block Weather: streamlined from 9 stacked cards into Hero + Unified Tip, 24h Curve, 7-Day Forecast, and a compact Metrics strip with 1-tap Live Radar & Full Details sheet.",
+            "• 6-Widget Visual Unification: fixed the English LTR overlap in Daily Hadith widget and unified glass opacity, daylight tint, gradient borders, font caching, and text ellipsization across Hadith & Quran Wird widgets."
         )
     }
 

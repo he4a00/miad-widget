@@ -11,6 +11,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
+import android.text.TextUtils
 import androidx.core.content.res.ResourcesCompat
 import app.miad.countdown.R
 import app.miad.countdown.data.CountdownCalculator
@@ -19,6 +20,17 @@ import app.miad.countdown.data.QuranRepository
 
 object QuranWirdWidgetRenderer {
 
+    @Volatile private var cachedBold: Typeface? = null
+    @Volatile private var cachedSemibold: Typeface? = null
+    @Volatile private var cachedRegular: Typeface? = null
+
+    private fun getFonts(context: Context): Triple<Typeface, Typeface, Typeface> {
+        val b = cachedBold ?: (ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD).also { cachedBold = it }
+        val sb = cachedSemibold ?: (ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: b).also { cachedSemibold = it }
+        val r = cachedRegular ?: (ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT).also { cachedRegular = it }
+        return Triple(b, sb, r)
+    }
+
     fun render(
         context: Context,
         config: MiadConfig,
@@ -26,9 +38,9 @@ object QuranWirdWidgetRenderer {
         heightPx: Int,
         density: Float
     ): Bitmap {
-        val w = widthPx.coerceAtLeast(220)
+        val w = widthPx.coerceAtLeast(240)
         val h = heightPx.coerceAtLeast(110)
-        val d = density.coerceAtLeast(1f)
+        val d = density.coerceAtLeast(1.25f)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
@@ -38,31 +50,35 @@ object QuranWirdWidgetRenderer {
         val radius = config.cornerRadiusDp.coerceIn(12f, 30f) * d
         val clipPath = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
 
+        val dayPhase = ThemeArtworkRenderer.currentDayPhase(context = context)
+        val topBg = ThemeArtworkRenderer.applyDaylightTint(palette.bgTop, palette.isLight, config.daylightAdaptive, dayPhase)
+        val bgAlpha = (config.glassOpacity.coerceIn(0.35f, 1.0f) * 255).toInt()
+
         canvas.save()
         canvas.clipPath(clipPath)
 
-        // Base surface
+        // Base surface matching Miad themes & glass opacity
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                palette.bgTop, palette.bgBottom, Shader.TileMode.CLAMP
+                ThemeArtworkRenderer.withAlpha(topBg, bgAlpha),
+                ThemeArtworkRenderer.withAlpha(palette.bgBottom, bgAlpha),
+                Shader.TileMode.CLAMP
             )
         }
         canvas.drawRect(rect, bgPaint)
         ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
         ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, 0.5f, d)
 
-        val bold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD
-        val semibold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: bold
-        val regular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
-
+        val (bold, semibold, regular) = getFonts(context)
         val qRepo = QuranRepository.getInstance(context)
         val bm = qRepo.readBookmark()
         val doneToday = qRepo.isWirdCompletedToday()
         val pct = qRepo.khatmaProgress()
         val isAr = config.isArabic
 
-        val padH = 18f * d
+        val padH = 16f * d
+        val availW = (w - padH * 2).coerceAtLeast(100f)
         val align = if (isAr) Paint.Align.RIGHT else Paint.Align.LEFT
         val anchorX = if (isAr) w - padH else padH
         val oppAnchorX = if (isAr) padH else w - padH
@@ -103,38 +119,39 @@ object QuranWirdWidgetRenderer {
             }
         )
 
-        // Main Surah title
-        canvas.drawText(
+        // Main Surah title (ellipsized cleanly for narrow widths)
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = bold
+            textSize = 21f * d
+            color = palette.primaryText
+            textAlign = align
+        }
+        val surahTitle = TextUtils.ellipsize(
             if (isAr) bm.surahNameAr else bm.surahNameEn,
-            anchorX, h * 0.50f,
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = bold
-                textSize = 21f * d
-                color = palette.primaryText
-                textAlign = align
-            }
-        )
+            titlePaint,
+            availW,
+            TextUtils.TruncateAt.END
+        ).toString()
+        canvas.drawText(surahTitle, anchorX, h * 0.50f, titlePaint)
 
-        // Subtitle: Ayah · Page · Days to Khatma
+        // Subtitle: Ayah · Page · Days to Khatma (ellipsized cleanly)
         val ayStr = CountdownCalculator.applyNumeralStyle(bm.ayahNumber.toString(), config.numeralStyle)
         val pStr = CountdownCalculator.applyNumeralStyle(bm.page.toString(), config.numeralStyle)
         val tStr = CountdownCalculator.applyNumeralStyle("604", config.numeralStyle)
         val estStr = CountdownCalculator.applyNumeralStyle(qRepo.estimatedDaysRemaining().toString(), config.numeralStyle)
-        val subText = if (isAr) {
+        val rawSubText = if (isAr) {
             "آية $ayStr  ·  ص $pStr من $tStr  ·  باقي ~$estStr يوم للختمة"
         } else {
             "Ayah $ayStr  ·  p.$pStr/$tStr  ·  ~$estStr days left"
         }
-        canvas.drawText(
-            subText,
-            anchorX, h * 0.69f,
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = regular
-                textSize = 11.5f * d
-                color = palette.secondaryText
-                textAlign = align
-            }
-        )
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = regular
+            textSize = 11.5f * d
+            color = palette.secondaryText
+            textAlign = align
+        }
+        val subText = TextUtils.ellipsize(rawSubText, subPaint, availW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(subText, anchorX, h * 0.69f, subPaint)
 
         // Sleek Khatma progress bar at bottom
         val barY = h - 20f * d
@@ -155,15 +172,18 @@ object QuranWirdWidgetRenderer {
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
         )
 
-        // Crisp hairline border
+        // Unified luminous gradient hairline border
         canvas.restore()
         canvas.drawRoundRect(
             RectF(0.75f * d, 0.75f * d, w - 0.75f * d, h - 0.75f * d),
             radius, radius,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 1f * d
-                color = palette.borderTop
+                strokeWidth = 1.1f * d
+                shader = LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    palette.borderTop, palette.borderBottom, Shader.TileMode.CLAMP
+                )
             }
         )
         return bitmap

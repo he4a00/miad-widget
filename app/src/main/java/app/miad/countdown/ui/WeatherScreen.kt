@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -452,49 +453,10 @@ private fun CityWeatherPage(
             )
         }
 
-        // 1.5 Quiet Practical Weather Signal (ONLY appears when evening drop >=5C, wind >=30km/h, rain >=40%, or heat >=35C)
+        // 1.5 Unified Calm Daily Tip Card (merges Practical Signal, Outfit Advice & Best Window into 1 card)
         val practicalSignal = remember(report, isArabic, config.tempUnit, config.numeralStyle) {
             WeatherAdvisor.practicalSignalLine(report, isArabic, config.tempUnit, config.numeralStyle)
         }
-        if (practicalSignal != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0x28F59E0B))
-                    .border(1.dp, Color(0x66F59E0B), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = practicalSignal,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = primaryText
-                )
-            }
-        }
-
-        // 2. Smart Outfit & Mood Advice Banner
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(cardBg)
-                .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-            Text(
-                text = WeatherAdvisor.outfitAndMoodLine(report, isArabic),
-                style = MaterialTheme.typography.bodyLarge,
-                color = primaryText,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // 2.25 Smart "Best Window Today" (أفضل وقت للخروج — 100% offline from hourly forecast)
         val bestWindowText = remember(report, isArabic, config.tempUnit, config.numeralStyle) {
             val candidates = report.hourly.take(16)
             val best = candidates.minByOrNull { h ->
@@ -508,43 +470,66 @@ private fun CityWeatherPage(
                 val tempStr = app.miad.countdown.data.formatTempValue(best.tempC, config.tempUnit, config.numeralStyle)
                 val rainStr = app.miad.countdown.data.CountdownCalculator.applyNumeralStyle("${best.precipProb}%", config.numeralStyle)
                 if (isArabic) {
-                    "أفضل وقت للخروج اليوم: حوالي $startTime ($tempStr · احتمال مطر $rainStr)"
+                    "أفضل وقت للخروج: $startTime ($tempStr · مطر $rainStr)"
                 } else {
-                    "Best window outdoors: around $startTime ($tempStr · $rainStr rain)"
+                    "Best window outdoors: $startTime ($tempStr · $rainStr rain)"
                 }
             } else null
         }
-        if (bestWindowText != null) {
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(app.miad.countdown.ui.theme.MiadDesignTokens.CardShape)
+                .background(cardBg)
+                .border(app.miad.countdown.ui.theme.MiadDesignTokens.CardBorderWidth, cardBorder, app.miad.countdown.ui.theme.MiadDesignTokens.CardShape)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (practicalSignal != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x28F59E0B))
+                        .border(0.8.dp, Color(0x66F59E0B), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = practicalSignal,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = primaryText
+                    )
+                }
+            }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(accent.copy(alpha = 0.12f))
-                    .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                 Text(
-                    text = bestWindowText,
-                    style = MaterialTheme.typography.labelLarge,
+                    text = WeatherAdvisor.outfitAndMoodLine(report, isArabic),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = primaryText,
                     modifier = Modifier.weight(1f)
                 )
             }
+            if (bestWindowText != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = accent.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+                    Text(
+                        text = bestWindowText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = secondaryText,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
-
-        // 2.5 Unique Signature Card: Sky Moments & Miad Target Date Weather Outlook
-        SkyMomentsAndOutlookCard(
-            countdownConfig = config,
-            report = report,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            accent = accent,
-            cardBg = cardBg,
-            cardBorder = cardBorder
-        )
 
         // 3. 24-Hour Temperature Curve + Scrollable Hourly Strip
         if (report.hourly.isNotEmpty()) {
@@ -684,123 +669,230 @@ private fun CityWeatherPage(
             }
         }
 
-        // 4.5 Live RainViewer Precipitation Radar Map Card
-        LiveRadarCard(
-            city = city,
-            isArabic = isArabic,
-            numeralStyle = config.numeralStyle,
-            accent = accent,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            cardBg = cardBg,
-            cardBorder = cardBorder
-        )
+        // 4. Compact Sun / UV / AQI / Humidity Glance Strip + 1-Tap Radar & Full Details Sheet
+        val num = { s: String -> CountdownCalculator.applyNumeralStyle(s, config.numeralStyle) }
+        var showDetailsSheet by remember { mutableStateOf(false) }
 
-        // 5. Live Sun & Moon Trajectory Arc Card
         WeatherCard(cardBg, cardBorder) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (isArabic) "الشمس والقمر" else "Sun & Moon",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = secondaryText
-                )
-                Text(
-                    text = WeatherAdvisor.moonPhaseLabel(System.currentTimeMillis(), isArabic),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text(if (isArabic) "الرطوبة" else "Humidity", style = MaterialTheme.typography.labelSmall, color = secondaryText)
+                    Text(num("${report.humidity}%"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = primaryText)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text(if (isArabic) "الأشعة" else "UV", style = MaterialTheme.typography.labelSmall, color = secondaryText)
+                    Text(num(String.format(java.util.Locale.US, "%.1f", report.uvIndex)), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = primaryText)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text(if (isArabic) "الهواء" else "AQI", style = MaterialTheme.typography.labelSmall, color = secondaryText)
+                    Text(num("${report.aqiUs}"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = primaryText)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text(if (isArabic) "الرياح" else "Wind", style = MaterialTheme.typography.labelSmall, color = secondaryText)
+                    Text(num("${report.windKmh.roundToInt()}"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = primaryText)
+                }
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            SunArcCanvas(
-                progress = report.sunProgress(),
-                accent = accent,
-                track = cardBorder,
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(82.dp)
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.14f))
+                    .border(0.9.dp, accent.copy(alpha = 0.36f), RoundedCornerShape(14.dp))
+                    .clickable { showDetailsSheet = true }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = (if (isArabic) "الشروق " else "Sunrise ") +
-                        WeatherAdvisor.formatClockTime(report.sunriseEpochMillis, config.numeralStyle),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = secondaryText
+                    text = if (isArabic) "الرادار الحي والشمس والتفاصيل الكاملة" else "Live Radar, Sun Arc & Full Metrics",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = primaryText
                 )
                 Text(
-                    text = (if (isArabic) "الغروب " else "Sunset ") +
-                        WeatherAdvisor.formatClockTime(report.sunsetEpochMillis, config.numeralStyle),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = secondaryText
+                    text = if (isArabic) "عرض ‹" else "Open ›",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = accent
                 )
             }
         }
 
-        // 6. Unified 2×3 Glass Bento Metrics Card (calmer hierarchy, zero box clutter)
-        val num = { s: String -> CountdownCalculator.applyNumeralStyle(s, config.numeralStyle) }
-        WeatherCard(cardBg, cardBorder) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BentoMetricCell(
-                        icon = Icons.Rounded.WaterDrop,
-                        label = if (isArabic) "الرطوبة" else "Humidity",
-                        value = num("${report.humidity}%"),
-                        sub = if (report.humidity > 70) (if (isArabic) "رطب" else "Humid") else (if (isArabic) "مريح" else "Comfortable"),
-                        primary = primaryText, secondary = secondaryText, accent = accent,
-                        modifier = Modifier.weight(1f)
-                    )
-                    BentoMetricCell(
-                        icon = Icons.Rounded.Air,
-                        label = if (isArabic) "الرياح" else "Wind",
-                        value = num("${report.windKmh.roundToInt()}") + if (isArabic) " كم/س" else " km/h",
-                        sub = WeatherAdvisor.windCompass(report.windDirDeg, isArabic),
-                        primary = primaryText, secondary = secondaryText, accent = accent,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BentoMetricCell(
-                        icon = Icons.Rounded.WbSunny,
-                        label = if (isArabic) "الأشعة فوق البنفسجية" else "UV Index",
-                        value = num(String.format(java.util.Locale.US, "%.1f", report.uvIndex)),
-                        sub = WeatherAdvisor.uvLabel(report.uvIndex, isArabic),
-                        primary = primaryText, secondary = secondaryText, accent = accent,
-                        modifier = Modifier.weight(1f)
-                    )
-                    BentoMetricCell(
-                        icon = Icons.Rounded.Thermostat,
-                        label = if (isArabic) "جودة الهواء" else "Air Quality",
-                        value = num("${report.aqiUs}"),
-                        sub = WeatherAdvisor.aqiLabel(report.aqiUs, isArabic),
-                        primary = primaryText, secondary = secondaryText, accent = accent,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BentoMetricCell(
-                        icon = Icons.Rounded.Visibility,
-                        label = if (isArabic) "الرؤية" else "Visibility",
-                        value = num("${report.visibilityKm.roundToInt()}") + if (isArabic) " كم" else " km",
-                        sub = if (report.visibilityKm >= 8.0) (if (isArabic) "واضحة" else "Clear") else (if (isArabic) "محدودة" else "Hazy"),
-                        primary = primaryText, secondary = secondaryText, accent = accent,
-                        modifier = Modifier.weight(1f)
-                    )
-                    BentoMetricCell(
-                        icon = Icons.Rounded.Compress,
-                        label = if (isArabic) "الضغط الجوي" else "Pressure",
-                        value = num("${report.pressureHpa.roundToInt()}"),
-                        sub = if (isArabic) "هكتوباسكال" else "hPa",
-                        primary = primaryText, secondary = secondaryText, accent = accent,
-                        modifier = Modifier.weight(1f)
-                    )
+        if (showDetailsSheet) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { showDetailsSheet = false },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                val isLightSheet = config.theme.resolvePalette(androidx.compose.ui.platform.LocalContext.current).isLight
+                val sheetBg = if (isLightSheet) Color(0xFFF8FAFC) else Color(0xFF0E1320)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.94f)
+                        .heightIn(max = 720.dp)
+                        .clip(app.miad.countdown.ui.theme.MiadDesignTokens.HeroShape)
+                        .background(sheetBg)
+                        .border(1.dp, cardBorder, app.miad.countdown.ui.theme.MiadDesignTokens.HeroShape)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isArabic) "الرادار والتفاصيل الكاملة" else "Radar & Full Weather Details",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = primaryText
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(cardBg)
+                                .clickable { showDetailsSheet = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("✕", color = primaryText, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        LiveRadarCard(
+                            city = city,
+                            isArabic = isArabic,
+                            numeralStyle = config.numeralStyle,
+                            accent = accent,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            cardBg = cardBg,
+                            cardBorder = cardBorder
+                        )
+
+                        SkyMomentsAndOutlookCard(
+                            countdownConfig = config,
+                            report = report,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            accent = accent,
+                            cardBg = cardBg,
+                            cardBorder = cardBorder
+                        )
+
+                        WeatherCard(cardBg, cardBorder) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isArabic) "الشمس والقمر" else "Sun & Moon",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = secondaryText
+                                )
+                                Text(
+                                    text = WeatherAdvisor.moonPhaseLabel(System.currentTimeMillis(), isArabic),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = accent
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SunArcCanvas(
+                                progress = report.sunProgress(),
+                                accent = accent,
+                                track = cardBorder,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(82.dp)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = (if (isArabic) "الشروق " else "Sunrise ") +
+                                        WeatherAdvisor.formatClockTime(report.sunriseEpochMillis, config.numeralStyle),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = secondaryText
+                                )
+                                Text(
+                                    text = (if (isArabic) "الغروب " else "Sunset ") +
+                                        WeatherAdvisor.formatClockTime(report.sunsetEpochMillis, config.numeralStyle),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = secondaryText
+                                )
+                            }
+                        }
+
+                        WeatherCard(cardBg, cardBorder) {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    BentoMetricCell(
+                                        icon = Icons.Rounded.WaterDrop,
+                                        label = if (isArabic) "الرطوبة" else "Humidity",
+                                        value = num("${report.humidity}%"),
+                                        sub = if (report.humidity > 70) (if (isArabic) "رطب" else "Humid") else (if (isArabic) "مريح" else "Comfortable"),
+                                        primary = primaryText, secondary = secondaryText, accent = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    BentoMetricCell(
+                                        icon = Icons.Rounded.Air,
+                                        label = if (isArabic) "الرياح" else "Wind",
+                                        value = num("${report.windKmh.roundToInt()}") + if (isArabic) " كم/س" else " km/h",
+                                        sub = WeatherAdvisor.windCompass(report.windDirDeg, isArabic),
+                                        primary = primaryText, secondary = secondaryText, accent = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    BentoMetricCell(
+                                        icon = Icons.Rounded.WbSunny,
+                                        label = if (isArabic) "الأشعة فوق البنفسجية" else "UV Index",
+                                        value = num(String.format(java.util.Locale.US, "%.1f", report.uvIndex)),
+                                        sub = WeatherAdvisor.uvLabel(report.uvIndex, isArabic),
+                                        primary = primaryText, secondary = secondaryText, accent = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    BentoMetricCell(
+                                        icon = Icons.Rounded.Thermostat,
+                                        label = if (isArabic) "جودة الهواء" else "Air Quality",
+                                        value = num("${report.aqiUs}"),
+                                        sub = WeatherAdvisor.aqiLabel(report.aqiUs, isArabic),
+                                        primary = primaryText, secondary = secondaryText, accent = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    BentoMetricCell(
+                                        icon = Icons.Rounded.Visibility,
+                                        label = if (isArabic) "الرؤية" else "Visibility",
+                                        value = num("${report.visibilityKm.roundToInt()}") + if (isArabic) " كم" else " km",
+                                        sub = if (report.visibilityKm >= 8.0) (if (isArabic) "واضحة" else "Clear") else (if (isArabic) "محدودة" else "Hazy"),
+                                        primary = primaryText, secondary = secondaryText, accent = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    BentoMetricCell(
+                                        icon = Icons.Rounded.Compress,
+                                        label = if (isArabic) "الضغط الجوي" else "Pressure",
+                                        value = num("${report.pressureHpa.roundToInt()}"),
+                                        sub = if (isArabic) "هكتوباسكال" else "hPa",
+                                        primary = primaryText, secondary = secondaryText, accent = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
