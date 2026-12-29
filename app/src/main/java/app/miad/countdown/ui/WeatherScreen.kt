@@ -113,7 +113,9 @@ fun WeatherScreen(
     val scope = rememberCoroutineScope()
     val repo = remember { WeatherRepository.getInstance(context) }
 
-    val cities = remember(weatherConfig.activeCityId) { repo.readSavedCities() }
+    var citiesVersion by remember { mutableStateOf(0) }
+    var showCitySwitcher by remember { mutableStateOf(false) }
+    val cities = remember(weatherConfig.activeCityId, citiesVersion) { repo.readSavedCities() }
     val activeCityIdx = remember(cities, weatherConfig.activeCityId) {
         cities.indexOfFirst { it.id == weatherConfig.activeCityId }.coerceAtLeast(0)
     }
@@ -218,6 +220,10 @@ fun WeatherScreen(
                         .clip(RoundedCornerShape(100.dp))
                         .background(cardBg)
                         .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showCitySwitcher = true
+                        }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -227,6 +233,11 @@ fun WeatherScreen(
                         text = currentCity.name,
                         style = MaterialTheme.typography.labelLarge,
                         color = primaryText
+                    )
+                    Text(
+                        text = "▾",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryText
                     )
                 }
 
@@ -273,6 +284,237 @@ fun WeatherScreen(
                             onOpenStudio()
                         }
                     )
+                }
+            }
+
+            // Quiet 1-tap saved city switcher chips when multiple cities are saved
+            if (cities.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    cities.forEachIndexed { idx, c ->
+                        val sel = idx == pagerState.currentPage
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (sel) accent.copy(alpha = 0.22f) else cardBg)
+                                .border(
+                                    0.9.dp,
+                                    if (sel) accent.copy(alpha = 0.55f) else cardBorder,
+                                    RoundedCornerShape(100.dp)
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    repo.setActiveCity(c.id)
+                                    scope.launch { pagerState.animateScrollToPage(idx) }
+                                    MiadWeatherWidgetProvider.updateAllWidgets(context)
+                                }
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = c.name,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (sel) primaryText else secondaryText
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showCitySwitcher) {
+                var searchQuery by remember { mutableStateOf("") }
+                var searchResults by remember { mutableStateOf<List<app.miad.countdown.data.CitySearchResult>>(emptyList()) }
+                var searching by remember { mutableStateOf(false) }
+
+                val quickPresets = remember(isArabic) {
+                    listOf(
+                        SavedCity("cairo", if (isArabic) "القاهرة" else "Cairo", "", if (isArabic) "مصر" else "Egypt", 30.0444, 31.2357, isGps = false),
+                        SavedCity("alexandria", if (isArabic) "الإسكندرية" else "Alexandria", "", if (isArabic) "مصر" else "Egypt", 31.2001, 29.9187, isGps = false),
+                        SavedCity("makkah", if (isArabic) "مكة المكرمة" else "Makkah", "", if (isArabic) "السعودية" else "Saudi Arabia", 21.4225, 39.8262, isGps = false),
+                        SavedCity("madinah", if (isArabic) "المدينة المنورة" else "Madinah", "", if (isArabic) "السعودية" else "Saudi Arabia", 24.5247, 39.5692, isGps = false),
+                        SavedCity("riyadh", if (isArabic) "الرياض" else "Riyadh", "", if (isArabic) "السعودية" else "Saudi Arabia", 24.7136, 46.6753, isGps = false),
+                        SavedCity("dubai", if (isArabic) "دبي" else "Dubai", "", if (isArabic) "الإمارات" else "UAE", 25.2048, 55.2708, isGps = false)
+                    )
+                }
+
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = { showCitySwitcher = false },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    val sheetBg = if (palette.isLight) Color(0xFFF8FAFC) else Color(0xFF0E1320)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .heightIn(max = 620.dp)
+                            .clip(app.miad.countdown.ui.theme.MiadDesignTokens.HeroShape)
+                            .background(sheetBg)
+                            .border(1.dp, cardBorder, app.miad.countdown.ui.theme.MiadDesignTokens.HeroShape)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (isArabic) "مدن الطقس المحفوظة" else "Saved Weather Cities",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = primaryText
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(cardBg)
+                                    .clickable { showCitySwitcher = false },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("✕", color = primaryText, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+
+                        // Saved cities list
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            cities.forEachIndexed { idx, c ->
+                                val isCur = idx == pagerState.currentPage
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isCur) accent.copy(alpha = 0.18f) else cardBg)
+                                        .border(1.dp, if (isCur) accent else cardBorder, RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            repo.setActiveCity(c.id)
+                                            scope.launch { pagerState.animateScrollToPage(idx) }
+                                            MiadWeatherWidgetProvider.updateAllWidgets(context)
+                                            showCitySwitcher = false
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = (if (c.isGps) "📍 " else "") + c.name,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = primaryText
+                                    )
+                                    if (cities.size > 1 && !c.isGps) {
+                                        Text(
+                                            text = if (isArabic) "حذف" else "Remove",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFF87171),
+                                            modifier = Modifier.clickable {
+                                                repo.removeCity(c.id)
+                                                citiesVersion++
+                                                MiadWeatherWidgetProvider.updateAllWidgets(context)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Quick search input
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text(if (isArabic) "ابحث عن مدينة لإضافتها..." else "Search city to pin...") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(accent.copy(alpha = 0.22f))
+                                    .border(1.dp, accent, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        if (searchQuery.trim().length >= 2) {
+                                            scope.launch {
+                                                searching = true
+                                                searchResults = repo.searchCities(searchQuery.trim(), isArabic)
+                                                searching = false
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 14.dp)
+                            ) {
+                                Text(
+                                    text = if (searching) "..." else (if (isArabic) "بحث" else "Go"),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = primaryText
+                                )
+                            }
+                        }
+
+                        if (searchResults.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                searchResults.take(4).forEach { res ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(cardBg)
+                                            .clickable {
+                                                val saved = res.toSavedCity()
+                                                val updated = repo.addOrSelectCity(saved)
+                                                citiesVersion++
+                                                val newIdx = updated.indexOfFirst { it.id == saved.id }.coerceAtLeast(0)
+                                                scope.launch { pagerState.animateScrollToPage(newIdx) }
+                                                MiadWeatherWidgetProvider.updateAllWidgets(context)
+                                                showCitySwitcher = false
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        val label = listOf(res.name, res.displaySubtitle()).filter { it.isNotBlank() }.joinToString(" · ")
+                                        Text(label, style = MaterialTheme.typography.labelMedium, color = primaryText)
+                                        Text("+", style = MaterialTheme.typography.labelLarge, color = accent)
+                                    }
+                                }
+                            }
+                        } else {
+                            // 1-tap quick-pin presets
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                quickPresets.forEach { preset ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(cardBg)
+                                            .border(0.8.dp, cardBorder, RoundedCornerShape(100.dp))
+                                            .clickable {
+                                                val updated = repo.addOrSelectCity(preset)
+                                                citiesVersion++
+                                                val newIdx = updated.indexOfFirst { it.id == preset.id }.coerceAtLeast(0)
+                                                scope.launch { pagerState.animateScrollToPage(newIdx) }
+                                                MiadWeatherWidgetProvider.updateAllWidgets(context)
+                                                showCitySwitcher = false
+                                            }
+                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("+ ${preset.name}", style = MaterialTheme.typography.labelSmall, color = primaryText)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

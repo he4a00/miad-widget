@@ -1,5 +1,10 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v25.0.0 (2026-12-29) — Polish Wave 3: Recurring Countdowns & 1-Tap Multi-City Weather Switcher
+- **Recurring Annual & Monthly Countdowns (`شهري ↻` / `سنوي ↻`):** Added a clean 3-pill recurrence selector (`مرة واحدة | شهري ↻ | سنوي ↻`) when creating a Miad countdown so birthdays, anniversaries, and monthly milestones automatically roll forward to the next occurrence once reached (synced across widgets, Hijri Calendar, and JSON Backup).
+- **1-Tap Multi-City Quick Switcher on Weather:** Tap the top city pill (`▾`) on the Weather screen to pin favorite cities (quick-add presets or live search), remove extra cities, and switch between saved cities in 1 tap right from the Weather header.
+- **Codebase Hygiene:** Updated deprecated dock icons to `Icons.AutoMirrored.Rounded.*` for a cleaner build.
+
 ## v24.0.0 (2026-12-29) — Polish Wave 2: Calm 4-Block Weather & 6-Widget Visual Unification
 - **Calm 4-Block Weather Redesign:** Reduced Weather from 9 stacked vertical cards into 4 spacious, scannable blocks (**Hero + unified Daily Tip card**, **24h Curve**, **7-Day Forecast**, and a **compact Humidity/UV/AQI/Wind Glance Strip**), with **Live Radar Map, Sky Moments, Sun & Moon Arc, and full 2×3 Metrics** neatly accessible in 1 tap.
 - **Home-Screen Widget Suite Unification:**

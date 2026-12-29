@@ -223,13 +223,13 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• المرحلة ٢ من خطة التلميع — شاشة طقس أهدأ (٤ بطاقات بدل ٩): دمج النصائح وأفضل وقت للخروج في بطاقة واحدة هادئة مع شريط مختصر للرطوبة والأشعة والهواء والرياح، وزر «الرادار الحي والشمس والتفاصيل الكاملة» بضغطة واحدة.",
-            "• توحيد كل ويدجت الشاشة الرئيسية: توحيد شفافية الزجاج وإضاءة النهار والحدود المتدرجة وتخزين الخطوط في ويدجت «حديث اليوم» و«ورد القرآن» مع منع تداخل أو قصّ النصوص في الإنجليزية والعربية."
+            "• المرحلة ٣ والأخيرة من خطة التلميع — مواعيد متكررة تلقائياً (شهري ↻ / سنوي ↻): اختر تكرار موعدك عند الإضافة ليتجدد تلقائياً للدورة التالية فور انتهائه (أعياد الميلاد، المناسبات السنوية، والمواعيد الشهرية).",
+            "• تبديل فوري بين عدة مدن في الطقس: اضغط على اسم المدينة في أعلى شاشة الطقس لتثبيت مدنك المفضلة والتبديل بينها بضغطة واحدة."
         )
     } else {
         listOf(
-            "• Polish Masterplan Wave 2 — Calm 4-Block Weather: streamlined from 9 stacked cards into Hero + Unified Tip, 24h Curve, 7-Day Forecast, and a compact Metrics strip with 1-tap Live Radar & Full Details sheet.",
-            "• 6-Widget Visual Unification: fixed the English LTR overlap in Daily Hadith widget and unified glass opacity, daylight tint, gradient borders, font caching, and text ellipsization across Hadith & Quran Wird widgets."
+            "• Polish Masterplan Wave 3 — Recurring Countdowns (Monthly ↻ / Yearly ↻): set a countdown to auto-roll forward to its next occurrence once reached.",
+            "• 1-Tap Multi-City Weather Switcher: tap the top city pill on Weather to pin favorite cities (presets or search) and switch between them in a single tap."
         )
     }
 

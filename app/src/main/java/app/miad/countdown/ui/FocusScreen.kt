@@ -495,6 +495,7 @@ fun FocusScreen(
                 var newTargetMillis by remember {
                     mutableLongStateOf(System.currentTimeMillis() + 30L * 24L * 3600_000L)
                 }
+                var newRecurrence by remember { mutableStateOf(app.miad.countdown.data.EventRecurrence.NONE) }
                 val occasions = remember { app.miad.countdown.data.IslamicOccasions.upcomingOccasions() }
                 val iconChoices = listOf("", "🌙", "✈️", "🎓", "💍", "🏡", "⭐", "🎯")
                 androidx.compose.material3.AlertDialog(
@@ -573,6 +574,33 @@ fun FocusScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
+                            // Recurrence selector: Once | Monthly | Yearly
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                app.miad.countdown.data.EventRecurrence.entries.forEach { rec ->
+                                    val sel = newRecurrence == rec
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (sel) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.07f))
+                                            .border(1.dp, if (sel) accent else Color.Transparent, RoundedCornerShape(10.dp))
+                                            .clickable { newRecurrence = rec }
+                                            .padding(vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (effectiveConfig.isArabic) rec.labelAr else rec.labelEn,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = if (sel) accent else Color.Unspecified
+                                        )
+                                    }
+                                }
+                            }
                             if (occasions.isNotEmpty()) {
                                 Text(
                                     text = if (effectiveConfig.isArabic) "أو أضف مناسبة إسلامية بضغطة واحدة:" else "Or quick-add an Islamic occasion:",
@@ -623,7 +651,8 @@ fun FocusScreen(
                                     title = newTitle.trim(),
                                     targetEpochMillis = newTargetMillis,
                                     icon = newIcon,
-                                    note = newNote.trim()
+                                    note = newNote.trim(),
+                                    recurrence = newRecurrence
                                 )
                                 activeEventId = added.id
                                 eventsVersion++
