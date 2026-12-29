@@ -1,7 +1,7 @@
 {
-  "versionCode": 40,
-  "versionName": "24.0.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v24.0.0.apk",
-  "notesAr": "• المرحلة ٢ من خطة التلميع — شاشة طقس أهدأ (٤ بطاقات بدل ٩): دمج النصائح وأفضل وقت للخروج في بطاقة واحدة هادئة مع شريط مختصر للرطوبة والأشعة والهواء والرياح، وزر «الرادار الحي والشمس والتفاصيل الكاملة» بضغطة واحدة.\n• توحيد كل ويدجت الشاشة الرئيسية: توحيد شفافية الزجاج وإضاءة النهار والحدود المتدرجة وتخزين الخطوط في ويدجت «حديث اليوم» و«ورد القرآن» مع منع تداخل أو قصّ النصوص في الإنجليزية والعربية.",
-  "notesEn": "• Polish Masterplan Wave 2 — Calm 4-Block Weather: streamlined from 9 stacked cards into Hero + Unified Tip, 24h Curve, 7-Day Forecast, and a compact Metrics strip with 1-tap Live Radar & Full Details sheet.\n• 6-Widget Visual Unification: fixed the English LTR overlap in Daily Hadith widget and unified glass opacity, daylight tint, gradient borders, font caching, and text ellipsization across Hadith & Quran Wird widgets."
+  "versionCode": 41,
+  "versionName": "25.0.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v25.0.0.apk",
+  "notesAr": "• المرحلة ٣ والأخيرة من خطة التلميع — مواعيد متكررة تلقائياً (شهري ↻ / سنوي ↻): اختر تكرار موعدك عند الإضافة ليتجدد تلقائياً للدورة التالية فور انتهائه (أعياد الميلاد، المناسبات السنوية، والمواعيد الشهرية).\n• تبديل فوري بين عدة مدن في الطقس: اضغط على اسم المدينة في أعلى شاشة الطقس لتثبيت مدنك المفضلة والتبديل بينها بضغطة واحدة.",
+  "notesEn": "• Polish Masterplan Wave 3 — Recurring Countdowns (Monthly ↻ / Yearly ↻): set a countdown to auto-roll forward to its next occurrence once reached.\n• 1-Tap Multi-City Weather Switcher: tap the top city pill on Weather to pin favorite cities (presets or search) and switch between them in a single tap."
 }
