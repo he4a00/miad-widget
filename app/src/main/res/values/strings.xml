@@ -13,6 +13,9 @@
     <string name="quran_widget_description">ويدجت حيّة تتابع ختمتك وآخر آية توقفت عندها مع فتح مباشر لموضع القراءة</string>
     <string name="hadith_widget_name">حديث اليوم · السنّة</string>
     <string name="hadith_widget_description">ويدجت حيّة تعرض حديثاً نبوياً صحيحاً كل يوم من الأربعين النووية ورياض الصالحين بدون إنترنت</string>
+    <string name="health_widget_name">صحتي · الماء والخطوات</string>
+    <string name="health_widget_description">ويدجت حيّة تتابع شرب الماء بزر +250 مل مباشر وعدد الخطوات وموعد النوم والكافيين</string>
+    <string name="health_add_water">إضافة كوب ماء</string>
     <string name="refresh_widget">تحديث</string>
     <string name="shuffle_dhikr">ذكر جديد</string>
     <string name="shuffle_hadith">حديث آخر</string>

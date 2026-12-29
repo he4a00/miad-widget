@@ -264,6 +264,38 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                     showNotification(context, 7430, title, body, MainActivity.DEST_QURAN)
                 }
             }
+
+            CompanionAlertScheduler.KIND_HYDRATION -> {
+                val hRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
+                val daily = hRepo.readDailyState()
+                if (!daily.waterGoalMet && !hRepo.isFastDaytimeNow()) {
+                    val rem = (daily.effectiveWaterGoalMl - daily.waterMl).coerceAtLeast(0)
+                    val remStr = CountdownCalculator.applyNumeralStyle(rem.toString(), config.numeralStyle)
+                    val curStr = CountdownCalculator.applyNumeralStyle(daily.waterMl.toString(), config.numeralStyle)
+                    val title = if (isArabic) "وقت كوب ماء 💧" else "Time for a Glass of Water 💧"
+                    val body = if (isArabic) {
+                        "شربت $curStr مل اليوم · باقي $remStr مل على هدفك اليومي"
+                    } else {
+                        "$curStr ml logged today · $remStr ml left to reach your goal"
+                    }
+                    showNotification(context, 7440, title, body, MainActivity.DEST_HEALTH)
+                }
+            }
+
+            CompanionAlertScheduler.KIND_BEDTIME -> {
+                val hRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
+                val hCfg = hRepo.readConfig()
+                val bedStr = app.miad.countdown.data.HealthRepository.formatTime12(
+                    hCfg.targetBedtimeHour, hCfg.targetBedtimeMinute, isArabic, config.numeralStyle
+                )
+                val title = if (isArabic) "استعد لنوم هادئ 🌙" else "Wind Down for Sleep 🌙"
+                val body = if (isArabic) {
+                    "باقي ٣٠ دقيقة على موعد نومك ($bedStr) · خفّف الشاشات واهدأ قليلاً"
+                } else {
+                    "30 minutes until your target bedtime ($bedStr) · Dim screens and unwind"
+                }
+                showNotification(context, 7441, title, body, MainActivity.DEST_HEALTH)
+            }
         }
 
         // Reschedule next occurrence cleanly
@@ -551,6 +583,34 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                         "Read a quick page, dhikr, or hadith before midnight to protect your streak"
                     }
                     receiver.showNotification(context, 7509, title, body, MainActivity.DEST_QURAN)
+                }
+
+                CompanionAlertScheduler.KIND_HYDRATION -> {
+                    val hRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
+                    val daily = hRepo.readDailyState()
+                    val curStr = CountdownCalculator.applyNumeralStyle(daily.waterMl.toString(), config.numeralStyle)
+                    val goalStr = CountdownCalculator.applyNumeralStyle(daily.effectiveWaterGoalMl.toString(), config.numeralStyle)
+                    val title = if (isArabic) "وقت كوب ماء 💧" else "Time for a Glass of Water 💧"
+                    val body = if (isArabic) {
+                        "تقدّمك اليوم: $curStr / $goalStr مل · رشفة صغيرة تصنع فرقاً"
+                    } else {
+                        "Today's hydration: $curStr / $goalStr ml · Take a quick sip"
+                    }
+                    receiver.showNotification(context, 7510, title, body, MainActivity.DEST_HEALTH)
+                }
+
+                CompanionAlertScheduler.KIND_BEDTIME -> {
+                    val hCfg = app.miad.countdown.data.HealthRepository.getInstance(context).readConfig()
+                    val bedStr = app.miad.countdown.data.HealthRepository.formatTime12(
+                        hCfg.targetBedtimeHour, hCfg.targetBedtimeMinute, isArabic, config.numeralStyle
+                    )
+                    val title = if (isArabic) "استعد لنوم هادئ 🌙" else "Wind Down for Sleep 🌙"
+                    val body = if (isArabic) {
+                        "باقي ٣٠ دقيقة على موعد نومك ($bedStr) · خفّف الشاشات واهدأ قليلاً"
+                    } else {
+                        "30 minutes until your target bedtime ($bedStr) · Dim screens and unwind"
+                    }
+                    receiver.showNotification(context, 7511, title, body, MainActivity.DEST_HEALTH)
                 }
 
                 KIND_COUNTDOWN_TEST -> {

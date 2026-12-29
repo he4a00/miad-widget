@@ -48,7 +48,8 @@ object MiadBackupManager {
         "miad_personalization_prefs",
         "miad_daily_intention_prefs",
         "miad_streaks_stats_prefs",
-        "miad_ramadan_prefs"
+        "miad_ramadan_prefs",
+        "miad_health_prefs"
     )
 
     fun defaultBackupFileName(): String {
@@ -222,6 +223,7 @@ object MiadBackupManager {
             MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
             MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
             MiadHadithWidgetProvider.updateAllWidgets(appCtx)
+            app.miad.countdown.widget.MiadHealthWidgetProvider.updateAllWidgets(appCtx)
             LivePrayerNotificationHelper.refresh(appCtx)
             MiadAlarmScheduler.scheduleMilestones(appCtx, restoredConfig)
             CompanionAlertScheduler.rescheduleAll(appCtx)

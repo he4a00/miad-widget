@@ -26,6 +26,8 @@ object CompanionAlertScheduler {
     const val KIND_FASTING = "sunnah_fasting"
     const val KIND_HADITH = "daily_hadith"
     const val KIND_STREAK_SAVER = "streak_saver"
+    const val KIND_HYDRATION = "health_hydration"
+    const val KIND_BEDTIME = "health_bedtime"
     const val ACTION_STOP_ADHAN = "app.miad.countdown.ACTION_STOP_ADHAN"
 
     private const val REQ_MORNING = 7101
@@ -38,6 +40,8 @@ object CompanionAlertScheduler {
     private const val REQ_FASTING = 7410
     private const val REQ_HADITH = 7420
     private const val REQ_STREAK_SAVER = 7430
+    private const val REQ_HYDRATION = 7440
+    private const val REQ_BEDTIME = 7441
 
     fun rescheduleAll(context: Context) {
         val prayerConfig = PrayerRepository.getInstance(context).readConfig()
@@ -218,6 +222,34 @@ object CompanionAlertScheduler {
             scheduleOneShot(context, REQ_STREAK_SAVER, cal.timeInMillis, KIND_STREAK_SAVER, null)
         } else {
             cancelAlarm(context, REQ_STREAK_SAVER)
+        }
+
+        // 9. Smart Hydration Nudge (auto-respects Ramadan Maghrib->Fajr window & pauses once goal hit)
+        val healthRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
+        val healthCfg = healthRepo.readConfig()
+        if (healthCfg.hydrationRemindersEnabled) {
+            val nextHydration = healthRepo.nextHydrationTriggerMillis(now)
+            scheduleOneShot(context, REQ_HYDRATION, nextHydration, KIND_HYDRATION, null)
+        } else {
+            cancelAlarm(context, REQ_HYDRATION)
+        }
+
+        // 10. Bedtime Wind-Down Alert (30 min before target bedtime)
+        if (healthCfg.bedtimeReminderEnabled) {
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = now
+                set(Calendar.HOUR_OF_DAY, healthCfg.targetBedtimeHour)
+                set(Calendar.MINUTE, healthCfg.targetBedtimeMinute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.MINUTE, -30)
+                if (timeInMillis <= now + 30_000L) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+            scheduleOneShot(context, REQ_BEDTIME, cal.timeInMillis, KIND_BEDTIME, null)
+        } else {
+            cancelAlarm(context, REQ_BEDTIME)
         }
     }
 

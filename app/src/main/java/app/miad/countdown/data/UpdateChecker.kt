@@ -223,15 +223,17 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• توضيح المناسبات والمواعيد في التقويم الهجري: تم تكبير خلايا الأيام وإبراز المناسبات بالذهبي ومواعيدك بالأزرق والأيام البيض بالأخضر مع نقاط واضحة لا تختفي.",
-            "• قائمة «مناسبات ومواعيد هذا الشهر»: تعرض كل مناسبة إسلامية أو موعد ميعاد في الشهر المعروض مباشرة أسفل التقويم مع إمكانية الضغط للانتقال لليوم فوراً.",
-            "• يتضمن وضع رمضان المبارك 🌙، تسجيل الصلاة من ويدجت «نظرة اليوم 4×2»، وثيم رمضان الذهبي."
+            "• قسم جديد بالكامل «صحتي 💧»: متابعة شرب الماء بزيادة ذكية في الطقس الحار وتوافق تلقائي مع رمضان (المغرب ← الفجر)، عدّاد خطوات تلقائي بدون استهلاك بطارية، وحاسبة دورات النوم الـ 90 دقيقة مع عدّاد آخر موعد للكافيين.",
+            "• تنظيم الشريط السفلي (5 أيقونات): دمج «القرآن | الأذكار | الحديث» داخل تبويب «العبادة» بشريط علوي أنيق لإفساح مكان مخصص لقسم «صحتي».",
+            "• ويدجت «صحتي 4×2» الجديدة: زر +250 مل مباشر من الشاشة الرئيسية مع حلقة الماء وشريط الخطوات وحالة الكافيين/النوم.",
+            "• سلسلة «صحتي 🔥» السادسة + تنبيهات ذكية اختيارية للماء والاستعداد للنوم (مع أزرار تجربة فورية) + النسخ الاحتياطي الشامل."
         )
     } else {
         listOf(
-            "• Crystal-Clear Hijri Calendar Events: taller 52dp day cells with distinct Gold/Blue/Emerald tints, borders, and larger 6dp dots so events are immediately visible.",
-            "• Tappable 'Highlights This Month' List: shows every Islamic occasion and personal Miad countdown date in the current month right below the grid.",
-            "• Includes Ramadan Companion Mode 🌙, 1-tap Today Glance prayer check-in, and Ramadan Gold theme."
+            "• Brand-New 'My Health' Tab (صحتي 💧): Hydration tracker with hot-weather boost & automatic Ramadan Maghrib→Fajr sync, zero-drain hardware step counter + walk log, 90-minute sleep cycle calculator, and live Caffeine Cutoff countdown.",
+            "• Cleaner 5-Icon Dock & Unified Worship Hub: Grouped Quran | Adhkar | Hadith under a sleek 3-pill Worship tab so Health gets its own dedicated icon.",
+            "• New 4×2 Health Home-Screen Widget: Live hydration ring, 1-tap +250ml button right on your home screen, steps bar, and caffeine/bedtime line.",
+            "• 6th Streak Track (Health 🔥), opt-in smart Hydration & Bedtime Wind-Down alerts (with Test buttons), and full JSON Backup & Restore support."
         )
     }
 
