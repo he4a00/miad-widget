@@ -107,7 +107,6 @@ fun QuranScreen(
     config: MiadConfig,
     openSurahRequest: Int = 0,
     openAyahRequest: Int = 0,
-    embeddedInHub: Boolean = false,
     onReadingModeChanged: (Boolean) -> Unit = {},
     onOpenStudio: () -> Unit
 ) {
@@ -259,7 +258,7 @@ fun QuranScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (embeddedInHub) Modifier else Modifier.statusBarsPadding())
+                .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
             var showQuranStats by remember { mutableStateOf(false) }

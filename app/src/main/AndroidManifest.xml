@@ -12,7 +12,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <application
         android:allowBackup="true"
@@ -145,20 +144,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/miad_hadith_widget_info" />
-        </receiver>
-
-        <!-- Health & Daily Rhythm 4x2 Home Screen Widget -->
-        <receiver
-            android:name=".widget.MiadHealthWidgetProvider"
-            android:exported="true"
-            android:label="@string/health_widget_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="app.miad.countdown.ACTION_HEALTH_ADD_WATER" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/miad_health_widget_info" />
         </receiver>
 
         <receiver

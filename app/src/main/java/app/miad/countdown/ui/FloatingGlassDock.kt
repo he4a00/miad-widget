@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
@@ -39,9 +39,9 @@ enum class MainTab(
 ) {
     COUNTDOWN(Icons.Rounded.Schedule, "ميعاد", "Miad"),
     WEATHER(Icons.Rounded.Cloud, "الطقس", "Weather"),
-    HEALTH(Icons.Rounded.Favorite, "صحتي", "Health"),
     PRAYER(Icons.Rounded.Explore, "الصلاة", "Prayer"),
-    WORSHIP(Icons.Rounded.MenuBook, "العبادة", "Worship")
+    QURAN(Icons.Rounded.MenuBook, "القرآن", "Quran"),
+    ADHKAR(Icons.Rounded.AutoAwesome, "أذكار", "Adhkar")
 }
 
 @Composable

@@ -223,15 +223,13 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• تصميم أهدأ وأرقى لشاشة «صحتي»: خلفية ميعاد الضوئية، حلقة ترطيب رئيسية مضيئة (142dp) بزر «+ كوب ماء» واضح، وتدرج بصري مريح بدون تشتيت.",
-            "• تبسيط بطاقة النوم والكافيين: عرض بطاقتين سريعتين فقط (آخر قهوة + النوم المثالي ٧.٥ س ★) مع نافذة مخصصة لحاسبة الدورات وتسجيل النوم بأرقام ووحدات عربية كاملة.",
-            "• ٤ تنبيهات صحية ذكية مفعّلة تلقائياً (مع زر الجرس 🔔 في الأعلى): تذكير شرب الماء مع زر «+٢٥٠ مل 💧» مباشر داخل الإشعار، تنبيه آخر كوب قهوة ☕، دفعة الحركة المسائية 🚶، والاستعداد للنوم 🌙."
+            "• العودة للتجربة الهادئة والمركّزة: تمت إزالة قسم «صحتي» وويدجت وتنبيهات الصحة للحفاظ على بساطة التطبيق وسلاسته.",
+            "• استعادة الشريط السفلي الكلاسيكي (ميعاد · الطقس · الصلاة · القرآن · أذكار/حديث) مع كل ميزات التقويم الهجري المحدّث ووضع رمضان 🌙 والسلاسل 🔥."
         )
     } else {
         listOf(
-            "• Refined 'My Health' Visual Hierarchy: atmospheric Miad glow, radiant 142dp Hydration Hero gauge with a single clear '+ Glass (250 ml)' CTA, and tinted glass cards.",
-            "• De-Cluttered Sleep & Caffeine Card: two calm glance tiles (Caffeine Cutoff + Ideal 7.5h Wake) with a dedicated Sleep Cycle Calculator & Log sheet.",
-            "• 4 Smart Proactive Health Alerts (ON by default + top 🔔 pill): Hydration alert with a direct '+250ml 💧' button inside the notification, Caffeine Cutoff ☕, Afternoon Movement Nudge 🚶, and Bedtime Wind-Down 🌙."
+            "• Back to a Focused, Uncluttered Miad: removed the Health section, widget, and health alerts to keep the app calm and simple.",
+            "• Restored the classic 5-icon dock (Miad · Weather · Prayer · Quran · Adhkar/Hadith) with all Hijri Calendar, Ramadan Mode 🌙, and Streaks 🔥 features intact."
         )
     }
 

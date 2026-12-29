@@ -96,20 +96,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Unified Worship Hub hosting Quran, Adhkar, and Hadith under one 3-segment top pill
- * so the 5-icon floating bottom dock stays calm and uncrowded while giving Health its own tab.
+ * Unified 5th Sanctuary Tab: seamlessly switches between Adhkar & Hadith
+ * with a clean top pill so the bottom dock stays uncrowded at 5 icons.
  */
 @Composable
-fun WorshipHubScreen(
+fun AdhkarAndHadithHubScreen(
     config: MiadConfig,
-    initialSubTab: Int = 0, // 0 = Quran, 1 = Adhkar, 2 = Hadith
     focusReaderRequestId: Int = 0,
-    openSurahRequest: Int = 0,
-    openAyahRequest: Int = 0,
+    initialSubTab: Int = 0, // 0 = Adhkar, 1 = Hadith
     openHadithId: Int = 0,
-    isReadingQuran: Boolean = false,
-    onReadingModeChanged: (Boolean) -> Unit = {},
-    onOpenQuranStudio: () -> Unit,
     onOpenAdhkarStudio: () -> Unit,
     onOpenHadithStudio: () -> Unit
 ) {
@@ -123,28 +118,13 @@ fun WorshipHubScreen(
     val pillBg = if (palette.isLight) Color.White.copy(alpha = 0.78f) else Color(0xCC0D111C)
     val pillBorder = if (palette.isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.15f)
 
-    var subTab by remember {
-        mutableIntStateOf(
-            when {
-                openHadithId > 0 -> 2
-                focusReaderRequestId > 0 -> 1
-                openSurahRequest in 1..114 -> 0
-                else -> initialSubTab.coerceIn(0, 2)
-            }
-        )
-    }
+    var subTab by remember { mutableIntStateOf(if (openHadithId > 0) 1 else initialSubTab) }
 
-    LaunchedEffect(focusReaderRequestId, openHadithId, openSurahRequest, initialSubTab) {
+    LaunchedEffect(focusReaderRequestId, openHadithId, initialSubTab) {
         when {
-            openHadithId > 0 -> subTab = 2
-            focusReaderRequestId > 0 -> subTab = 1
-            openSurahRequest in 1..114 -> subTab = 0
-            else -> subTab = initialSubTab.coerceIn(0, 2)
+            focusReaderRequestId > 0 -> subTab = 0
+            openHadithId > 0 || initialSubTab == 1 -> subTab = 1
         }
-    }
-
-    LaunchedEffect(subTab) {
-        if (subTab != 0) onReadingModeChanged(false)
     }
 
     val dayPhase = remember { ThemeArtworkRenderer.currentDayPhase(context = context) }
@@ -160,78 +140,68 @@ fun WorshipHubScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(topBg, bottomBg)))
     ) {
-        // Dedicated non-overlapping 3-way top switcher strip (hidden during immersive Mushaf reading)
-        if (!isReadingQuran) {
-            Box(
+        // Dedicated non-overlapping top switcher strip
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(top = 8.dp, bottom = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(top = 8.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(pillBg)
+                    .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(pillBg)
-                        .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(
-                        0 to (if (isArabic) "القرآن" else "Quran"),
-                        1 to (if (isArabic) "الأذكار" else "Adhkar"),
-                        2 to (if (isArabic) "الحديث" else "Hadith")
-                    ).forEach { (idx, label) ->
-                        val selected = subTab == idx
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
-                                .border(
-                                    width = if (selected) 1.dp else 0.dp,
-                                    color = if (selected) accent.copy(alpha = 0.55f) else Color.Transparent,
-                                    shape = RoundedCornerShape(100.dp)
-                                )
-                                .clickable {
-                                    if (!selected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        subTab = idx
-                                    }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (selected) primaryText else secondaryText
+                listOf(
+                    0 to (if (isArabic) "الأذكار" else "Adhkar"),
+                    1 to (if (isArabic) "الحديث" else "Hadith")
+                ).forEach { (idx, label) ->
+                    val selected = subTab == idx
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
+                            .border(
+                                width = if (selected) 1.dp else 0.dp,
+                                color = if (selected) accent.copy(alpha = 0.55f) else Color.Transparent,
+                                shape = RoundedCornerShape(100.dp)
                             )
-                        }
+                            .clickable {
+                                if (!selected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    subTab = idx
+                                }
+                            }
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) primaryText else secondaryText
+                        )
                     }
                 }
             }
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (subTab) {
-                0 -> QuranScreen(
-                    config = config,
-                    openSurahRequest = openSurahRequest,
-                    openAyahRequest = openAyahRequest,
-                    embeddedInHub = true,
-                    onReadingModeChanged = onReadingModeChanged,
-                    onOpenStudio = onOpenQuranStudio
-                )
-                1 -> AdhkarScreen(
+            if (subTab == 0) {
+                AdhkarScreen(
                     config = config,
                     focusReaderRequestId = focusReaderRequestId,
                     embeddedInHub = true,
                     onOpenStudio = onOpenAdhkarStudio
                 )
-                else -> HadithScreen(
+            } else {
+                HadithScreen(
                     config = config,
                     openHadithId = openHadithId,
                     embeddedInHub = true,

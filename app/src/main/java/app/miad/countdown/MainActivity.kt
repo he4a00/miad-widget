@@ -56,7 +56,6 @@ class MainActivity : ComponentActivity() {
             MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
             app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
             app.miad.countdown.widget.MiadHadithWidgetProvider.updateAllWidgets(appCtx)
-            app.miad.countdown.widget.MiadHealthWidgetProvider.updateAllWidgets(appCtx)
             WeatherAlertScheduler.scheduleWeatherRefresh(appCtx)
             WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
             CompanionAlertScheduler.rescheduleAll(appCtx)
@@ -246,7 +245,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_HADITH_ID = "open_hadith_id"
         const val DEST_COUNTDOWN = "countdown"
         const val DEST_WEATHER = "weather"
-        const val DEST_HEALTH = "health"
         const val DEST_PRAYER = "prayer"
         const val DEST_QURAN = "quran"
         const val DEST_ADHKAR = "adhkar"

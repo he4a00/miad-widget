@@ -26,10 +26,6 @@ object CompanionAlertScheduler {
     const val KIND_FASTING = "sunnah_fasting"
     const val KIND_HADITH = "daily_hadith"
     const val KIND_STREAK_SAVER = "streak_saver"
-    const val KIND_HYDRATION = "health_hydration"
-    const val KIND_CAFFEINE = "health_caffeine"
-    const val KIND_MOVEMENT = "health_movement"
-    const val KIND_BEDTIME = "health_bedtime"
     const val ACTION_STOP_ADHAN = "app.miad.countdown.ACTION_STOP_ADHAN"
 
     private const val REQ_MORNING = 7101
@@ -42,10 +38,6 @@ object CompanionAlertScheduler {
     private const val REQ_FASTING = 7410
     private const val REQ_HADITH = 7420
     private const val REQ_STREAK_SAVER = 7430
-    private const val REQ_HYDRATION = 7440
-    private const val REQ_BEDTIME = 7441
-    private const val REQ_CAFFEINE = 7442
-    private const val REQ_MOVEMENT = 7443
 
     fun rescheduleAll(context: Context) {
         val prayerConfig = PrayerRepository.getInstance(context).readConfig()
@@ -226,70 +218,6 @@ object CompanionAlertScheduler {
             scheduleOneShot(context, REQ_STREAK_SAVER, cal.timeInMillis, KIND_STREAK_SAVER, null)
         } else {
             cancelAlarm(context, REQ_STREAK_SAVER)
-        }
-
-        // 9. Smart Hydration Nudge (auto-respects Ramadan Maghrib->Fajr window & pauses once goal hit)
-        val healthRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
-        val healthCfg = healthRepo.readConfig()
-        if (healthCfg.hydrationRemindersEnabled) {
-            val nextHydration = healthRepo.nextHydrationTriggerMillis(now)
-            scheduleOneShot(context, REQ_HYDRATION, nextHydration, KIND_HYDRATION, null)
-        } else {
-            cancelAlarm(context, REQ_HYDRATION)
-        }
-
-        // 10. Bedtime Wind-Down Alert (30 min before target bedtime)
-        if (healthCfg.bedtimeReminderEnabled) {
-            val cal = Calendar.getInstance().apply {
-                timeInMillis = now
-                set(Calendar.HOUR_OF_DAY, healthCfg.targetBedtimeHour)
-                set(Calendar.MINUTE, healthCfg.targetBedtimeMinute)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                add(Calendar.MINUTE, -30)
-                if (timeInMillis <= now + 30_000L) {
-                    add(Calendar.DAY_OF_YEAR, 1)
-                }
-            }
-            scheduleOneShot(context, REQ_BEDTIME, cal.timeInMillis, KIND_BEDTIME, null)
-        } else {
-            cancelAlarm(context, REQ_BEDTIME)
-        }
-
-        // 11. Caffeine Cutoff Alert (30 min before daily caffeine cutoff)
-        if (healthCfg.caffeineReminderEnabled) {
-            val cal = Calendar.getInstance().apply {
-                timeInMillis = now
-                set(Calendar.HOUR_OF_DAY, healthCfg.targetBedtimeHour)
-                set(Calendar.MINUTE, healthCfg.targetBedtimeMinute)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                add(Calendar.HOUR_OF_DAY, -healthCfg.caffeineCutoffHours)
-                add(Calendar.MINUTE, -30)
-                if (timeInMillis <= now + 30_000L) {
-                    add(Calendar.DAY_OF_YEAR, 1)
-                }
-            }
-            scheduleOneShot(context, REQ_CAFFEINE, cal.timeInMillis, KIND_CAFFEINE, null)
-        } else {
-            cancelAlarm(context, REQ_CAFFEINE)
-        }
-
-        // 12. Afternoon Movement Nudge (5:00 PM — fires only if steps < 50% & activeMinutes == 0)
-        if (healthCfg.movementReminderEnabled) {
-            val cal = Calendar.getInstance().apply {
-                timeInMillis = now
-                set(Calendar.HOUR_OF_DAY, 17)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                if (timeInMillis <= now + 30_000L) {
-                    add(Calendar.DAY_OF_YEAR, 1)
-                }
-            }
-            scheduleOneShot(context, REQ_MOVEMENT, cal.timeInMillis, KIND_MOVEMENT, null)
-        } else {
-            cancelAlarm(context, REQ_MOVEMENT)
         }
     }
 

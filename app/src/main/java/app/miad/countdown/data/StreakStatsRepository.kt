@@ -16,7 +16,6 @@ enum class HabitTrack(
     PRAYER("prayer", "الصلوات الخمس", "5 Daily Prayers"),
     ADHKAR("adhkar", "الأذكار والمسبحة", "Adhkar & Tasbih"),
     HADITH("hadith", "الحديث والسنّة", "Hadith & Sunnah"),
-    HEALTH("health", "صحتي والترطيب", "Health & Hydration"),
     OVERALL("overall", "سلسلة ميعاد الشاملة", "Miad Companion Streak")
 }
 
@@ -107,7 +106,6 @@ class StreakStatsRepository private constructor(private val appContext: Context)
             union.addAll(prefs.getStringSet(daysKey(HabitTrack.PRAYER), emptySet()).orEmpty())
             union.addAll(prefs.getStringSet(daysKey(HabitTrack.ADHKAR), emptySet()).orEmpty())
             union.addAll(prefs.getStringSet(daysKey(HabitTrack.HADITH), emptySet()).orEmpty())
-            union.addAll(prefs.getStringSet(daysKey(HabitTrack.HEALTH), emptySet()).orEmpty())
             union
         } else {
             prefs.getStringSet(daysKey(track), emptySet()).orEmpty()

@@ -176,19 +176,6 @@ fun StreakStatsSheetDialog(
                     (if (isArabic) "الالتزام (٣٠ يوم)" else "30-Day Consistency") to "${fmt(snap.consistency30Pct)}%"
                 )
             }
-            HabitTrack.HEALTH -> {
-                val healthRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
-                val daily = healthRepo.readDailyState()
-                val liters = String.format(java.util.Locale.US, "%.1f", healthRepo.readAllTimeWaterLiters())
-                val litersStyled = CountdownCalculator.applyNumeralStyle(liters, config.numeralStyle)
-                val activeAll = healthRepo.readAllTimeActiveMinutes()
-                listOf(
-                    (if (isArabic) "ماء اليوم" else "Water Today") to "${fmt(daily.waterMl)} / ${fmt(daily.effectiveWaterGoalMl)}",
-                    (if (isArabic) "إجمالي الماء" else "All-Time Water") to (if (isArabic) "$litersStyled لتر" else "${litersStyled}L"),
-                    (if (isArabic) "خطوات اليوم" else "Steps Today") to fmt(daily.steps),
-                    (if (isArabic) "دقائق النشاط" else "Active Minutes") to (if (isArabic) "${fmt(activeAll)} د" else "${fmt(activeAll)}m")
-                )
-            }
             HabitTrack.OVERALL -> {
                 listOf(
                     (if (isArabic) "أيام النشاط" else "Active Days") to fmt(snap.totalDays),

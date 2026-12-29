@@ -142,7 +142,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private enum class AppRoute { COUNTDOWN, WEATHER, HEALTH, PRAYER, WORSHIP, STUDIO }
+private enum class AppRoute { COUNTDOWN, WEATHER, PRAYER, QURAN, ADHKAR, STUDIO }
 
 private enum class StudioScope { COUNTDOWN, WEATHER, PRAYER, QURAN, ADHKAR, HADITH }
 
@@ -192,40 +192,35 @@ fun MiadApp(
 
     fun destToRoute(dest: String): AppRoute = when (dest) {
         MainActivity.DEST_WEATHER -> AppRoute.WEATHER
-        MainActivity.DEST_HEALTH -> AppRoute.HEALTH
         MainActivity.DEST_PRAYER -> AppRoute.PRAYER
-        MainActivity.DEST_QURAN, MainActivity.DEST_ADHKAR, MainActivity.DEST_HADITH -> AppRoute.WORSHIP
+        MainActivity.DEST_QURAN -> AppRoute.QURAN
+        MainActivity.DEST_ADHKAR, MainActivity.DEST_HADITH -> AppRoute.ADHKAR
         else -> AppRoute.COUNTDOWN
     }
 
     var route by remember { mutableStateOf(destToRoute(initialDestination)) }
     var studioScope by remember { mutableStateOf(StudioScope.COUNTDOWN) }
     var isReadingQuran by remember { mutableStateOf(false) }
-    var worshipSubTab by remember {
-        mutableIntStateOf(
-            when {
-                initialDestination == MainActivity.DEST_HADITH || openHadithId > 0 -> 2
-                initialDestination == MainActivity.DEST_ADHKAR || focusReaderRequestId > 0 -> 1
-                else -> 0
-            }
-        )
+    var adhkarHubSubTab by remember {
+        mutableIntStateOf(if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) 1 else 0)
     }
 
     LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest, openQiblaRequest, openHadithId) {
-        when {
-            initialDestination == MainActivity.DEST_HADITH || openHadithId > 0 -> worshipSubTab = 2
-            focusReaderRequestId > 0 || initialDestination == MainActivity.DEST_ADHKAR -> worshipSubTab = 1
-            openSurahRequest in 1..114 || initialDestination == MainActivity.DEST_QURAN -> worshipSubTab = 0
+        if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) {
+            adhkarHubSubTab = 1
+        } else if (focusReaderRequestId > 0 || initialDestination == MainActivity.DEST_ADHKAR) {
+            adhkarHubSubTab = 0
         }
         route = when {
             openQiblaRequest > 0 -> AppRoute.PRAYER
-            focusReaderRequestId > 0 || openHadithId > 0 || openSurahRequest in 1..114 -> AppRoute.WORSHIP
+            focusReaderRequestId > 0 || openHadithId > 0 -> AppRoute.ADHKAR
+            openSurahRequest in 1..114 -> AppRoute.QURAN
             else -> destToRoute(initialDestination)
         }
     }
 
     LaunchedEffect(route) {
-        if (route != AppRoute.WORSHIP) {
+        if (route != AppRoute.QURAN) {
             isReadingQuran = false
         }
     }
@@ -259,9 +254,6 @@ fun MiadApp(
                                 route = AppRoute.STUDIO
                             }
                         )
-                        AppRoute.HEALTH -> HealthScreen(
-                            config = config
-                        )
                         AppRoute.PRAYER -> PrayerScreen(
                             config = config,
                             prayerConfig = prayerConfig,
@@ -272,27 +264,28 @@ fun MiadApp(
                                 route = AppRoute.STUDIO
                             }
                         )
-                        AppRoute.WORSHIP -> WorshipHubScreen(
+                        AppRoute.QURAN -> QuranScreen(
                             config = config,
-                            initialSubTab = worshipSubTab,
-                            focusReaderRequestId = focusReaderRequestId,
                             openSurahRequest = openSurahRequest,
                             openAyahRequest = openAyahRequest,
-                            openHadithId = openHadithId,
-                            isReadingQuran = isReadingQuran,
                             onReadingModeChanged = { isReadingQuran = it },
-                            onOpenQuranStudio = {
-                                worshipSubTab = 0
+                            onOpenStudio = {
                                 studioScope = StudioScope.QURAN
                                 route = AppRoute.STUDIO
-                            },
+                            }
+                        )
+                        AppRoute.ADHKAR -> AdhkarAndHadithHubScreen(
+                            config = config,
+                            focusReaderRequestId = focusReaderRequestId,
+                            initialSubTab = adhkarHubSubTab,
+                            openHadithId = openHadithId,
                             onOpenAdhkarStudio = {
-                                worshipSubTab = 1
+                                adhkarHubSubTab = 0
                                 studioScope = StudioScope.ADHKAR
                                 route = AppRoute.STUDIO
                             },
                             onOpenHadithStudio = {
-                                worshipSubTab = 2
+                                adhkarHubSubTab = 1
                                 studioScope = StudioScope.HADITH
                                 route = AppRoute.STUDIO
                             }
@@ -318,7 +311,6 @@ fun MiadApp(
                                     MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.MiadHadithWidgetProvider.updateAllWidgets(appCtx)
-                                    app.miad.countdown.widget.MiadHealthWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.LivePrayerNotificationHelper.refresh(appCtx)
                                     WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
                                     CompanionAlertScheduler.rescheduleAll(appCtx)
@@ -340,32 +332,18 @@ fun MiadApp(
                                     MiadTodayGlanceWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.MiadQuranWirdWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.MiadHadithWidgetProvider.updateAllWidgets(appCtx)
-                                    app.miad.countdown.widget.MiadHealthWidgetProvider.updateAllWidgets(appCtx)
                                     app.miad.countdown.widget.LivePrayerNotificationHelper.refresh(appCtx)
                                     WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
                                     CompanionAlertScheduler.rescheduleAll(appCtx)
                                 }
                             },
-                            onOpenAdhkar = {
-                                worshipSubTab = 1
-                                route = AppRoute.WORSHIP
-                            },
+                            onOpenAdhkar = { route = AppRoute.ADHKAR },
                             onCloseStudio = { targetScope ->
                                 route = when (targetScope) {
                                     StudioScope.WEATHER -> AppRoute.WEATHER
                                     StudioScope.PRAYER -> AppRoute.PRAYER
-                                    StudioScope.QURAN -> {
-                                        worshipSubTab = 0
-                                        AppRoute.WORSHIP
-                                    }
-                                    StudioScope.ADHKAR -> {
-                                        worshipSubTab = 1
-                                        AppRoute.WORSHIP
-                                    }
-                                    StudioScope.HADITH -> {
-                                        worshipSubTab = 2
-                                        AppRoute.WORSHIP
-                                    }
+                                    StudioScope.QURAN -> AppRoute.QURAN
+                                    StudioScope.ADHKAR, StudioScope.HADITH -> AppRoute.ADHKAR
                                     StudioScope.COUNTDOWN -> AppRoute.COUNTDOWN
                                 }
                             }
@@ -377,9 +355,9 @@ fun MiadApp(
                 if (route != AppRoute.STUDIO && !isReadingQuran) {
                     val activeTab = when (route) {
                         AppRoute.WEATHER -> MainTab.WEATHER
-                        AppRoute.HEALTH -> MainTab.HEALTH
                         AppRoute.PRAYER -> MainTab.PRAYER
-                        AppRoute.WORSHIP -> MainTab.WORSHIP
+                        AppRoute.QURAN -> MainTab.QURAN
+                        AppRoute.ADHKAR -> MainTab.ADHKAR
                         else -> MainTab.COUNTDOWN
                     }
                     FloatingGlassDock(
@@ -391,9 +369,9 @@ fun MiadApp(
                             route = when (tab) {
                                 MainTab.COUNTDOWN -> AppRoute.COUNTDOWN
                                 MainTab.WEATHER -> AppRoute.WEATHER
-                                MainTab.HEALTH -> AppRoute.HEALTH
                                 MainTab.PRAYER -> AppRoute.PRAYER
-                                MainTab.WORSHIP -> AppRoute.WORSHIP
+                                MainTab.QURAN -> AppRoute.QURAN
+                                MainTab.ADHKAR -> AppRoute.ADHKAR
                             }
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
@@ -3139,10 +3117,6 @@ private fun AlertsPanel(
             CompanionAlertScheduler.KIND_FRIDAY_KAHF to (if (isArabic) "سورة الكهف" else "Al-Kahf"),
             CompanionAlertScheduler.KIND_HADITH to (if (isArabic) "حديث اليوم" else "Hadith"),
             CompanionAlertScheduler.KIND_STREAK_SAVER to (if (isArabic) "حماية السلسلة 🔥" else "Streak Saver 🔥"),
-            CompanionAlertScheduler.KIND_HYDRATION to (if (isArabic) "شرب الماء 💧" else "Hydration 💧"),
-            CompanionAlertScheduler.KIND_CAFFEINE to (if (isArabic) "آخر قهوة ☕" else "Caffeine ☕"),
-            CompanionAlertScheduler.KIND_MOVEMENT to (if (isArabic) "دفعة الحركة 🚶" else "Movement 🚶"),
-            CompanionAlertScheduler.KIND_BEDTIME to (if (isArabic) "الاستعداد للنوم 🌙" else "Bedtime 🌙"),
             app.miad.countdown.receiver.CompanionAlertReceiver.KIND_COUNTDOWN_TEST to (if (isArabic) "موعد العدّاد" else "Milestone")
         )
     }

@@ -1,22 +1,8 @@
 # Miad (`ميعاد`) — Release Notes
 
-## v22.1.0 (2026-12-29) — Refined `صحتي` Visual Hierarchy, De-Cluttered Sleep Card & 4 Smart Proactive Health Alerts
-- **Elevated `صحتي` Visual Craft:** Added Miad's atmospheric surface finish & ambient sky-blue aura, a radiant `142dp` Hydration Hero gauge with a single clear **`+ كوب ماء (٢٥٠ مل)`** primary CTA (removing the confusing `%٠` box), tinted glass cards with distinct visual hierarchy, and pure Arabic sleep labels (`٦ س`, `٧.٥ س`, `٩ س`).
-- **De-Cluttered Sleep & Caffeine Card:** Replaced 10 competing controls with two calm glance tiles (**Caffeine Cutoff** + **Ideal 7.5h Wake**) and a dedicated **`حاسبة دورات النوم وتسجيل نومك`** modal sheet when you want to plan cycles or log sleep.
-- **4 Smart Proactive Health Notifications (Enabled by Default + 1-Tap Bell Pill `🔔`):**
-  - **Hydration Reminder (`💧`)** with a direct **`+٢٥٠ مل 💧`** quick-action button right inside the notification shade!
-  - **Caffeine Cutoff Alert (`☕`)** 30 min before your daily caffeine cutoff.
-  - **Afternoon Movement Nudge (`🚶`)** at 5:00 PM only if you're under 50% of your step goal.
-  - **Bedtime Wind-Down (`🌙`)** 30 min before target bedtime — each with a 1-tap Test button.
-
-## v22.0.0 (2026-12-29) — Health & Daily Rhythm (`صحتي`) + Unified Worship Hub
-- **New Dedicated Tab — Health & Daily Rhythm (`صحتي`):**
-  - **Smart Hydration Tracker:** Circular progress ring, instant `+250ml` / `+500ml` / `-250ml` buttons, customizable daily water target, automatic **hot-weather hydration boost** from Miad's live Weather, and automatic **Ramadan Mode sync** (shifting water reminders strictly to Maghrib → Fajr).
-  - **Daily Movement & Hardware Step Counter:** Zero-battery-drain `TYPE_STEP_COUNTER` step tracker + quick manual walk/workout minutes log (`+15m` / `+30m` / `+45m`).
-  - **90-Minute Sleep Cycles & Caffeine Cutoff:** Interactive sleep-cycle calculator (*"If I sleep now"* & *"Wake at target time"*), quick nightly sleep logger, and a live **Caffeine Cutoff** countdown before target bedtime.
-- **Cleaner 5-Icon Dock & Unified Worship Hub (`العبادة`):** Grouped **Quran | Adhkar | Hadith** under a sleek 3-segment top pill (auto-hidden during immersive Mushaf reading) so **`صحتي`** gets its own dedicated dock icon while keeping the dock calm at 5 icons.
-- **New `4×2` Health Companion Widget (`صحتي · الماء والخطوات`):** Live hydration ring + **1-tap `+250ml` button** right on your home screen + steps progress bar + caffeine/bedtime status in IBM Plex Sans Arabic.
-- **6th Streak Track (`صحتي`), Smart Alerts & Backup:** Compact `🔥` streak pill on `صحتي`, 2×2 health stats inside the Streaks sheet, opt-in Smart Hydration & Bedtime Wind-Down alerts (with 1-tap Test buttons), and full inclusion in 1-Tap JSON Backup & Restore.
+## v22.2.0 (2026-12-29) — Back to Focused & Calm Miad
+- **Removed Health (`صحتي`) Section:** Removed the Health tab, Health widget, and Health reminders to keep Miad focused, lightweight, and uncluttered.
+- **Restored Classic 5-Icon Dock:** Back to **`ميعاد` · `الطقس` · `الصلاة` · `القرآن` · `أذكار`** (with `الأذكار | الحديث` inside the 5th tab) and the 6 core home-screen widgets.
 
 ## v21.1.0 (2026-12-28) — Crystal-Clear Hijri Calendar Events & Monthly Highlights
 - **Unmistakable Event Visibility in Hijri Calendar:** Upgraded day cells to `52dp` height with distinct tinted backgrounds & colored borders (Gold for Islamic occasions, Sky Blue for your Miad countdown dates, Emerald for White Days `١٣–١٥`) and larger `6dp` indicator dots so events never clip or blend in.
