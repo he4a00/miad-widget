@@ -674,6 +674,156 @@ object PosterCardExporter {
         return bitmap
     }
 
+    fun shareStreakPosterCard(
+        context: Context,
+        config: MiadConfig,
+        snapshot: app.miad.countdown.data.TrackStreakSnapshot,
+        metrics: List<Pair<String, String>>
+    ) {
+        val w = 1080
+        val h = 1350
+        val d = 3.0f
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val palette = config.theme.resolvePalette(context)
+        val accent = config.customAccentArgb ?: palette.defaultAccent
+        val isAr = config.isArabic
+
+        val bold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD
+        val semibold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: bold
+        val regular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
+
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, h.toFloat(), palette.bgTop, palette.bgBottom, Shader.TileMode.CLAMP)
+        })
+        ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
+        ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, 0.5f, d)
+
+        val cx = w / 2f
+
+        // Eyebrow
+        canvas.drawText(
+            if (isAr) "ميعاد · ${snapshot.track.labelAr}" else "MIAD · ${snapshot.track.labelEn.uppercase()}",
+            cx, 170f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = semibold
+                textSize = 36f
+                color = accent
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        // Hero Streak number
+        val streakNum = CountdownCalculator.applyNumeralStyle(snapshot.currentStreak.toString(), config.numeralStyle)
+        canvas.drawText(
+            "🔥 $streakNum",
+            cx, 400f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = bold
+                textSize = 188f
+                color = palette.primaryText
+                textAlign = Paint.Align.CENTER
+            }
+        )
+        canvas.drawText(
+            if (isAr) "يوم متواصل · أفضل سلسلة ${CountdownCalculator.applyNumeralStyle(snapshot.bestStreak.toString(), config.numeralStyle)}"
+            else "Day Streak · Best ${CountdownCalculator.applyNumeralStyle(snapshot.bestStreak.toString(), config.numeralStyle)}",
+            cx, 485f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = regular
+                textSize = 38f
+                color = palette.secondaryText
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        // 30-day mini dots (3 rows x 10)
+        val dotSize = 48f
+        val dotGap = 18f
+        val rowW = 10 * dotSize + 9 * dotGap
+        val startX = (w - rowW) / 2f
+        val startY = 560f
+        snapshot.last30Days.forEachIndexed { idx, cell ->
+            val r = idx / 10
+            val c = idx % 10
+            val x = startX + c * (dotSize + dotGap)
+            val y = startY + r * (dotSize + dotGap)
+            val dotColor = when {
+                cell.completed -> accent
+                cell.isGraceUsed -> android.graphics.Color.parseColor("#88FBBF24")
+                else -> ThemeArtworkRenderer.withAlpha(palette.primaryText, 32)
+            }
+            canvas.drawRoundRect(
+                RectF(x, y, x + dotSize, y + dotSize),
+                12f, 12f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
+            )
+        }
+
+        // 2x2 Metric boxes
+        val boxW = 420f
+        val boxH = 155f
+        val boxGap = 32f
+        val gridX = (w - (boxW * 2 + boxGap)) / 2f
+        val gridY = 820f
+        metrics.take(4).forEachIndexed { idx, (label, value) ->
+            val r = idx / 2
+            val c = idx % 2
+            val x = gridX + c * (boxW + boxGap)
+            val y = gridY + r * (boxH + boxGap)
+            val cardRect = RectF(x, y, x + boxW, y + boxH)
+            canvas.drawRoundRect(
+                cardRect, 28f, 28f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 22) }
+            )
+            canvas.drawText(
+                label,
+                cardRect.centerX(), y + 58f,
+                TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = regular
+                    textSize = 30f
+                    color = palette.secondaryText
+                    textAlign = Paint.Align.CENTER
+                }
+            )
+            canvas.drawText(
+                value,
+                cardRect.centerX(), y + 118f,
+                TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = bold
+                    textSize = 44f
+                    color = palette.primaryText
+                    textAlign = Paint.Align.CENTER
+                }
+            )
+        }
+
+        // Brand footer
+        canvas.drawText(
+            if (isAr) "ميعاد · رفيق يومك" else "Miad · Your Daily Companion",
+            cx, h - 76f,
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = semibold
+                textSize = 32f
+                color = accent
+                textAlign = Paint.Align.CENTER
+            }
+        )
+
+        val dir = File(context.cacheDir, "shared_posters").apply { mkdirs() }
+        val file = File(dir, "miad_streak_${snapshot.track.id}_${System.currentTimeMillis()}.png")
+        FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooserTitle = if (isAr) "مشاركة بطاقة الإنجاز" else "Share Progress Card"
+        context.startActivity(Intent.createChooser(shareIntent, chooserTitle))
+    }
+
     private fun drawMultilineCentered(
         canvas: Canvas,
         text: String,

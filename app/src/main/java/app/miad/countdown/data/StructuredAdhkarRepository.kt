@@ -23,8 +23,9 @@ data class StructuredDhikr(
 )
 
 class StructuredAdhkarRepository private constructor(context: Context) {
+    private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun defaultPeriod(nowMillis: Long = System.currentTimeMillis()): AdhkarPeriod {
         val h = Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.HOUR_OF_DAY)
@@ -94,6 +95,7 @@ class StructuredAdhkarRepository private constructor(context: Context) {
         if ((current and bit) == 0) {
             prefs.edit().putInt(key, current or bit).apply()
         }
+        StreakStatsRepository.getInstance(appContext).recordActivity(HabitTrack.ADHKAR)
     }
 
     fun resetPeriod(period: AdhkarPeriod) {

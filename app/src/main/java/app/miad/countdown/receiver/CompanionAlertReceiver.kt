@@ -249,6 +249,21 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                     )
                 }
             }
+
+            CompanionAlertScheduler.KIND_STREAK_SAVER -> {
+                val overall = app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+                    .computeSnapshot(app.miad.countdown.data.HabitTrack.OVERALL)
+                if (overall.currentStreak >= 2 && !overall.completedToday) {
+                    val stStr = CountdownCalculator.applyNumeralStyle(overall.currentStreak.toString(), config.numeralStyle)
+                    val title = if (isArabic) "حافظ على سلسلتك 🔥 ($stStr أيام)" else "Keep Your Streak Alive 🔥 ($stStr days)"
+                    val body = if (isArabic) {
+                        "لم يتبقَّ الكثير على نهاية اليوم · اقرأ صفحة أو ذكراً سريعاً لحفظ سلسلتك"
+                    } else {
+                        "Read a quick page, dhikr, or hadith before midnight to protect your streak"
+                    }
+                    showNotification(context, 7430, title, body, MainActivity.DEST_QURAN)
+                }
+            }
         }
 
         // Reschedule next occurrence cleanly
@@ -523,6 +538,20 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                 }
 
                 CompanionAlertScheduler.KIND_HADITH -> sendTestHadithNotification(context)
+
+                CompanionAlertScheduler.KIND_STREAK_SAVER -> {
+                    val overall = app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+                        .computeSnapshot(app.miad.countdown.data.HabitTrack.OVERALL)
+                    val shownStreak = overall.currentStreak.coerceAtLeast(3)
+                    val stStr = CountdownCalculator.applyNumeralStyle(shownStreak.toString(), config.numeralStyle)
+                    val title = if (isArabic) "حافظ على سلسلتك 🔥 ($stStr أيام)" else "Keep Your Streak Alive 🔥 ($stStr days)"
+                    val body = if (isArabic) {
+                        "لم يتبقَّ الكثير على نهاية اليوم · اقرأ صفحة أو ذكراً سريعاً لحفظ سلسلتك"
+                    } else {
+                        "Read a quick page, dhikr, or hadith before midnight to protect your streak"
+                    }
+                    receiver.showNotification(context, 7509, title, body, MainActivity.DEST_QURAN)
+                }
 
                 KIND_COUNTDOWN_TEST -> {
                     val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)

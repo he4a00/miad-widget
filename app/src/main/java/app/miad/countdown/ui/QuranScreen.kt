@@ -261,6 +261,20 @@ fun QuranScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+            var showQuranStats by remember { mutableStateOf(false) }
+            val quranStreak = remember(wirdDoneToday, pagesToday, showQuranStats) {
+                app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+                    .computeSnapshot(app.miad.countdown.data.HabitTrack.QURAN).currentStreak
+            }
+            if (showQuranStats) {
+                StreakStatsSheetDialog(
+                    track = app.miad.countdown.data.HabitTrack.QURAN,
+                    config = config,
+                    accent = accent,
+                    onDismiss = { showQuranStats = false }
+                )
+            }
+
             // Top bar
             Row(
                 modifier = Modifier
@@ -280,7 +294,7 @@ fun QuranScreen(
                 ) {
                     Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                     Text(
-                        text = if (isArabic) "القرآن الكريم والورد" else "Quran & Daily Wird",
+                        text = if (isArabic) "القرآن والورد" else "Quran & Wird",
                         style = MaterialTheme.typography.labelLarge,
                         color = primaryText
                     )
@@ -288,11 +302,20 @@ fun QuranScreen(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    StreakBadgePill(
+                        streakCount = quranStreak,
+                        config = config,
+                        accent = accent,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        primaryText = primaryText,
+                        onClick = { showQuranStats = true }
+                    )
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(cardBg)
                             .border(1.dp, cardBorder, CircleShape)
@@ -302,11 +325,11 @@ fun QuranScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Notifications, contentDescription = "Wird Settings", tint = primaryText, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Rounded.Notifications, contentDescription = "Wird Settings", tint = primaryText, modifier = Modifier.size(16.dp))
                     }
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(cardBg)
                             .border(1.dp, cardBorder, CircleShape)
@@ -316,7 +339,7 @@ fun QuranScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Quran Studio", tint = primaryText, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Rounded.Edit, contentDescription = "Quran Studio", tint = primaryText, modifier = Modifier.size(16.dp))
                     }
                 }
             }

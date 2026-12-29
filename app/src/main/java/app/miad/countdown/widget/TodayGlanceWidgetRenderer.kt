@@ -122,7 +122,14 @@ object TodayGlanceWidgetRenderer {
 
         val daysStr = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
         val dayUnit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
-        val countdownBadge = "$daysStr $dayUnit"
+        val overallStreak = app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+            .computeSnapshot(app.miad.countdown.data.HabitTrack.OVERALL).currentStreak
+        val countdownBadge = if (overallStreak >= 1) {
+            val stStr = CountdownCalculator.applyNumeralStyle(overallStreak.toString(), config.numeralStyle)
+            "$daysStr $dayUnit · 🔥$stStr"
+        } else {
+            "$daysStr $dayUnit"
+        }
         val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold
             color = palette.primaryText

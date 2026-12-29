@@ -547,6 +547,7 @@ class QuranRepository private constructor(private val context: Context) {
             .putString(KEY_PAGES_DAY, todayKey())
             .putInt(KEY_PAGES_TODAY, next)
             .apply()
+        StreakStatsRepository.getInstance(context).addQuranPagesAllTime(delta)
         val cfg = readConfig()
         if (next >= cfg.dailyPagesGoal) {
             markWirdCompletedToday()
@@ -560,6 +561,7 @@ class QuranRepository private constructor(private val context: Context) {
         val today = todayKey()
         val already = prefs.getString(KEY_WIRD_DONE_DAY, null) == today
         prefs.edit().putString(KEY_WIRD_DONE_DAY, today).apply()
+        StreakStatsRepository.getInstance(context).recordActivity(HabitTrack.QURAN)
         recordLastReadTimeNow()
         if (!already) {
             // Sync with Adhkar 30-day consistency heatmap cleanly

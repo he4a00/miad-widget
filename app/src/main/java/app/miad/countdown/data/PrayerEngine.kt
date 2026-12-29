@@ -205,6 +205,11 @@ class PrayerRepository private constructor(context: Context) {
         val nowChecked = (mask and bit) == 0
         val nextMask = if (nowChecked) (mask or bit) else (mask and bit.inv())
         prefs.edit().putInt(key, nextMask).apply()
+        val obligatoryCount = PrayerName.entries.count { it.isObligatory && (nextMask and (1 shl it.ordinal)) != 0 }
+        StreakStatsRepository.getInstance(appContext).recordPrayerCheckInDelta(
+            delta = if (nowChecked) 1 else -1,
+            fullFiveToday = obligatoryCount >= 5
+        )
         if (nowChecked) {
             // Feed quietly into the 30-day consistency heatmap
             StructuredAdhkarRepository.getInstance(appContext).recordTasbihActivity()

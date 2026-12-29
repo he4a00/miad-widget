@@ -223,19 +223,19 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• تحسين الإشعارات وأزرار سريعة: خط متوازن ومريح، إزالة الأيقونة المكررة، إصلاح التفاف الأرقام، وإضافة أزرار «نسخ» و«حفظ ★» مباشرة داخل إشعارات الآية والحديث.",
-            "• فاصل الورد المتحرك وملاحظات الآيات: عند وضع فاصل الورد على صفحة جديدة ينتقل تلقائياً من الصفحة السابقة، مع بقاء الآيات المفضلة مستقلة وإضافة ملاحظة تدبّر شخصية داخل التفسير.",
-            "• تقدم القراءة والملاحظات في الحديث: متابعة ما قرأته في الأربعين النووية وكتب رياض الصالحين، مع زر «تمت القراءة ✓» وملاحظة شخصية داخل قارئ الحديث.",
-            "• تنبيهات مرنة للعدّاد: شرائح متعددة (٦٠ · ٣٠ · ١٤ · ٧ · ٣ · ١ يوم · عند الوصول) مع إمكانية إضافة أي عدد أيام مخصص.",
-            "• النسخ الاحتياطي والاستعادة بضغطة واحدة (⚙): حفظ أو مشاركة ملف بياناتك بالكامل واستعادته بسهولة في أي وقت."
+            "• نظام السلاسل والإحصائيات (🔥) لكل قسم: تتبع تلقائي للقرآن، الصلوات الخمس (٥/٥)، الأذكار والمسبحة، الحديث والسنّة، وسلسلة ميعاد الشاملة.",
+            "• يوم راحة تلقائي كل أسبوع (🛡): يحمي سلسلتك الطويلة إذا فاتك يوم واحد بدون أن تتصفر، مع حفظ أطول سلسلة دائماً.",
+            "• لوحة إحصائيات غنية لكل قسم: اضغط على شارة 🔥 لعرض السلسلة الحالية والأفضل، شبكة آخر ٣٠ يوماً، الإجماليات، ومشاركة «بطاقة الإنجاز» كصورة أنيقة.",
+            "• شارة 🔥 هادئة على ويدجت ورد القرآن ونظرة اليوم + تذكير اختياري لحماية السلسلة الساعة ١٠:٣٠ مساءً (مع زر تجربة فورية).",
+            "• جميع السلاسل والإحصائيات محفوظة بالكامل ضمن النسخ الاحتياطي والاستعادة (⚙)."
         )
     } else {
         listOf(
-            "• Notification Polish & Quick Actions: balanced IBM Plex Sans Arabic sizing, removed duplicate One UI icon, fixed BiDi wrapping, and added Copy & Save ★ buttons right inside Daily Ayah & Hadith alerts.",
-            "• Single Moving Wird Ribbon & Ayah Notes: placing فاصل الورد on a new Mushaf page automatically moves it off the old page, keeping Starred Ayahs separate, plus personal reflection notes inside Tafsir.",
-            "• Hadith Reading Progress & Notes: track progress across 40 Nawawi and all 20 Riyad as-Salihin chapters with a Mark Read ✓ toggle and personal reflection notes.",
-            "• Flexible Countdown Milestones: multi-select chips (60d, 30d, 14d, 7d, 3d, 1d, On arrival) + custom days input.",
-            "• 1-Tap Backup & Restore (⚙): export via Save File or Share Sheet and restore all Miad data anytime with preview & confirmation."
+            "• Streaks & Statistics (🔥) for Every Section: automatic tracking for Quran Wird, 5/5 Prayers, Adhkar & Tasbih, Hadith, and Overall Companion Streak.",
+            "• 1 Automatic Weekly Grace Day (🛡): protects long streaks from a single busy day while always preserving your Best Streak.",
+            "• Rich Per-Section Stats Sheet: tap any 🔥 pill to view Current/Best streak, 30-day activity grid, section totals, Overall Streak, and 1-tap Share Progress Card.",
+            "• Subtle 🔥 Widget Badges on Quran Wird & Today Glance widgets + opt-in 10:30 PM Streak-Saver nudge (with 1-tap Test button).",
+            "• Fully included in your 1-Tap JSON Backup & Restore (⚙)."
         )
     }
 

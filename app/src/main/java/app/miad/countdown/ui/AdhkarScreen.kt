@@ -138,7 +138,21 @@ fun AdhkarScreen(
                 .then(if (embeddedInHub) Modifier else Modifier.statusBarsPadding())
                 .navigationBarsPadding()
         ) {
-            // Calm top bar: Title badge + Edit
+            var showAdhkarStats by remember { mutableStateOf(false) }
+            val adhkarStreak = remember(tasbihCount, showAdhkarStats) {
+                app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+                    .computeSnapshot(app.miad.countdown.data.HabitTrack.ADHKAR).currentStreak
+            }
+            if (showAdhkarStats) {
+                StreakStatsSheetDialog(
+                    track = app.miad.countdown.data.HabitTrack.ADHKAR,
+                    config = config,
+                    accent = accent,
+                    onDismiss = { showAdhkarStats = false }
+                )
+            }
+
+            // Calm top bar: Title badge + Streak + Edit
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -161,19 +175,33 @@ fun AdhkarScreen(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenStudio()
-                        },
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = primaryText, modifier = Modifier.size(17.dp))
+                    StreakBadgePill(
+                        streakCount = adhkarStreak,
+                        config = config,
+                        accent = accent,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        primaryText = primaryText,
+                        onClick = { showAdhkarStats = true }
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, CircleShape)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenStudio()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = primaryText, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
 

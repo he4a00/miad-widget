@@ -53,8 +53,9 @@ data class DhikrItem(
 }
 
 class AdhkarRepository(context: Context) {
+    private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun readCategory(): DhikrCategory =
         DhikrCategory.fromId(prefs.getString(KEY_CATEGORY, DhikrCategory.MIXED.id))
@@ -81,7 +82,12 @@ class AdhkarRepository(context: Context) {
     fun readTasbihCount(): Int = prefs.getInt(KEY_TASBIH_COUNT, 0)
 
     fun saveTasbihCount(count: Int) {
-        prefs.edit().putInt(KEY_TASBIH_COUNT, count.coerceAtLeast(0)).apply()
+        val prev = readTasbihCount()
+        val next = count.coerceAtLeast(0)
+        prefs.edit().putInt(KEY_TASBIH_COUNT, next).apply()
+        if (next > prev) {
+            StreakStatsRepository.getInstance(appContext).incrementTasbihAllTime(next - prev)
+        }
     }
 
     fun readCustomAdhkar(): List<DhikrItem> {

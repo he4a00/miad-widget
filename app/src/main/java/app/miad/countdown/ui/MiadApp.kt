@@ -3104,6 +3104,7 @@ private fun AlertsPanel(
             CompanionAlertScheduler.KIND_QURAN_WIRD to (if (isArabic) "ورد القرآن" else "Quran Wird"),
             CompanionAlertScheduler.KIND_FRIDAY_KAHF to (if (isArabic) "سورة الكهف" else "Al-Kahf"),
             CompanionAlertScheduler.KIND_HADITH to (if (isArabic) "حديث اليوم" else "Hadith"),
+            CompanionAlertScheduler.KIND_STREAK_SAVER to (if (isArabic) "حماية السلسلة 🔥" else "Streak Saver 🔥"),
             app.miad.countdown.receiver.CompanionAlertReceiver.KIND_COUNTDOWN_TEST to (if (isArabic) "موعد العدّاد" else "Milestone")
         )
     }
@@ -3179,6 +3180,18 @@ private fun AlertsPanel(
         onCheckedChange = {
             if (it) ensurePermission()
             onPrayerConfigChange(prayerConfig.copy(livePrayerNotificationEnabled = it))
+        }
+    )
+    val streakStatsRepo = remember { app.miad.countdown.data.StreakStatsRepository.getInstance(context) }
+    var streakSaverEnabled by remember { mutableStateOf(streakStatsRepo.isStreakSaverEnabled()) }
+    ToggleRow(
+        title = if (isArabic) "تذكير حماية السلسلة (١٠:٣٠ م · فقط إذا لم تنجز اليوم)" else "Streak-Saver Nudge (10:30 PM · Only if unlogged)",
+        checked = streakSaverEnabled,
+        onCheckedChange = {
+            if (it) ensurePermission()
+            streakSaverEnabled = it
+            streakStatsRepo.setStreakSaverEnabled(it)
+            CompanionAlertScheduler.rescheduleAll(context)
         }
     )
 

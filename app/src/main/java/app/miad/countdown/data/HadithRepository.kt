@@ -249,6 +249,9 @@ class HadithRepository private constructor(private val appContext: Context) {
             true
         }
         prefs.edit().putStringSet(KEY_READ_IDS, current.map { it.toString() }.toSet()).apply()
+        if (nowRead) {
+            StreakStatsRepository.getInstance(appContext).recordActivity(HabitTrack.HADITH)
+        }
         return nowRead
     }
 

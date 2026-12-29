@@ -1,5 +1,10 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v20.0.0 (2026-12-28) — Streaks & Statistics (`السلاسل والإحصائيات`) Across All Sections
+- **Offline Streaks & Statistics Engine (5 Tracks):** Automatically tracks **Quran Wird**, **5/5 Daily Prayers**, **Adhkar & Tasbih**, **Hadith & Sunnah**, and your unified **Overall Companion Streak**, with **1 automatic weekly Grace Day (`يوم راحة`)** per track so a single busy day never wipes out a long streak — and full inclusion in **1-Tap JSON Backup & Restore**.
+- **Clean Inline `🔥` Pill + Rich Per-Section Stats Sheet:** Every section header features a compact `🔥` streak pill that opens a dedicated Stats Sheet with Hero Streak (Current · Best · Grace Day status), a **30-day activity grid**, tailored **2×2 section totals**, the **Overall Companion Streak** overview, and a 1-tap **Share Progress Card** (IBM Plex Sans Arabic PNG).
+- **Home-Screen Widget `🔥` Badges & Opt-In Streak-Saver Nudge:** Subtle `🔥` streak badges appear on the **Quran Wird (`4×2`)** and **Today Glance (`4×2`)** widgets when active, plus an optional **10:30 PM Streak-Saver reminder** (and 1-tap Test button) that only fires if your streak is `≥ 2` days and you haven't logged today.
+
 ## v19.0.0 (2026-12-28) — Notification Polish & Quick Actions, Moving Wird Ribbon, Hadith/Ayah Notes, Custom Milestones & 1-Tap Backup
 - **Notification Polish & Quick Actions:** Removed the duplicate right-hand One UI icon for full text width, tuned IBM Plex Sans Arabic to the sweet-spot size (`16.5sp` / `14.2sp`), fixed Arabic/number BiDi line wrapping, and added **`نسخ` (Copy)** and **`حفظ ★` (Save to Favorites)** action buttons directly inside Daily Hadith & Daily Ayah notifications.
 - **Single Moving `فاصل الورد` Ribbon + Separate Starred Ayahs & Notes:** Tapping the crimson ribbon on a new Mushaf page automatically moves `فاصل الورد` off the previous page (just like a physical Mushaf), while Starred Ayahs stay separate — plus a quiet personal reflection note (`ملاحظة / تدبّر`) inside Tafsir Al-Muyassar.

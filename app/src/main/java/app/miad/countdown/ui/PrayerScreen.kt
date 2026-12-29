@@ -268,7 +268,21 @@ fun PrayerScreen(
                 )
             }
 
-            // Minimal top bar: City pill + Qibla pill + Edit
+            var showPrayerStats by remember { mutableStateOf(false) }
+            val prayerStreak = remember(checkedPrayers, showPrayerStats) {
+                app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+                    .computeSnapshot(app.miad.countdown.data.HabitTrack.PRAYER).currentStreak
+            }
+            if (showPrayerStats) {
+                StreakStatsSheetDialog(
+                    track = app.miad.countdown.data.HabitTrack.PRAYER,
+                    config = config,
+                    accent = accent,
+                    onDismiss = { showPrayerStats = false }
+                )
+            }
+
+            // Minimal top bar: City pill + Streak + Qibla + Edit
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -295,8 +309,17 @@ fun PrayerScreen(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    StreakBadgePill(
+                        streakCount = prayerStreak,
+                        config = config,
+                        accent = accent,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        primaryText = primaryText,
+                        onClick = { showPrayerStats = true }
+                    )
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(100.dp))
@@ -306,7 +329,7 @@ fun PrayerScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showQiblaSheet = true
                             }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {

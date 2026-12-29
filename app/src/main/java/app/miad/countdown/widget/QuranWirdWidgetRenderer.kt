@@ -80,12 +80,17 @@ object QuranWirdWidgetRenderer {
             }
         )
 
-        // Completion status badge on opposite side
+        // Completion status + subtle 🔥 streak badge on opposite side
+        val quranStreak = app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+            .computeSnapshot(app.miad.countdown.data.HabitTrack.QURAN).currentStreak
+        val streakSuffix = if (quranStreak >= 1) {
+            " · 🔥${CountdownCalculator.applyNumeralStyle(quranStreak.toString(), config.numeralStyle)}"
+        } else ""
         val statusText = if (doneToday) {
-            if (isAr) "تم اليوم ✓" else "Done ✓"
+            (if (isAr) "تم اليوم ✓" else "Done ✓") + streakSuffix
         } else {
             val pctStr = CountdownCalculator.applyNumeralStyle("${(pct * 100).toInt()}%", config.numeralStyle)
-            pctStr
+            pctStr + streakSuffix
         }
         canvas.drawText(
             statusText,

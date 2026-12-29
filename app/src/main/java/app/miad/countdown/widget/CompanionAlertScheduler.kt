@@ -25,6 +25,7 @@ object CompanionAlertScheduler {
     const val KIND_FRIDAY_KAHF = "friday_kahf"
     const val KIND_FASTING = "sunnah_fasting"
     const val KIND_HADITH = "daily_hadith"
+    const val KIND_STREAK_SAVER = "streak_saver"
     const val ACTION_STOP_ADHAN = "app.miad.countdown.ACTION_STOP_ADHAN"
 
     private const val REQ_MORNING = 7101
@@ -36,6 +37,7 @@ object CompanionAlertScheduler {
     private const val REQ_FRIDAY_KAHF = 7402
     private const val REQ_FASTING = 7410
     private const val REQ_HADITH = 7420
+    private const val REQ_STREAK_SAVER = 7430
 
     fun rescheduleAll(context: Context) {
         val prayerConfig = PrayerRepository.getInstance(context).readConfig()
@@ -199,6 +201,23 @@ object CompanionAlertScheduler {
             scheduleOneShot(context, REQ_HADITH, cal.timeInMillis, KIND_HADITH, null)
         } else {
             cancelAlarm(context, REQ_HADITH)
+        }
+
+        // 8. Gentle Late-Evening Streak-Saver Nudge (10:30 PM — opt-in, fires only if streak >= 2 & unlogged today)
+        if (app.miad.countdown.data.StreakStatsRepository.getInstance(context).isStreakSaverEnabled()) {
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = now
+                set(Calendar.HOUR_OF_DAY, 22)
+                set(Calendar.MINUTE, 30)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now + 30_000L) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+            scheduleOneShot(context, REQ_STREAK_SAVER, cal.timeInMillis, KIND_STREAK_SAVER, null)
+        } else {
+            cancelAlarm(context, REQ_STREAK_SAVER)
         }
     }
 

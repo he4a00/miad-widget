@@ -313,7 +313,27 @@ fun HadithScreen(
                 .then(if (embeddedInHub) Modifier else Modifier.statusBarsPadding())
                 .navigationBarsPadding()
         ) {
-            // Clean top bar: Bell (Daily Hadith Alert) + Edit (Hadith Studio)
+            var showHadithStats by remember { mutableStateOf(false) }
+            val hadithStreak = remember(readIds, readerHadith, showHadithStats) {
+                app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+                    .computeSnapshot(app.miad.countdown.data.HabitTrack.HADITH).currentStreak
+            }
+            LaunchedEffect(readerHadith?.id) {
+                if (readerHadith != null) {
+                    app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+                        .recordActivity(app.miad.countdown.data.HabitTrack.HADITH)
+                }
+            }
+            if (showHadithStats) {
+                StreakStatsSheetDialog(
+                    track = app.miad.countdown.data.HabitTrack.HADITH,
+                    config = config,
+                    accent = accent,
+                    onDismiss = { showHadithStats = false }
+                )
+            }
+
+            // Clean top bar: Bell (Daily Hadith Alert) + Streak + Edit (Hadith Studio)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -341,24 +361,38 @@ fun HadithScreen(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenStudio()
-                        },
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        Icons.Rounded.Edit,
-                        contentDescription = "Hadith Studio",
-                        tint = primaryText,
-                        modifier = Modifier.size(17.dp)
+                    StreakBadgePill(
+                        streakCount = hadithStreak,
+                        config = config,
+                        accent = accent,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        primaryText = primaryText,
+                        onClick = { showHadithStats = true }
                     )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, CircleShape)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenStudio()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = "Hadith Studio",
+                            tint = primaryText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 
