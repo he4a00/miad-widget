@@ -1,7 +1,7 @@
 {
-  "versionCode": 35,
-  "versionName": "21.1.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v21.1.0.apk",
-  "notesAr": "• التقويم الهجري: توضيح الأيام التي بها مناسبات إسلامية (إطار وخلفية ذهبية)، مواعيد ميعاد الشخصية (إطار وخلفية زرقاء سماوية)، والأيام البيض (إطار وخلفية خضراء).\n• تكبير خلايا الأيام ونقاط المؤشرات لتكون واضحة وسهلة الملاحظة.\n• إضافة قائمة «مناسبات ومواعيد هذا الشهر» أسفل التقويم للوصول السريع لأي مناسبة أو موعد بضغطة واحدة.",
-  "notesEn": "• Hijri Calendar: Distinct tinted cards & colored borders for Islamic occasions (Gold), personal Miad countdowns (Sky Blue), and White Days 13–15 (Emerald).\n• Taller day cells (52dp) with larger 6dp indicator dots that are clearly visible at a glance.\n• Added a tappable \"Highlights This Month\" list below the calendar to jump directly to any occasion or Miad event."
+  "versionCode": 36,
+  "versionName": "22.0.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v22.0.0.apk",
+  "notesAr": "• قسم جديد بالكامل «صحتي 💧»: متابعة شرب الماء بزيادة ذكية في الطقس الحار وتوافق تلقائي مع رمضان (المغرب ← الفجر)، عدّاد خطوات تلقائي بدون استهلاك بطارية، وحاسبة دورات النوم الـ 90 دقيقة مع عدّاد آخر موعد للكافيين.\n• تنظيم الشريط السفلي (5 أيقونات): دمج «القرآن | الأذكار | الحديث» داخل تبويب «العبادة» بشريط علوي أنيق لإفساح مكان مخصص لقسم «صحتي».\n• ويدجت «صحتي 4×2» الجديدة: زر +250 مل مباشر من الشاشة الرئيسية مع حلقة الماء وشريط الخطوات وحالة الكافيين/النوم.\n• سلسلة «صحتي 🔥» السادسة + تنبيهات ذكية اختيارية للماء والاستعداد للنوم (مع أزرار تجربة فورية) + النسخ الاحتياطي الشامل.",
+  "notesEn": "• Brand-New 'My Health' Tab (صحتي 💧): Hydration tracker with hot-weather boost & automatic Ramadan Maghrib→Fajr sync, zero-drain hardware step counter + walk log, 90-minute sleep cycle calculator, and live Caffeine Cutoff countdown.\n• Cleaner 5-Icon Dock & Unified Worship Hub: Grouped Quran | Adhkar | Hadith under a sleek 3-pill Worship tab so Health gets its own dedicated icon.\n• New 4×2 Health Home-Screen Widget: Live hydration ring, 1-tap +250ml button right on your home screen, steps bar, and caffeine/bedtime line.\n• 6th Streak Track (Health 🔥), opt-in smart Hydration & Bedtime Wind-Down alerts (with Test buttons), and full JSON Backup & Restore support."
 }
