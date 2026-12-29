@@ -47,7 +47,8 @@ object MiadBackupManager {
         "miad_hadith_prefs",
         "miad_personalization_prefs",
         "miad_daily_intention_prefs",
-        "miad_streaks_stats_prefs"
+        "miad_streaks_stats_prefs",
+        "miad_ramadan_prefs"
     )
 
     fun defaultBackupFileName(): String {

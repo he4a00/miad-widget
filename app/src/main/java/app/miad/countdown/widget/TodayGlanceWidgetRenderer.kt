@@ -216,14 +216,45 @@ object TodayGlanceWidgetRenderer {
             if (isArabic) "صلاة $nextName بعد $remStr · $nextTime" else "$nextName in $remStr · $nextTime"
         }
 
+        // Compact 1-tap Prayer Check-In pill on physical left of middle row (matches glance_prayer_checkin_zone)
+        val checkedToday = app.miad.countdown.data.PrayerRepository.getInstance(context).readCheckedPrayersToday()
+        val chkCount = checkedToday.size.coerceIn(0, 5)
+        val chkLabel = "✓ ${CountdownCalculator.applyNumeralStyle("$chkCount/5", config.numeralStyle)}"
+        val chkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tfSemiBold
+            textSize = 10.5f * d
+            color = if (chkCount >= 5) Color.parseColor("#4ADE80") else accent
+            textAlign = Paint.Align.CENTER
+        }
+        val chkW = (chkPaint.measureText(chkLabel) + 16f * d).coerceAtLeast(48f * d)
+        val chkH = 22f * d
+        val chkTop = midY - 12f * d
+        val chkRect = RectF(padH, chkTop, padH + chkW, chkTop + chkH)
+        canvas.drawRoundRect(
+            chkRect, chkH / 2f, chkH / 2f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (chkCount >= 5) Color.argb(46, 74, 222, 128) else ThemeArtworkRenderer.withAlpha(accent, 32)
+            }
+        )
+        canvas.drawRoundRect(
+            chkRect, chkH / 2f, chkH / 2f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.85f * d
+                color = if (chkCount >= 5) Color.argb(130, 74, 222, 128) else ThemeArtworkRenderer.withAlpha(accent, 95)
+            }
+        )
+        canvas.drawText(chkLabel, chkRect.centerX(), chkRect.centerY() + 3.6f * d, chkPaint)
+
+        val prayerMaxW = (safeW - padH * 2f - chkW - 10f * d).coerceAtLeast(80f * d)
         val prayerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold
             color = palette.primaryText
-            textSize = 14f * d
+            textSize = 13.5f * d
             textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         }
-        val midX = if (isArabic) safeW - padH else padH
-        val ellipPrayer = TextUtils.ellipsize(prayerHeadline, prayerPaint, safeW - padH * 2f, TextUtils.TruncateAt.END).toString()
+        val midX = if (isArabic) safeW - padH else chkRect.right + 10f * d
+        val ellipPrayer = TextUtils.ellipsize(prayerHeadline, prayerPaint, prayerMaxW, TextUtils.TruncateAt.END).toString()
         canvas.drawText(ellipPrayer, midX, midY, prayerPaint)
 
         val hijriStr = CountdownCalculator.applyNumeralStyle(
@@ -236,7 +267,7 @@ object TodayGlanceWidgetRenderer {
             textSize = 10.5f * d
             textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         }
-        val ellipHijri = TextUtils.ellipsize(hijriStr, hijriPaint, safeW - padH * 2f, TextUtils.TruncateAt.END).toString()
+        val ellipHijri = TextUtils.ellipsize(hijriStr, hijriPaint, prayerMaxW, TextUtils.TruncateAt.END).toString()
         canvas.drawText(ellipHijri, midX, midY + 15.5f * d, hijriPaint)
 
         // Subtle divider line above Dhikr

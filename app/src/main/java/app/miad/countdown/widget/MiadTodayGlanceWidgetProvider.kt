@@ -64,11 +64,28 @@ class MiadTodayGlanceWidgetProvider : AppWidgetProvider() {
                 MiadWidgetProvider.updateAllWidgets(context)
                 MiadAdhkarWidgetProvider.updateAllWidgets(context)
             }
+            ACTION_PRAYER_CHECKIN -> {
+                val pRepo = app.miad.countdown.data.PrayerRepository.getInstance(context)
+                val checked = pRepo.readCheckedPrayersToday()
+                val now = System.currentTimeMillis()
+                val sched = app.miad.countdown.data.PrayerEngine.computeForContext(context, now)
+                val obligatory = app.miad.countdown.data.PrayerName.entries.filter { it.isObligatory }
+                // Pick the most recent passed unchecked prayer, or the first unchecked obligatory prayer today
+                val passedUnchecked = sched.entries
+                    .filter { it.name.isObligatory && it.epochMillis <= now && !checked.contains(it.name) }
+                    .lastOrNull()?.name
+                val target = passedUnchecked ?: obligatory.firstOrNull { !checked.contains(it) }
+                if (target != null) {
+                    pRepo.togglePrayerCheckedToday(target)
+                }
+                updateAllWidgets(context)
+            }
         }
     }
 
     companion object {
         const val ACTION_SHUFFLE = "app.miad.countdown.ACTION_GLANCE_SHUFFLE"
+        const val ACTION_PRAYER_CHECKIN = "app.miad.countdown.ACTION_GLANCE_PRAYER_CHECKIN"
 
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -123,7 +140,19 @@ class MiadTodayGlanceWidgetProvider : AppWidgetProvider() {
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.glance_widget_root, openPi)
+            views.setOnClickPendingIntent(R.id.glance_top_open_zone, openPi)
+            views.setOnClickPendingIntent(R.id.glance_mid_open_zone, openPi)
+
+            val checkInIntent = Intent(context, MiadTodayGlanceWidgetProvider::class.java).apply {
+                action = ACTION_PRAYER_CHECKIN
+            }
+            val checkInPi = PendingIntent.getBroadcast(
+                context,
+                6550 + appWidgetId,
+                checkInIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.glance_prayer_checkin_zone, checkInPi)
 
             val shuffleIntent = Intent(context, MiadTodayGlanceWidgetProvider::class.java).apply {
                 action = ACTION_SHUFFLE

@@ -1,5 +1,11 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v21.0.0 (2026-12-28) — Interactive Hijri Calendar, Ramadan Companion Mode, 1-Tap Widget Prayer Check-In & Ramadan Gold Theme
+- **Interactive Hijri & Gregorian Monthly Calendar:** Tap the Hijri date on either the **Prayer** or **Focus** screen to open a full monthly Hijri + Gregorian calendar showing **White Days (`١٣–١٥` هـ)**, **Mon/Thu Sunnah fasting**, **Islamic occasions**, and **your personal Miad countdown events** with zero extra clutter.
+- **Ramadan Companion Mode (`وضع رمضان 🌙`):** Auto-activates during Ramadan (respecting your Hijri offset `-2..+2`) + an anytime **"معاينة وضع رمضان"** preview toggle in Global Settings (`⚙`), featuring a live **Iftar/Suhoor countdown**, daily **Taraweeh/Qiyam** check-in, **30-Juz Ramadan Khatma** checklist, and **Last 10 Nights (`العشر الأواخر`)** tracker (all synced to your 1-Tap JSON Backup).
+- **1-Tap Home-Screen Prayer Check-In (`✓ X/5`):** Added a quiet clickable check-in pill right on the **Today Glance (`4×2`)** home-screen widget to log your current prayer and update your `5/5` & `🔥` streak live without opening the app.
+- **New `رمضان الذهبي` (Ramadan Gold) Theme + Refined `ألوان الخلفية` (Material You) Theme:** Selectable in Studio Themes across all 6 widgets and every screen.
+
 ## v20.0.0 (2026-12-28) — Streaks & Statistics (`السلاسل والإحصائيات`) Across All Sections
 - **Offline Streaks & Statistics Engine (5 Tracks):** Automatically tracks **Quran Wird**, **5/5 Daily Prayers**, **Adhkar & Tasbih**, **Hadith & Sunnah**, and your unified **Overall Companion Streak**, with **1 automatic weekly Grace Day (`يوم راحة`)** per track so a single busy day never wipes out a long streak — and full inclusion in **1-Tap JSON Backup & Restore**.
 - **Clean Inline `🔥` Pill + Rich Per-Section Stats Sheet:** Every section header features a compact `🔥` streak pill that opens a dedicated Stats Sheet with Hero Streak (Current · Best · Grace Day status), a **30-day activity grid**, tailored **2×2 section totals**, the **Overall Companion Streak** overview, and a 1-tap **Share Progress Card** (IBM Plex Sans Arabic PNG).

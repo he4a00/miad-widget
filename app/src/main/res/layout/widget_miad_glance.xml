@@ -11,12 +11,48 @@
         android:scaleType="fitXY"
         android:contentDescription="@string/glance_widget_name" />
 
-    <!-- Bottom interactive Dhikr shuffle zone -->
-    <FrameLayout
-        android:id="@+id/glance_dhikr_tap_zone"
+    <!-- Clean 3-band interactive tap zones: Top opens app, Mid-left checks in prayer (✓), Bottom shuffles Dhikr -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="34dp"
-        android:layout_gravity="bottom"
-        android:contentDescription="@string/shuffle_dhikr" />
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/glance_top_open_zone"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:contentDescription="@string/glance_widget_name" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layoutDirection="ltr"
+            android:orientation="horizontal"
+            android:weightSum="1">
+
+            <FrameLayout
+                android:id="@+id/glance_prayer_checkin_zone"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="0.30"
+                android:contentDescription="@string/glance_widget_name" />
+
+            <FrameLayout
+                android:id="@+id/glance_mid_open_zone"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="0.70"
+                android:contentDescription="@string/glance_widget_name" />
+
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/glance_dhikr_tap_zone"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:contentDescription="@string/shuffle_dhikr" />
+
+    </LinearLayout>
 
 </FrameLayout>

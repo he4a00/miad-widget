@@ -210,9 +210,26 @@ enum class WidgetTheme(
         categoryAr = "فاتح",
         categoryEn = "Light"
     ),
+    RAMADAN_GOLD(
+        id = "ramadan_gold",
+        labelAr = "رمضان الذهبي",
+        labelEn = "Ramadan Gold",
+        bgTop = Color.parseColor("#0A1526"),
+        bgBottom = Color.parseColor("#060D1A"),
+        borderTop = Color.parseColor("#55F5C86B"),
+        borderBottom = Color.parseColor("#1CF5C86B"),
+        primaryText = Color.parseColor("#FDF6E3"),
+        secondaryText = Color.parseColor("#D4C198"),
+        defaultAccent = Color.parseColor("#F5C86B"),
+        trackColor = Color.parseColor("#33F5C86B"),
+        motifColor = Color.parseColor("#F5C86B"),
+        isLight = false,
+        categoryAr = "موسمي",
+        categoryEn = "Seasonal"
+    ),
     DYNAMIC_WALLPAPER(
         id = "dynamic",
-        labelAr = "ألوان جهازك",
+        labelAr = "ألوان الخلفية",
         labelEn = "Material You",
         bgTop = Color.parseColor("#161922"),
         bgBottom = Color.parseColor("#0F1118"),

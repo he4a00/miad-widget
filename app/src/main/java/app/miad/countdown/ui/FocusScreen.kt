@@ -206,6 +206,17 @@ fun FocusScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+            var showHijriCalendar by remember { mutableStateOf(false) }
+            if (showHijriCalendar) {
+                val pOffset = remember { app.miad.countdown.data.PrayerRepository.getInstance(context).readConfig().hijriOffsetDays }
+                HijriCalendarDialog(
+                    config = effectiveConfig,
+                    hijriOffsetDays = pOffset,
+                    accent = accent,
+                    onDismiss = { showHijriCalendar = false }
+                )
+            }
+
             // Calm, uncluttered top bar (Hijri date badge + Desk / Share / Edit)
             Row(
                 modifier = Modifier
@@ -220,6 +231,10 @@ fun FocusScreen(
                             .clip(RoundedCornerShape(100.dp))
                             .background(pillBg)
                             .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showHijriCalendar = true
+                            }
                             .padding(horizontal = 13.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

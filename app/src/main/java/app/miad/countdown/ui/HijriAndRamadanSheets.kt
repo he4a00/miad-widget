@@ -1,0 +1,680 @@
+package app.miad.countdown.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.miad.countdown.data.CountdownCalculator
+import app.miad.countdown.data.CountdownEventsRepository
+import app.miad.countdown.data.HijriCalendarHelper
+import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.data.PrayerName
+import app.miad.countdown.data.PrayerSchedule
+import app.miad.countdown.data.RamadanRepository
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Interactive Hijri + Gregorian Monthly Calendar Sheet showing White Days (13-15),
+ * Monday/Thursday Sunnah fasting, Islamic occasions, and personal Miad countdown events.
+ */
+@Composable
+fun HijriCalendarDialog(
+    config: MiadConfig,
+    hijriOffsetDays: Int,
+    accent: Color,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val isArabic = config.isArabic
+    val todayTriple = remember(hijriOffsetDays) {
+        HijriCalendarHelper.currentHijriYearMonthDay(System.currentTimeMillis(), hijriOffsetDays)
+    }
+
+    var viewYear by remember { mutableIntStateOf(todayTriple.first) }
+    var viewMonth0 by remember { mutableIntStateOf(todayTriple.second) }
+
+    val grid = remember(viewYear, viewMonth0, hijriOffsetDays) {
+        HijriCalendarHelper.buildHijriMonthGrid(viewYear, viewMonth0, hijriOffsetDays)
+    }
+
+    // Map personal Miad countdown events by yyyy-MM-dd
+    val miadEventMap = remember(config.targetEpochMillis) {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val events = CountdownEventsRepository.getInstance(context).readEvents(config)
+        val map = LinkedHashMap<String, MutableList<String>>()
+        events.forEach { ev ->
+            val key = fmt.format(Date(ev.targetEpochMillis))
+            map.getOrPut(key) { mutableListOf() }.add(ev.title)
+        }
+        map
+    }
+
+    var selectedDay by remember(viewYear, viewMonth0) {
+        mutableStateOf(grid.days.firstOrNull { it.isToday } ?: grid.days.firstOrNull())
+    }
+
+    fun fmtNum(n: Int): String = CountdownCalculator.applyNumeralStyle(n.toString(), config.numeralStyle)
+
+    fun dayKey(cell: HijriCalendarHelper.HijriDayCell): String =
+        String.format(Locale.US, "%04d-%02d-%02d", cell.gregYear, cell.gregMonth0 + 1, cell.gregDay)
+
+    val dayHeaders = if (isArabic) {
+        listOf("س", "ح", "ن", "ث", "ر", "خ", "ج")
+    } else {
+        listOf("Sa", "Su", "Mo", "Tu", "We", "Th", "Fr")
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = 680.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xFF10141F))
+                .border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(26.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isArabic) "التقويم الهجري والمناسبات" else "Hijri & Islamic Calendar",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFFF8F1E3)
+                    )
+                    Text(
+                        text = "${HijriCalendarHelper.monthName(viewMonth0, isArabic)} ${fmtNum(viewYear)} ${if (isArabic) "هـ" else "AH"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (viewYear != todayTriple.first || viewMonth0 != todayTriple.second) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(accent.copy(alpha = 0.18f))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewYear = todayTriple.first
+                                    viewMonth0 = todayTriple.second
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "اليوم" else "Today",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = accent
+                            )
+                        }
+                    }
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(22.dp).clickable(onClick = onDismiss)
+                    )
+                }
+            }
+
+            // Month navigation row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val (ny, nm) = HijriCalendarHelper.shiftHijriMonth(viewYear, viewMonth0, -1)
+                            viewYear = ny
+                            viewMonth0 = nm
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (isArabic) Icons.Rounded.ChevronRight else Icons.Rounded.ChevronLeft,
+                        contentDescription = "Previous Month",
+                        tint = Color(0xFFF8F1E3),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // Corresponding Gregorian span
+                val gregSpan = remember(grid, isArabic) {
+                    val f = grid.days.firstOrNull()
+                    val l = grid.days.lastOrNull()
+                    if (f != null && l != null) {
+                        val fmt = SimpleDateFormat("MMM yyyy", if (isArabic) Locale("ar") else Locale.US)
+                        val a = fmt.format(Date(f.epochMillis))
+                        val b = fmt.format(Date(l.epochMillis))
+                        if (a == b) a else "$a – $b"
+                    } else ""
+                }
+                Text(
+                    text = gregSpan,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF94A3B8)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val (ny, nm) = HijriCalendarHelper.shiftHijriMonth(viewYear, viewMonth0, 1)
+                            viewYear = ny
+                            viewMonth0 = nm
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (isArabic) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
+                        contentDescription = "Next Month",
+                        tint = Color(0xFFF8F1E3),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Weekday headers
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                dayHeaders.forEach { h ->
+                    Text(
+                        text = h,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFF94A3B8),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // 7-column calendar cells
+            val totalCells = grid.leadingEmptySlots + grid.days.size
+            val rows = (totalCells + 6) / 7
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (r in 0 until rows) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        for (c in 0 until 7) {
+                            val idx = r * 7 + c - grid.leadingEmptySlots
+                            val cell = grid.days.getOrNull(idx)
+                            if (cell == null) {
+                                Box(modifier = Modifier.weight(1f).aspectRatio(0.95f))
+                            } else {
+                                val isSelected = selectedDay?.hijriDay == cell.hijriDay
+                                val hasMiadEvent = miadEventMap.containsKey(dayKey(cell))
+                                val hasOccasion = cell.occasionAr != null
+                                val hasFasting = cell.isWhiteDay || cell.isSunnahMonThu
+                                val cellBg = when {
+                                    isSelected -> accent.copy(alpha = 0.28f)
+                                    cell.isToday -> Color.White.copy(alpha = 0.12f)
+                                    hasOccasion -> Color(0x22F5C86B)
+                                    else -> Color.White.copy(alpha = 0.03f)
+                                }
+                                val cellBorder = when {
+                                    isSelected -> accent
+                                    cell.isToday -> Color.White.copy(alpha = 0.45f)
+                                    else -> Color.Transparent
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(0.92f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(cellBg)
+                                        .border(1.dp, cellBorder, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            selectedDay = cell
+                                        }
+                                        .padding(vertical = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = fmtNum(cell.hijriDay),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (cell.isToday || isSelected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (cell.isToday || isSelected) Color(0xFFF8F1E3) else Color(0xFFE2E8F0)
+                                    )
+                                    Text(
+                                        text = fmtNum(cell.gregDay),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        color = Color(0xFF94A3B8)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        if (hasOccasion) {
+                                            Box(Modifier.size(4.dp).clip(CircleShape).background(Color(0xFFF5C86B)))
+                                        }
+                                        if (hasFasting) {
+                                            Box(Modifier.size(4.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
+                                        }
+                                        if (hasMiadEvent) {
+                                            Box(Modifier.size(4.dp).clip(CircleShape).background(Color(0xFF60A5FA)))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Legend row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LegendDot(Color(0xFFF5C86B), if (isArabic) "مناسبة" else "Occasion")
+                LegendDot(Color(0xFF4ADE80), if (isArabic) "صيام سنّة" else "Sunnah Fast")
+                LegendDot(Color(0xFF60A5FA), if (isArabic) "موعد ميعاد" else "Miad Event")
+            }
+
+            // Selected Day Details Card
+            val sel = selectedDay
+            if (sel != null) {
+                val gregFmt = SimpleDateFormat("EEEE، d MMMM yyyy", if (isArabic) Locale("ar") else Locale.US)
+                val gregStr = CountdownCalculator.applyNumeralStyle(gregFmt.format(Date(sel.epochMillis)), config.numeralStyle)
+                val hijriStr = "${fmtNum(sel.hijriDay)} ${HijriCalendarHelper.monthName(sel.hijriMonth0, isArabic)} ${fmtNum(sel.hijriYear)} ${if (isArabic) "هـ" else "AH"}"
+                val evTitles = miadEventMap[dayKey(sel)].orEmpty()
+                val occasion = if (isArabic) sel.occasionAr else sel.occasionEn
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.05f))
+                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = hijriStr,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = accent
+                    )
+                    Text(
+                        text = gregStr,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFCBD5E1)
+                    )
+                    if (!occasion.isNullOrBlank()) {
+                        Text(
+                            text = "★ $occasion",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFFF5C86B)
+                        )
+                    }
+                    if (sel.isWhiteDay || sel.isSunnahMonThu) {
+                        val fastLabel = buildList {
+                            if (sel.isWhiteDay) add(if (isArabic) "الأيام البيض" else "White Day")
+                            if (sel.isSunnahMonThu) add(if (isArabic) "صيام الاثنين/الخميس" else "Mon/Thu Sunnah Fast")
+                        }.joinToString(" · ")
+                        Text(
+                            text = "🌙 $fastLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF4ADE80)
+                        )
+                    }
+                    evTitles.forEach { ev ->
+                        Text(
+                            text = "⏳ ${if (isArabic) "موعدك:" else "Miad:"} $ev",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF60A5FA)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+    }
+}
+
+/**
+ * Ramadan Companion Sheet:
+ * - Live Iftar / Suhoor countdown
+ * - Daily Taraweeh / Qiyam check-in
+ * - 30-Juz Ramadan Khatma Checklist
+ * - Last 10 Nights (العشر الأواخر) tracker highlighting Odd Nights (21, 23, 25, 27, 29)
+ */
+@Composable
+fun RamadanCompanionDialog(
+    config: MiadConfig,
+    schedule: PrayerSchedule,
+    nowMillis: Long,
+    accent: Color,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val isArabic = config.isArabic
+    val repo = remember { RamadanRepository.getInstance(context) }
+
+    var doneJuz by remember { mutableStateOf(repo.readCompletedJuz()) }
+    var doneLast10 by remember { mutableStateOf(repo.readCompletedLast10Nights()) }
+    var taraweehDone by remember { mutableStateOf(repo.isTaraweehDoneToday()) }
+
+    fun fmt(n: Int): String = CountdownCalculator.applyNumeralStyle(n.toString(), config.numeralStyle)
+
+    val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis ?: nowMillis
+    val maghribMs = schedule.entryFor(PrayerName.MAGHRIB)?.epochMillis ?: nowMillis
+    val isFastingDaytime = nowMillis in fajrMs until maghribMs
+    val targetLabel = if (isFastingDaytime) {
+        if (isArabic) "المتبقي على الإفطار (المغرب)" else "Time Until Iftar (Maghrib)"
+    } else {
+        if (isArabic) "المتبقي على الإمساك (الفجر)" else "Time Until Suhoor Ends (Fajr)"
+    }
+    val targetMs = if (isFastingDaytime) {
+        maghribMs
+    } else {
+        if (nowMillis < fajrMs) fajrMs else fajrMs + 86_400_000L
+    }
+    val remSec = ((targetMs - nowMillis) / 1000L).coerceAtLeast(0L)
+    val rH = CountdownCalculator.formatDigits(remSec / 3600L, 2, config.numeralStyle)
+    val rM = CountdownCalculator.formatDigits((remSec % 3600L) / 60L, 2, config.numeralStyle)
+    val rS = CountdownCalculator.formatDigits(remSec % 60L, 2, config.numeralStyle)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = 680.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xFF0A1222))
+                .border(1.dp, Color(0x66F5C86B), RoundedCornerShape(26.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isArabic) "رفيق رمضان المبارك 🌙" else "Ramadan Companion 🌙",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFFFDF6E3)
+                    )
+                    Text(
+                        text = if (repo.isPreviewEnabled() && !HijriCalendarHelper.isRamadan()) {
+                            if (isArabic) "وضع المعاينة مفعّل" else "Preview Mode Active"
+                        } else {
+                            if (isArabic) "تقبّل الله طاعتكم" else "May Allah accept your fasting"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFF5C86B)
+                    )
+                }
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    tint = Color(0xFF94A3B8),
+                    modifier = Modifier.size(22.dp).clickable(onClick = onDismiss)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Live Iftar / Suhoor Countdown Hero
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0x1FF5C86B))
+                        .border(1.dp, Color(0x55F5C86B), RoundedCornerShape(20.dp))
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = targetLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFF5C86B)
+                    )
+                    Text(
+                        text = "$rH:$rM:$rS",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFFFDF6E3)
+                    )
+                }
+
+                // Daily Taraweeh / Qiyam Toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (taraweehDone) Color(0x224ADE80) else Color.White.copy(alpha = 0.05f))
+                        .border(
+                            1.dp,
+                            if (taraweehDone) Color(0x664ADE80) else Color.White.copy(alpha = 0.1f),
+                            RoundedCornerShape(16.dp)
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            taraweehDone = repo.toggleTaraweehToday()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) "صلاة التراويح والقيام اليوم" else "Today's Taraweeh & Qiyam",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFFFDF6E3)
+                    )
+                    Text(
+                        text = if (taraweehDone) (if (isArabic) "تم ✓" else "Done ✓") else (if (isArabic) "تسجيل" else "Log"),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (taraweehDone) Color(0xFF4ADE80) else Color(0xFFF5C86B)
+                    )
+                }
+
+                // 30-Juz Ramadan Khatma Checklist
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isArabic) "ختمة رمضان (٣٠ جزءاً)" else "Ramadan Khatma (30 Juz)",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFFDF6E3)
+                        )
+                        Text(
+                            text = "${fmt(doneJuz.size)} / ${fmt(30)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFF5C86B)
+                        )
+                    }
+                    (1..30).toList().chunked(6).forEach { row ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { juz ->
+                                val done = doneJuz.contains(juz)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (done) Color(0xFF4ADE80).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.06f))
+                                        .border(
+                                            1.dp,
+                                            if (done) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.1f),
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            repo.toggleJuzCompleted(juz)
+                                            doneJuz = repo.readCompletedJuz()
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = fmt(juz),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (done) Color(0xFF4ADE80) else Color(0xFFE2E8F0)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Last 10 Nights Tracker (Highlighting Odd Nights 21, 23, 25, 27, 29)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isArabic) "العشر الأواخر وليلة القدر ✨" else "Last 10 Nights ✨",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFFDF6E3)
+                        )
+                        Text(
+                            text = "${fmt(doneLast10.size)} / ${fmt(10)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFF5C86B)
+                        )
+                    }
+                    (21..30).toList().chunked(5).forEach { row ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { night ->
+                                val done = doneLast10.contains(night)
+                                val isOdd = night % 2 == 1
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            when {
+                                                done -> Color(0x33F5C86B)
+                                                isOdd -> Color(0x16F5C86B)
+                                                else -> Color.White.copy(alpha = 0.05f)
+                                            }
+                                        )
+                                        .border(
+                                            1.dp,
+                                            when {
+                                                done -> Color(0xFFF5C86B)
+                                                isOdd -> Color(0x55F5C86B)
+                                                else -> Color.White.copy(alpha = 0.1f)
+                                            },
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            repo.toggleLast10Night(night)
+                                            doneLast10 = repo.readCompletedLast10Nights()
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isOdd) "★${fmt(night)}" else fmt(night),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (done || isOdd) Color(0xFFF5C86B) else Color(0xFFE2E8F0)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

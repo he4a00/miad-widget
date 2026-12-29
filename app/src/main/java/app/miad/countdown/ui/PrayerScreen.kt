@@ -368,6 +368,30 @@ fun PrayerScreen(
                 }
             }
 
+            var showHijriCalendar by remember { mutableStateOf(false) }
+            var showRamadanSheet by remember { mutableStateOf(false) }
+            val ramadanRepo = remember { app.miad.countdown.data.RamadanRepository.getInstance(context) }
+            val ramadanActive = remember(prayerConfig.hijriOffsetDays, nowMillis / 60_000L, showRamadanSheet) {
+                ramadanRepo.isRamadanModeActive(prayerConfig.hijriOffsetDays, nowMillis)
+            }
+            if (showHijriCalendar) {
+                HijriCalendarDialog(
+                    config = config,
+                    hijriOffsetDays = prayerConfig.hijriOffsetDays,
+                    accent = accent,
+                    onDismiss = { showHijriCalendar = false }
+                )
+            }
+            if (showRamadanSheet) {
+                RamadanCompanionDialog(
+                    config = config,
+                    schedule = schedule,
+                    nowMillis = nowMillis,
+                    accent = accent,
+                    onDismiss = { showRamadanSheet = false }
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -385,12 +409,69 @@ fun PrayerScreen(
                 ) {
                     Text(
                         text = CountdownCalculator.applyNumeralStyle(
-                            if (isArabic) schedule.hijriDateAr else schedule.hijriDateEn,
+                            if (isArabic) "${schedule.hijriDateAr} ▾" else "${schedule.hijriDateEn} ▾",
                             config.numeralStyle
                         ),
                         style = MaterialTheme.typography.labelLarge,
-                        color = accent
+                        color = accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showHijriCalendar = true
+                            }
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
                     )
+
+                    if (ramadanActive) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val fajrMsCard = schedule.entryFor(PrayerName.FAJR)?.epochMillis ?: nowMillis
+                        val maghribMsCard = schedule.entryFor(PrayerName.MAGHRIB)?.epochMillis ?: nowMillis
+                        val isDayFast = nowMillis in fajrMsCard until maghribMsCard
+                        val rTargetMs = if (isDayFast) maghribMsCard else if (nowMillis < fajrMsCard) fajrMsCard else fajrMsCard + 86_400_000L
+                        val rSec = ((rTargetMs - nowMillis) / 1000L).coerceAtLeast(0L)
+                        val rH = CountdownCalculator.formatDigits(rSec / 3600L, 2, config.numeralStyle)
+                        val rM = CountdownCalculator.formatDigits((rSec % 3600L) / 60L, 2, config.numeralStyle)
+                        val juzDone = ramadanRepo.readCompletedJuz().size
+                        val juzStr = CountdownCalculator.applyNumeralStyle("$juzDone/30", config.numeralStyle)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0x22F5C86B))
+                                .border(1.dp, Color(0x55F5C86B), RoundedCornerShape(16.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showRamadanSheet = true
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = if (isDayFast) {
+                                        if (isArabic) "🌙 الإفطار بعد $rH:$rM" else "🌙 Iftar in $rH:$rM"
+                                    } else {
+                                        if (isArabic) "🌙 الإمساك بعد $rH:$rM" else "🌙 Suhoor ends in $rH:$rM"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = Color(0xFFF5C86B)
+                                )
+                                Text(
+                                    text = if (isArabic) "ختمة رمضان: $juzStr جزء · اضغط للفتح" else "Ramadan Khatma: $juzStr Juz · Tap to open",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = secondaryText
+                                )
+                            }
+                            Text(
+                                text = if (isArabic) "رفيق رمضان ›" else "Open ›",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFFF5C86B)
+                            )
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Sleek Living Sun/Prayer Arc floating over the sky

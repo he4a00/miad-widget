@@ -51,6 +51,132 @@ object HijriCalendarHelper {
         return "$day ${MONTHS_EN[monthIdx]} $year AH"
     }
 
+    fun isRamadan(epochMillis: Long = System.currentTimeMillis(), offsetDays: Int = 0): Boolean {
+        val cal = islamicCal(epochMillis, offsetDays)
+        return cal.get(IslamicCalendar.MONTH) == 8
+    }
+
+    fun currentHijriYearMonthDay(epochMillis: Long = System.currentTimeMillis(), offsetDays: Int = 0): Triple<Int, Int, Int> {
+        val cal = islamicCal(epochMillis, offsetDays)
+        return Triple(
+            cal.get(IslamicCalendar.YEAR),
+            cal.get(IslamicCalendar.MONTH).coerceIn(0, 11),
+            cal.get(IslamicCalendar.DAY_OF_MONTH)
+        )
+    }
+
+    fun monthName(month0: Int, isArabic: Boolean): String {
+        val idx = month0.coerceIn(0, 11)
+        return if (isArabic) MONTHS_AR[idx] else MONTHS_EN[idx]
+    }
+
+    fun occasionFor(month0: Int, day: Int, isArabic: Boolean): String? = when {
+        month0 == 0 && day == 1 -> if (isArabic) "رأس السنة الهجرية" else "Islamic New Year"
+        month0 == 0 && day == 10 -> if (isArabic) "يوم عاشوراء" else "Day of Ashura"
+        month0 == 6 && day == 27 -> if (isArabic) "ليلة الإسراء والمعراج" else "Isra & Mi'raj"
+        month0 == 7 && day == 15 -> if (isArabic) "ليلة النصف من شعبان" else "Mid-Sha'ban"
+        month0 == 8 && day == 1 -> if (isArabic) "أول أيام شهر رمضان 🌙" else "1st of Ramadan 🌙"
+        month0 == 8 && day in listOf(21, 23, 25, 27, 29) -> if (isArabic) "ليلة وترية · العشر الأواخر ✨" else "Odd Night · Last 10 Nights ✨"
+        month0 == 9 && day == 1 -> if (isArabic) "عيد الفطر المبارك ✨" else "Eid al-Fitr ✨"
+        month0 == 11 && day == 9 -> if (isArabic) "يوم عرفة 🕋" else "Day of Arafah 🕋"
+        month0 == 11 && day == 10 -> if (isArabic) "عيد الأضحى المبارك 🐑" else "Eid al-Adha 🐑"
+        else -> null
+    }
+
+    data class HijriDayCell(
+        val hijriYear: Int,
+        val hijriMonth0: Int,
+        val hijriDay: Int,
+        val gregYear: Int,
+        val gregMonth0: Int,
+        val gregDay: Int,
+        val epochMillis: Long,
+        val dayOfWeek: Int, // Calendar.SUNDAY..SATURDAY
+        val isToday: Boolean,
+        val isWhiteDay: Boolean,
+        val isSunnahMonThu: Boolean,
+        val occasionAr: String?,
+        val occasionEn: String?
+    )
+
+    data class HijriMonthGrid(
+        val hijriYear: Int,
+        val hijriMonth0: Int,
+        val leadingEmptySlots: Int, // 0 = Saturday start (Arabic standard) .. 6 = Friday
+        val days: List<HijriDayCell>
+    )
+
+    fun shiftHijriMonth(year: Int, month0: Int, deltaMonths: Int): Pair<Int, Int> {
+        val total = year * 12 + month0 + deltaMonths
+        val nextY = total / 12
+        val nextM = ((total % 12) + 12) % 12
+        return nextY to nextM
+    }
+
+    fun buildHijriMonthGrid(
+        hijriYear: Int,
+        hijriMonth0: Int,
+        offsetDays: Int = 0,
+        nowMillis: Long = System.currentTimeMillis()
+    ): HijriMonthGrid {
+        val todayTriple = currentHijriYearMonthDay(nowMillis, offsetDays)
+        val firstCal = IslamicCalendar().apply {
+            calculationType = IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
+            set(IslamicCalendar.YEAR, hijriYear)
+            set(IslamicCalendar.MONTH, hijriMonth0)
+            set(IslamicCalendar.DAY_OF_MONTH, 1)
+            set(IslamicCalendar.HOUR_OF_DAY, 12)
+            set(IslamicCalendar.MINUTE, 0)
+            set(IslamicCalendar.SECOND, 0)
+            set(IslamicCalendar.MILLISECOND, 0)
+        }
+        val daysInMonth = firstCal.getActualMaximum(IslamicCalendar.DAY_OF_MONTH).coerceIn(29, 30)
+        val shiftMs = offsetDays.coerceIn(-2, 2) * 86_400_000L
+
+        val cells = ArrayList<HijriDayCell>(daysInMonth)
+        var firstDow = Calendar.SATURDAY
+
+        for (d in 1..daysInMonth) {
+            val hc = (firstCal.clone() as IslamicCalendar).apply {
+                set(IslamicCalendar.DAY_OF_MONTH, d)
+            }
+            val gregEpoch = hc.timeInMillis - shiftMs
+            val greg = Calendar.getInstance().apply { timeInMillis = gregEpoch }
+            val dow = greg.get(Calendar.DAY_OF_WEEK)
+            if (d == 1) firstDow = dow
+            val isEidOrRamadan = (hijriMonth0 == 8) || (hijriMonth0 == 9 && d == 1) || (hijriMonth0 == 11 && d in 10..13)
+            cells.add(
+                HijriDayCell(
+                    hijriYear = hijriYear,
+                    hijriMonth0 = hijriMonth0,
+                    hijriDay = d,
+                    gregYear = greg.get(Calendar.YEAR),
+                    gregMonth0 = greg.get(Calendar.MONTH),
+                    gregDay = greg.get(Calendar.DAY_OF_MONTH),
+                    epochMillis = gregEpoch,
+                    dayOfWeek = dow,
+                    isToday = todayTriple.first == hijriYear && todayTriple.second == hijriMonth0 && todayTriple.third == d,
+                    isWhiteDay = !isEidOrRamadan && d in 13..15,
+                    isSunnahMonThu = !isEidOrRamadan && (dow == Calendar.MONDAY || dow == Calendar.THURSDAY),
+                    occasionAr = occasionFor(hijriMonth0, d, true),
+                    occasionEn = occasionFor(hijriMonth0, d, false)
+                )
+            )
+        }
+
+        // Saturday = 0, Sunday = 1, ..., Friday = 6
+        val leadingEmpty = when (firstDow) {
+            Calendar.SATURDAY -> 0
+            Calendar.SUNDAY -> 1
+            Calendar.MONDAY -> 2
+            Calendar.TUESDAY -> 3
+            Calendar.WEDNESDAY -> 4
+            Calendar.THURSDAY -> 5
+            else -> 6
+        }
+        return HijriMonthGrid(hijriYear, hijriMonth0, leadingEmpty, cells)
+    }
+
     /**
      * Checks whether TOMORROW is a recommended Sunnah fasting day (Monday, Thursday, or White Days 13/14/15).
      * Returns a gentle localized reason string, or null if tomorrow is not a fasting day.

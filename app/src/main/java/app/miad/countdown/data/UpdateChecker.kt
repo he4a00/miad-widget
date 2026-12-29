@@ -223,19 +223,19 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• نظام السلاسل والإحصائيات (🔥) لكل قسم: تتبع تلقائي للقرآن، الصلوات الخمس (٥/٥)، الأذكار والمسبحة، الحديث والسنّة، وسلسلة ميعاد الشاملة.",
-            "• يوم راحة تلقائي كل أسبوع (🛡): يحمي سلسلتك الطويلة إذا فاتك يوم واحد بدون أن تتصفر، مع حفظ أطول سلسلة دائماً.",
-            "• لوحة إحصائيات غنية لكل قسم: اضغط على شارة 🔥 لعرض السلسلة الحالية والأفضل، شبكة آخر ٣٠ يوماً، الإجماليات، ومشاركة «بطاقة الإنجاز» كصورة أنيقة.",
-            "• شارة 🔥 هادئة على ويدجت ورد القرآن ونظرة اليوم + تذكير اختياري لحماية السلسلة الساعة ١٠:٣٠ مساءً (مع زر تجربة فورية).",
-            "• جميع السلاسل والإحصائيات محفوظة بالكامل ضمن النسخ الاحتياطي والاستعادة (⚙)."
+            "• التقويم الهجري والميلادي التفاعلي: اضغط على التاريخ الهجري في شاشة الصلاة أو العدّاد لفتح تقويم شهري كامل يبرز الأيام البيض، صيام الإثنين والخميس، المناسبات الإسلامية، ومواعيدك الشخصية.",
+            "• وضع رمضان المبارك 🌙: يتفعّل تلقائياً في رمضان (مع خيار «معاينة وضع رمضان» في الإعدادات ⚙ لتجربته الآن) ويضم عدّاد الإفطار والسحور، ختمة الـ ٣٠ جزءاً، التراويح، ومتابعة العشر الأواخر.",
+            "• تسجيل الصلاة بضغطة واحدة من الويدجت (✓ ٥/٥): شارة تفاعلية جديدة على ويدجت «نظرة اليوم 4×2» لتسجيل صلاتك وتحديث سلسلتك 🔥 مباشرة من الشاشة الرئيسية.",
+            "• ثيم «رمضان الذهبي» الجديد + ثيم «ألوان الخلفية (Material You)» المتكيّف مع خلفية هاتفك في الاستوديو.",
+            "• جميع بيانات رمضان والسلاسل محفوظة ضمن النسخ الاحتياطي والاستعادة (⚙)."
         )
     } else {
         listOf(
-            "• Streaks & Statistics (🔥) for Every Section: automatic tracking for Quran Wird, 5/5 Prayers, Adhkar & Tasbih, Hadith, and Overall Companion Streak.",
-            "• 1 Automatic Weekly Grace Day (🛡): protects long streaks from a single busy day while always preserving your Best Streak.",
-            "• Rich Per-Section Stats Sheet: tap any 🔥 pill to view Current/Best streak, 30-day activity grid, section totals, Overall Streak, and 1-tap Share Progress Card.",
-            "• Subtle 🔥 Widget Badges on Quran Wird & Today Glance widgets + opt-in 10:30 PM Streak-Saver nudge (with 1-tap Test button).",
-            "• Fully included in your 1-Tap JSON Backup & Restore (⚙)."
+            "• Interactive Hijri & Gregorian Calendar: tap the Hijri date on Prayer or Focus to view a full monthly calendar with White Days, Mon/Thu Sunnah fasting, Islamic occasions, and your Miad countdown dates.",
+            "• Ramadan Companion Mode 🌙: auto-activates in Ramadan (plus a Preview Ramadan Mode toggle in Global Settings ⚙) with live Iftar/Suhoor countdown, 30-Juz Khatma grid, Taraweeh, and Last 10 Nights tracker.",
+            "• 1-Tap Home-Screen Prayer Check-In (✓ 5/5): tap the new check-in pill right on the Today Glance (4×2) widget to log prayers and update your 🔥 streak without opening the app.",
+            "• New Ramadan Gold theme + Material You dynamic wallpaper theme in Studio.",
+            "• All Ramadan progress & streaks are automatically included in 1-Tap JSON Backup & Restore (⚙)."
         )
     }
 

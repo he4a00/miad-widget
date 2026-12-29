@@ -1240,6 +1240,18 @@ private fun StudioScreen(
                             }
                         }
 
+                        // Preview Ramadan Companion Mode anytime
+                        val ramadanRepo = remember { app.miad.countdown.data.RamadanRepository.getInstance(context) }
+                        var previewRamadan by remember { mutableStateOf(ramadanRepo.isPreviewEnabled()) }
+                        ToggleRow(
+                            title = if (isArabic) "معاينة وضع رمضان 🌙" else "Preview Ramadan Mode 🌙",
+                            checked = previewRamadan,
+                            onCheckedChange = { enabled ->
+                                previewRamadan = enabled
+                                ramadanRepo.setPreviewEnabled(enabled)
+                            }
+                        )
+
                         // 1-Tap Full Offline Backup & Restore
                         HorizontalDivider(color = StudioBorder)
                         Text(
