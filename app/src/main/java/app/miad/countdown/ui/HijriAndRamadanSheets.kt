@@ -58,8 +58,11 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Interactive Hijri + Gregorian Monthly Calendar Sheet showing White Days (13-15),
- * Monday/Thursday Sunnah fasting, Islamic occasions, and personal Miad countdown events.
+ * Redesigned Editorial Hijri + Gregorian Monthly Calendar Sheet:
+ * - Borderless, spacious grid (no heavy keypad boxes)
+ * - Clear Hijri (bold top) vs Gregorian (subtle bottom) hierarchy + unified numerals
+ * - Readable Arabic weekday labels (سبت · أحد · اثن · ثلا · أرب · خمي · جمع)
+ * - Clean visual markers: ★ Gold Occasions, Sky-Blue Miad Events, subtle Emerald bar for White Days (13–15)
  */
 @Composable
 fun HijriCalendarDialog(
@@ -104,9 +107,28 @@ fun HijriCalendarDialog(
         String.format(Locale.US, "%04d-%02d-%02d", cell.gregYear, cell.gregMonth0 + 1, cell.gregDay)
 
     val dayHeaders = if (isArabic) {
-        listOf("س", "ح", "ن", "ث", "ر", "خ", "ج")
+        listOf("سبت", "أحد", "اثن", "ثلا", "أرب", "خمي", "جمع")
     } else {
-        listOf("Sa", "Su", "Mo", "Tu", "We", "Th", "Fr")
+        listOf("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri")
+    }
+
+    val goldColor = Color(0xFFF5C86B)
+    val skyColor = Color(0xFF38BDF8)
+    val emeraldColor = Color(0xFF34D399)
+
+    val gregSpan = remember(grid, isArabic, config.numeralStyle) {
+        val f = grid.days.firstOrNull()
+        val l = grid.days.lastOrNull()
+        if (f != null && l != null) {
+            val fmt = SimpleDateFormat("MMMM yyyy", if (isArabic) Locale.forLanguageTag("ar") else Locale.US)
+            val a = CountdownCalculator.applyNumeralStyle(fmt.format(Date(f.epochMillis)), config.numeralStyle)
+            val b = CountdownCalculator.applyNumeralStyle(fmt.format(Date(l.epochMillis)), config.numeralStyle)
+            if (a == b) a else "$a – $b"
+        } else ""
+    }
+
+    val gregFullFmt = remember(isArabic) {
+        SimpleDateFormat("EEEE، d MMMM yyyy", if (isArabic) Locale.forLanguageTag("ar") else Locale.US)
     }
 
     Dialog(
@@ -116,43 +138,44 @@ fun HijriCalendarDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .heightIn(max = 680.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF10141F))
-                .border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(26.dp))
-                .padding(18.dp),
+                .heightIn(max = 720.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color(0xFF131927), Color(0xFF0B0F19))
+                    )
+                )
+                .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(28.dp))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header
+            // ─── Top Utility Row (Today jump + Close) ────────────────────────
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "التقويم الهجري والمناسبات" else "Hijri & Islamic Calendar",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFFF8F1E3)
-                    )
-                    Text(
-                        text = "${HijriCalendarHelper.monthName(viewMonth0, isArabic)} ${fmtNum(viewYear)} ${if (isArabic) "هـ" else "AH"}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accent
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (isArabic) "التقويم الهجري" else "Hijri Calendar",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color(0xFF94A3B8)
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (viewYear != todayTriple.first || viewMonth0 != todayTriple.second) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(100.dp))
                                 .background(accent.copy(alpha = 0.18f))
+                                .border(0.8.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(100.dp))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewYear = todayTriple.first
                                     viewMonth0 = todayTriple.second
                                 }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .padding(horizontal = 11.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = if (isArabic) "اليوم" else "Today",
@@ -161,16 +184,25 @@ fun HijriCalendarDialog(
                             )
                         }
                     }
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(22.dp).clickable(onClick = onDismiss)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.07f))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = if (isArabic) "إغلاق" else "Close",
+                            tint = Color(0xFFCBD5E1),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 
-            // Month navigation row
+            // ─── Centered Hero Month Navigator ───────────────────────────────
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -178,9 +210,9 @@ fun HijriCalendarDialog(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
+                        .background(Color.White.copy(alpha = 0.07f))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val (ny, nm) = HijriCalendarHelper.shiftHijriMonth(viewYear, viewMonth0, -1)
@@ -191,34 +223,33 @@ fun HijriCalendarDialog(
                 ) {
                     Icon(
                         if (isArabic) Icons.Rounded.ChevronRight else Icons.Rounded.ChevronLeft,
-                        contentDescription = "Previous Month",
+                        contentDescription = if (isArabic) "الشهر السابق" else "Previous Month",
                         tint = Color(0xFFF8F1E3),
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
-                // Corresponding Gregorian span
-                val gregSpan = remember(grid, isArabic) {
-                    val f = grid.days.firstOrNull()
-                    val l = grid.days.lastOrNull()
-                    if (f != null && l != null) {
-                        val fmt = SimpleDateFormat("MMM yyyy", if (isArabic) Locale("ar") else Locale.US)
-                        val a = fmt.format(Date(f.epochMillis))
-                        val b = fmt.format(Date(l.epochMillis))
-                        if (a == b) a else "$a – $b"
-                    } else ""
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "${HijriCalendarHelper.monthName(viewMonth0, isArabic)} ${fmtNum(viewYear)} ${if (isArabic) "هـ" else "AH"}",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp
+                        ),
+                        color = Color(0xFFF8F1E3)
+                    )
+                    Text(
+                        text = gregSpan,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF7DD3FC).copy(alpha = 0.85f)
+                    )
                 }
-                Text(
-                    text = gregSpan,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF94A3B8)
-                )
 
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
+                        .background(Color.White.copy(alpha = 0.07f))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val (ny, nm) = HijriCalendarHelper.shiftHijriMonth(viewYear, viewMonth0, 1)
@@ -229,77 +260,115 @@ fun HijriCalendarDialog(
                 ) {
                     Icon(
                         if (isArabic) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
-                        contentDescription = "Next Month",
+                        contentDescription = if (isArabic) "الشهر التالي" else "Next Month",
                         tint = Color(0xFFF8F1E3),
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            // Weekday headers
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                dayHeaders.forEach { h ->
+            // ─── Subtle Key: Large White = Hijri · Small Blue = Gregorian ────
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) "الرقم الكبير: هجري" else "Top: Hijri",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                    color = Color(0xFFE2E8F0)
+                )
+                Text(
+                    text = "  ·  ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF475569)
+                )
+                Text(
+                    text = if (isArabic) "الرقم السفلي: ميلادي" else "Bottom: Gregorian",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = Color(0xFF7DD3FC).copy(alpha = 0.85f)
+                )
+            }
+
+            // ─── Readable Weekday Headers ────────────────────────────────────
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                dayHeaders.forEachIndexed { idx, h ->
+                    val isFriday = idx == 6
                     Text(
                         text = h,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color(0xFF94A3B8),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (isFriday) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (isFriday) accent else Color(0xFF64748B),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
+            HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 7-column calendar cells
+                // ─── Clean Borderless Editorial Calendar Grid ────────────────
                 val totalCells = grid.leadingEmptySlots + grid.days.size
                 val rows = (totalCells + 6) / 7
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (r in 0 until rows) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             for (c in 0 until 7) {
                                 val idx = r * 7 + c - grid.leadingEmptySlots
                                 val cell = grid.days.getOrNull(idx)
                                 if (cell == null) {
-                                    Box(modifier = Modifier.weight(1f).height(52.dp))
+                                    Box(modifier = Modifier.weight(1f).height(48.dp))
                                 } else {
                                     val isSelected = selectedDay?.hijriDay == cell.hijriDay
                                     val hasMiadEvent = miadEventMap.containsKey(dayKey(cell))
                                     val hasOccasion = cell.occasionAr != null
-                                    val hasFasting = cell.isWhiteDay || cell.isSunnahMonThu
+                                    val isWhiteDay = cell.isWhiteDay
+
                                     val cellBg = when {
-                                        isSelected -> accent.copy(alpha = 0.34f)
-                                        hasOccasion -> Color(0x3AF5C86B)
-                                        hasMiadEvent -> Color(0x3638BDF8)
-                                        cell.isWhiteDay -> Color(0x2A4ADE80)
-                                        cell.isToday -> Color.White.copy(alpha = 0.14f)
-                                        else -> Color.White.copy(alpha = 0.04f)
+                                        isSelected -> accent
+                                        hasOccasion -> goldColor.copy(alpha = 0.16f)
+                                        hasMiadEvent -> skyColor.copy(alpha = 0.16f)
+                                        cell.isToday -> accent.copy(alpha = 0.14f)
+                                        else -> Color.Transparent
                                     }
                                     val cellBorder = when {
                                         isSelected -> accent
-                                        hasOccasion -> Color(0xAAF5C86B)
-                                        hasMiadEvent -> Color(0xAA38BDF8)
-                                        cell.isWhiteDay -> Color(0x774ADE80)
-                                        cell.isToday -> Color.White.copy(alpha = 0.55f)
-                                        else -> Color.White.copy(alpha = 0.06f)
+                                        cell.isToday -> accent.copy(alpha = 0.72f)
+                                        hasOccasion -> goldColor.copy(alpha = 0.50f)
+                                        hasMiadEvent -> skyColor.copy(alpha = 0.50f)
+                                        else -> Color.Transparent
                                     }
+
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(52.dp)
-                                            .clip(RoundedCornerShape(11.dp))
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(14.dp))
                                             .background(cellBg)
-                                            .border(
-                                                width = if (isSelected || hasOccasion || hasMiadEvent) 1.3.dp else 0.8.dp,
-                                                color = cellBorder,
-                                                shape = RoundedCornerShape(11.dp)
+                                            .then(
+                                                if (cellBorder != Color.Transparent) {
+                                                    Modifier.border(
+                                                        width = if (cell.isToday || isSelected) 1.3.dp else 0.8.dp,
+                                                        color = cellBorder,
+                                                        shape = RoundedCornerShape(14.dp)
+                                                    )
+                                                } else Modifier
                                             )
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -311,37 +380,57 @@ fun HijriCalendarDialog(
                                     ) {
                                         Text(
                                             text = fmtNum(cell.hijriDay),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontSize = 13.sp,
-                                                fontWeight = if (cell.isToday || isSelected || hasOccasion || hasMiadEvent) FontWeight.Bold else FontWeight.Medium
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontSize = 14.5.sp,
+                                                fontWeight = if (isSelected || cell.isToday || hasOccasion || hasMiadEvent) FontWeight.Bold else FontWeight.SemiBold
                                             ),
                                             color = when {
+                                                isSelected -> Color(0xFF0A0F1A)
                                                 hasOccasion -> Color(0xFFFDE68A)
                                                 hasMiadEvent -> Color(0xFFBAE6FD)
-                                                cell.isToday || isSelected -> Color(0xFFF8F1E3)
-                                                else -> Color(0xFFE2E8F0)
+                                                cell.isToday -> accent
+                                                else -> Color(0xFFF1F5F9)
                                             }
                                         )
                                         Text(
                                             text = fmtNum(cell.gregDay),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                            color = Color(0xFF94A3B8)
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = when {
+                                                isSelected -> Color(0xFF0A0F1A).copy(alpha = 0.72f)
+                                                else -> Color(0xFF7DD3FC).copy(alpha = 0.62f)
+                                            }
                                         )
+                                        // Clean, minimal indicator row (no green-dot spam across 11 days)
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             if (hasOccasion) {
-                                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFF5C86B)))
+                                                Box(
+                                                    Modifier
+                                                        .size(5.5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (isSelected) Color(0xFF0A0F1A) else goldColor)
+                                                )
                                             }
                                             if (hasMiadEvent) {
-                                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF38BDF8)))
+                                                Box(
+                                                    Modifier
+                                                        .size(5.5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (isSelected) Color(0xFF0A0F1A) else skyColor)
+                                                )
                                             }
-                                            if (hasFasting) {
-                                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
+                                            if (isWhiteDay && !hasOccasion && !hasMiadEvent) {
+                                                Box(
+                                                    Modifier
+                                                        .size(width = 12.dp, height = 2.5.dp)
+                                                        .clip(RoundedCornerShape(100.dp))
+                                                        .background(if (isSelected) Color(0xFF0A0F1A).copy(alpha = 0.7f) else emeraldColor)
+                                                )
                                             }
-                                            if (!hasOccasion && !hasMiadEvent && !hasFasting) {
-                                                Box(Modifier.size(6.dp))
+                                            if (!hasOccasion && !hasMiadEvent && !isWhiteDay) {
+                                                Box(Modifier.size(3.dp))
                                             }
                                         }
                                     }
@@ -351,115 +440,129 @@ fun HijriCalendarDialog(
                     }
                 }
 
-                // Legend row
+                // Compact Legend Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LegendDot(Color(0xFFF5C86B), if (isArabic) "مناسبة" else "Occasion")
-                    LegendDot(Color(0xFF4ADE80), if (isArabic) "صيام سنّة" else "Sunnah Fast")
-                    LegendDot(Color(0xFF38BDF8), if (isArabic) "موعد ميعاد" else "Miad Event")
+                    LegendDot(goldColor, if (isArabic) "مناسبة" else "Occasion")
+                    LegendDot(emeraldColor, if (isArabic) "الأيام البيض" else "White Days")
+                    LegendDot(skyColor, if (isArabic) "موعد ميعاد" else "Miad Event")
                 }
 
-                // Selected Day Details Card
-                val gregFmt = remember(isArabic) {
-                    SimpleDateFormat("EEEE، d MMMM yyyy", if (isArabic) Locale.forLanguageTag("ar") else Locale.US)
-                }
+                // ─── Unified Selected Day + Monthly Highlights Card ──────────
                 val sel = selectedDay
-                if (sel != null) {
-                    val gregStr = CountdownCalculator.applyNumeralStyle(gregFmt.format(Date(sel.epochMillis)), config.numeralStyle)
-                    val hijriStr = "${fmtNum(sel.hijriDay)} ${HijriCalendarHelper.monthName(sel.hijriMonth0, isArabic)} ${fmtNum(sel.hijriYear)} ${if (isArabic) "هـ" else "AH"}"
-                    val evTitles = miadEventMap[dayKey(sel)].orEmpty()
-                    val occasion = if (isArabic) sel.occasionAr else sel.occasionEn
+                val monthHighlights = remember(grid, miadEventMap, isArabic) {
+                    buildList<Triple<HijriCalendarHelper.HijriDayCell, String, Color>> {
+                        grid.days.forEach { dCell ->
+                            val occ = if (isArabic) dCell.occasionAr else dCell.occasionEn
+                            if (!occ.isNullOrBlank()) {
+                                add(Triple(dCell, "★ $occ", goldColor))
+                            }
+                            miadEventMap[dayKey(dCell)].orEmpty().forEach { evTitle ->
+                                add(Triple(dCell, "⏳ $evTitle", skyColor))
+                            }
+                        }
+                    }
+                }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = hijriStr,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = accent
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White.copy(alpha = 0.055f))
+                        .border(0.9.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(20.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (sel != null) {
+                        val gregStr = CountdownCalculator.applyNumeralStyle(
+                            gregFullFmt.format(Date(sel.epochMillis)),
+                            config.numeralStyle
                         )
-                        Text(
-                            text = gregStr,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFCBD5E1)
-                        )
+                        val hijriStr = "${fmtNum(sel.hijriDay)} ${HijriCalendarHelper.monthName(sel.hijriMonth0, isArabic)} ${fmtNum(sel.hijriYear)} ${if (isArabic) "هـ" else "AH"}"
+                        val evTitles = miadEventMap[dayKey(sel)].orEmpty()
+                        val occasion = if (isArabic) sel.occasionAr else sel.occasionEn
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = hijriStr,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = accent
+                                )
+                                Text(
+                                    text = gregStr,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF94A3B8)
+                                )
+                            }
+                            if (sel.isToday) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(accent.copy(alpha = 0.18f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "اليوم" else "Today",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = accent
+                                    )
+                                }
+                            }
+                        }
+
                         if (!occasion.isNullOrBlank()) {
                             Text(
                                 text = "★ $occasion",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFFF5C86B)
+                                color = goldColor
                             )
                         }
                         if (sel.isWhiteDay || sel.isSunnahMonThu) {
                             val fastLabel = buildList {
                                 if (sel.isWhiteDay) add(if (isArabic) "الأيام البيض" else "White Day")
-                                if (sel.isSunnahMonThu) add(if (isArabic) "صيام الاثنين/الخميس" else "Mon/Thu Sunnah Fast")
+                                if (sel.isSunnahMonThu) add(if (isArabic) "صيام سنّة (اثنين/خميس)" else "Mon/Thu Sunnah Fast")
                             }.joinToString(" · ")
                             Text(
                                 text = "🌙 $fastLabel",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF4ADE80)
+                                color = emeraldColor
                             )
                         }
                         evTitles.forEach { ev ->
                             Text(
                                 text = "⏳ ${if (isArabic) "موعدك:" else "Miad:"} $ev",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFF38BDF8)
+                                color = skyColor
                             )
                         }
                     }
-                }
 
-                // Tappable Monthly Highlights List (Occasions + Miad Events + White Days summary)
-                val monthHighlights = remember(grid, miadEventMap, isArabic) {
-                    buildList<Triple<HijriCalendarHelper.HijriDayCell, String, Color>> {
-                        grid.days.forEach { dCell ->
-                            val occ = if (isArabic) dCell.occasionAr else dCell.occasionEn
-                            if (!occ.isNullOrBlank()) {
-                                add(Triple(dCell, occ, Color(0xFFF5C86B)))
-                            }
-                            miadEventMap[dayKey(dCell)].orEmpty().forEach { evTitle ->
-                                add(Triple(dCell, "${if (isArabic) "موعد:" else "Miad:"} $evTitle", Color(0xFF38BDF8)))
-                            }
-                        }
-                    }
-                }
-                if (monthHighlights.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.04f))
-                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
+                    if (monthHighlights.isNotEmpty()) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                         Text(
                             text = if (isArabic) "مناسبات ومواعيد هذا الشهر" else "Highlights This Month",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFFF8F1E3)
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF94A3B8)
                         )
                         monthHighlights.forEach { (dCell, label, badgeColor) ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(badgeColor.copy(alpha = 0.14f))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(badgeColor.copy(alpha = 0.13f))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         selectedDay = dCell
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .padding(horizontal = 11.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

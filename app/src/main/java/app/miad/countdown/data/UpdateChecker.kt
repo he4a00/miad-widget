@@ -223,13 +223,13 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• المرحلة ٣ والأخيرة من خطة التلميع — مواعيد متكررة تلقائياً (شهري ↻ / سنوي ↻): اختر تكرار موعدك عند الإضافة ليتجدد تلقائياً للدورة التالية فور انتهائه (أعياد الميلاد، المناسبات السنوية، والمواعيد الشهرية).",
-            "• تبديل فوري بين عدة مدن في الطقس: اضغط على اسم المدينة في أعلى شاشة الطقس لتثبيت مدنك المفضلة والتبديل بينها بضغطة واحدة."
+            "• إعادة تصميم التقويم الهجري بالكامل: شبكة هادئة بدون مربعات ثقيلة، أسماء أيام عربية واضحة (سبت · أحد · اثن · ثلا · أرب · خمي · جمع)، وتمييز واضح بين التاريخ الهجري (كبير أبيض) والميلادي (سفلي أزرق فاتح) بأرقام متناسقة.",
+            "• تقليل التشتيت البصري: إبراز اليوم المختار والمناسبات الذهبية ومواعيد ميعاد الزرقاء والأيام البيض بخط أخضر رقيق، مع دمج بطاقة تفاصيل اليوم ومناسبات الشهر في بطاقة واحدة أنيقة."
         )
     } else {
         listOf(
-            "• Polish Masterplan Wave 3 — Recurring Countdowns (Monthly ↻ / Yearly ↻): set a countdown to auto-roll forward to its next occurrence once reached.",
-            "• 1-Tap Multi-City Weather Switcher: tap the top city pill on Weather to pin favorite cities (presets or search) and switch between them in a single tap."
+            "• Redesigned Editorial Hijri Calendar: clean borderless grid, readable weekday labels, clear visual hierarchy between Hijri (bold white) and Gregorian (subtle sky-blue) dates, and unified numerals.",
+            "• Less Visual Noise: highlighted Selected Day, Gold Occasions, Sky-Blue Miad Events, and a subtle Emerald bar for White Days (13–15), plus one unified Selected Day & Highlights card."
         )
     }
 

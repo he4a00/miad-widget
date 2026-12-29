@@ -1,5 +1,10 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v25.1.0 (2026-12-29) — Redesigned Editorial Hijri Calendar
+- **Borderless, Uncluttered Calendar Grid:** Removed the heavy calculator-keypad boxes from regular days so the grid breathes; only Selected Day (solid accent pill), Today (crisp accent ring), Islamic Occasions (gold wash), and Miad Events (sky-blue wash) stand out clearly.
+- **Zero Confusion Between Hijri & Gregorian:** Centered Hero Hijri Month header (`رجب ١٤٤٨ هـ`) with unified Arabic numerals on the Gregorian span below, clear color-coded hierarchy (large crisp white Hijri day on top, subtle sky-blue Gregorian day below, plus an explicit mini key), readable Arabic weekday names (`سبت · أحد · اثن · ثلا · أرب · خمي · جمع`), and a subtle emerald bar for White Days (`١٣–١٥`) instead of green-dot clutter across 11 days.
+- **Unified Selected Day & Monthly Highlights Card:** Merged the two bottom boxes into one cohesive glass card.
+
 ## v25.0.0 (2026-12-29) — Polish Wave 3: Recurring Countdowns & 1-Tap Multi-City Weather Switcher
 - **Recurring Annual & Monthly Countdowns (`شهري ↻` / `سنوي ↻`):** Added a clean 3-pill recurrence selector (`مرة واحدة | شهري ↻ | سنوي ↻`) when creating a Miad countdown so birthdays, anniversaries, and monthly milestones automatically roll forward to the next occurrence once reached (synced across widgets, Hijri Calendar, and JSON Backup).
 - **1-Tap Multi-City Quick Switcher on Weather:** Tap the top city pill (`▾`) on the Weather screen to pin favorite cities (quick-add presets or live search), remove extra cities, and switch between saved cities in 1 tap right from the Weather header.
