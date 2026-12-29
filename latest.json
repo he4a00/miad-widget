@@ -1,7 +1,7 @@
 {
-  "versionCode": 33,
-  "versionName": "20.0.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v20.0.0.apk",
-  "notesAr": "• نظام السلاسل والإحصائيات (🔥) لكل قسم: تتبع تلقائي للقرآن، الصلوات الخمس (٥/٥)، الأذكار والمسبحة، الحديث والسنّة، وسلسلة ميعاد الشاملة.\n• يوم راحة تلقائي كل أسبوع (🛡) يحمي سلسلتك الطويلة إذا فاتك يوم واحد.\n• لوحة إحصائيات غنية لكل قسم (شبكة ٣٠ يوماً · الإجماليات · مشاركة بطاقة الإنجاز كصورة).\n• شارة 🔥 هادئة على ويدجت ورد القرآن ونظرة اليوم + تذكير اختياري لحماية السلسلة ١٠:٣٠ م.",
-  "notesEn": "• Streaks & Statistics (🔥) for Every Section: automatic tracking for Quran Wird, 5/5 Prayers, Adhkar & Tasbih, Hadith & Sunnah, and Overall Companion Streak.\n• 1 Automatic Weekly Grace Day (🛡) so a single busy day never breaks a long streak.\n• Rich Per-Section Stats Sheet: Current/Best streak, 30-day activity grid, 2×2 totals, Overall Streak, and 1-tap Share Progress Card.\n• Subtle 🔥 badges on Quran Wird & Today Glance widgets + opt-in 10:30 PM Streak-Saver nudge."
+  "versionCode": 34,
+  "versionName": "21.0.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v21.0.0.apk",
+  "notesAr": "• التقويم الهجري والميلادي التفاعلي: اضغط على التاريخ الهجري في شاشة الصلاة أو العدّاد لفتح تقويم شهري كامل بالأيام البيض وصيام الإثنين والخميس والمناسبات ومواعيدك.\n• وضع رمضان المبارك 🌙: يتفعّل تلقائياً في رمضان (ومعاينة فورية من الإعدادات ⚙) بعدّاد الإفطار/السحور، ختمة ٣٠ جزءاً، التراويح، والعشر الأواخر.\n• تسجيل الصلاة بضغطة واحدة من ويدجت «نظرة اليوم 4×2» (✓ ٥/٥) مع تحديث فوري لسلسلتك 🔥.\n• ثيم «رمضان الذهبي» الجديد + ثيم «ألوان الخلفية (Material You)».",
+  "notesEn": "• Interactive Hijri & Gregorian Calendar: tap the Hijri date on Prayer or Focus to explore White Days, Mon/Thu Sunnah fasting, Islamic occasions & your Miad countdown dates.\n• Ramadan Companion Mode 🌙: auto-activates in Ramadan (+ Preview toggle in Global Settings ⚙) with live Iftar/Suhoor countdown, 30-Juz Khatma grid, Taraweeh & Last 10 Nights tracker.\n• 1-Tap Home-Screen Prayer Check-In (✓ 5/5) right on the Today Glance (4×2) widget.\n• New Ramadan Gold theme + Material You dynamic wallpaper theme."
 }
