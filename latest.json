@@ -1,7 +1,7 @@
 {
-  "versionCode": 34,
-  "versionName": "21.0.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v21.0.0.apk",
-  "notesAr": "• التقويم الهجري والميلادي التفاعلي: اضغط على التاريخ الهجري في شاشة الصلاة أو العدّاد لفتح تقويم شهري كامل بالأيام البيض وصيام الإثنين والخميس والمناسبات ومواعيدك.\n• وضع رمضان المبارك 🌙: يتفعّل تلقائياً في رمضان (ومعاينة فورية من الإعدادات ⚙) بعدّاد الإفطار/السحور، ختمة ٣٠ جزءاً، التراويح، والعشر الأواخر.\n• تسجيل الصلاة بضغطة واحدة من ويدجت «نظرة اليوم 4×2» (✓ ٥/٥) مع تحديث فوري لسلسلتك 🔥.\n• ثيم «رمضان الذهبي» الجديد + ثيم «ألوان الخلفية (Material You)».",
-  "notesEn": "• Interactive Hijri & Gregorian Calendar: tap the Hijri date on Prayer or Focus to explore White Days, Mon/Thu Sunnah fasting, Islamic occasions & your Miad countdown dates.\n• Ramadan Companion Mode 🌙: auto-activates in Ramadan (+ Preview toggle in Global Settings ⚙) with live Iftar/Suhoor countdown, 30-Juz Khatma grid, Taraweeh & Last 10 Nights tracker.\n• 1-Tap Home-Screen Prayer Check-In (✓ 5/5) right on the Today Glance (4×2) widget.\n• New Ramadan Gold theme + Material You dynamic wallpaper theme."
+  "versionCode": 35,
+  "versionName": "21.1.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v21.1.0.apk",
+  "notesAr": "• التقويم الهجري: توضيح الأيام التي بها مناسبات إسلامية (إطار وخلفية ذهبية)، مواعيد ميعاد الشخصية (إطار وخلفية زرقاء سماوية)، والأيام البيض (إطار وخلفية خضراء).\n• تكبير خلايا الأيام ونقاط المؤشرات لتكون واضحة وسهلة الملاحظة.\n• إضافة قائمة «مناسبات ومواعيد هذا الشهر» أسفل التقويم للوصول السريع لأي مناسبة أو موعد بضغطة واحدة.",
+  "notesEn": "• Hijri Calendar: Distinct tinted cards & colored borders for Islamic occasions (Gold), personal Miad countdowns (Sky Blue), and White Days 13–15 (Emerald).\n• Taller day cells (52dp) with larger 6dp indicator dots that are clearly visible at a glance.\n• Added a tappable \"Highlights This Month\" list below the calendar to jump directly to any occasion or Miad event."
 }
