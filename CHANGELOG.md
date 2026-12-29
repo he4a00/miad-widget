@@ -1,5 +1,14 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v22.1.0 (2026-12-29) — Refined `صحتي` Visual Hierarchy, De-Cluttered Sleep Card & 4 Smart Proactive Health Alerts
+- **Elevated `صحتي` Visual Craft:** Added Miad's atmospheric surface finish & ambient sky-blue aura, a radiant `142dp` Hydration Hero gauge with a single clear **`+ كوب ماء (٢٥٠ مل)`** primary CTA (removing the confusing `%٠` box), tinted glass cards with distinct visual hierarchy, and pure Arabic sleep labels (`٦ س`, `٧.٥ س`, `٩ س`).
+- **De-Cluttered Sleep & Caffeine Card:** Replaced 10 competing controls with two calm glance tiles (**Caffeine Cutoff** + **Ideal 7.5h Wake**) and a dedicated **`حاسبة دورات النوم وتسجيل نومك`** modal sheet when you want to plan cycles or log sleep.
+- **4 Smart Proactive Health Notifications (Enabled by Default + 1-Tap Bell Pill `🔔`):**
+  - **Hydration Reminder (`💧`)** with a direct **`+٢٥٠ مل 💧`** quick-action button right inside the notification shade!
+  - **Caffeine Cutoff Alert (`☕`)** 30 min before your daily caffeine cutoff.
+  - **Afternoon Movement Nudge (`🚶`)** at 5:00 PM only if you're under 50% of your step goal.
+  - **Bedtime Wind-Down (`🌙`)** 30 min before target bedtime — each with a 1-tap Test button.
+
 ## v22.0.0 (2026-12-29) — Health & Daily Rhythm (`صحتي`) + Unified Worship Hub
 - **New Dedicated Tab — Health & Daily Rhythm (`صحتي`):**
   - **Smart Hydration Tracker:** Circular progress ring, instant `+250ml` / `+500ml` / `-250ml` buttons, customizable daily water target, automatic **hot-weather hydration boost** from Miad's live Weather, and automatic **Ramadan Mode sync** (shifting water reminders strictly to Maghrib → Fajr).

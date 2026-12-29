@@ -3140,6 +3140,8 @@ private fun AlertsPanel(
             CompanionAlertScheduler.KIND_HADITH to (if (isArabic) "حديث اليوم" else "Hadith"),
             CompanionAlertScheduler.KIND_STREAK_SAVER to (if (isArabic) "حماية السلسلة 🔥" else "Streak Saver 🔥"),
             CompanionAlertScheduler.KIND_HYDRATION to (if (isArabic) "شرب الماء 💧" else "Hydration 💧"),
+            CompanionAlertScheduler.KIND_CAFFEINE to (if (isArabic) "آخر قهوة ☕" else "Caffeine ☕"),
+            CompanionAlertScheduler.KIND_MOVEMENT to (if (isArabic) "دفعة الحركة 🚶" else "Movement 🚶"),
             CompanionAlertScheduler.KIND_BEDTIME to (if (isArabic) "الاستعداد للنوم 🌙" else "Bedtime 🌙"),
             app.miad.countdown.receiver.CompanionAlertReceiver.KIND_COUNTDOWN_TEST to (if (isArabic) "موعد العدّاد" else "Milestone")
         )

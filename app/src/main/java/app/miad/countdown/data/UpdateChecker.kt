@@ -223,17 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• قسم جديد بالكامل «صحتي 💧»: متابعة شرب الماء بزيادة ذكية في الطقس الحار وتوافق تلقائي مع رمضان (المغرب ← الفجر)، عدّاد خطوات تلقائي بدون استهلاك بطارية، وحاسبة دورات النوم الـ 90 دقيقة مع عدّاد آخر موعد للكافيين.",
-            "• تنظيم الشريط السفلي (5 أيقونات): دمج «القرآن | الأذكار | الحديث» داخل تبويب «العبادة» بشريط علوي أنيق لإفساح مكان مخصص لقسم «صحتي».",
-            "• ويدجت «صحتي 4×2» الجديدة: زر +250 مل مباشر من الشاشة الرئيسية مع حلقة الماء وشريط الخطوات وحالة الكافيين/النوم.",
-            "• سلسلة «صحتي 🔥» السادسة + تنبيهات ذكية اختيارية للماء والاستعداد للنوم (مع أزرار تجربة فورية) + النسخ الاحتياطي الشامل."
+            "• تصميم أهدأ وأرقى لشاشة «صحتي»: خلفية ميعاد الضوئية، حلقة ترطيب رئيسية مضيئة (142dp) بزر «+ كوب ماء» واضح، وتدرج بصري مريح بدون تشتيت.",
+            "• تبسيط بطاقة النوم والكافيين: عرض بطاقتين سريعتين فقط (آخر قهوة + النوم المثالي ٧.٥ س ★) مع نافذة مخصصة لحاسبة الدورات وتسجيل النوم بأرقام ووحدات عربية كاملة.",
+            "• ٤ تنبيهات صحية ذكية مفعّلة تلقائياً (مع زر الجرس 🔔 في الأعلى): تذكير شرب الماء مع زر «+٢٥٠ مل 💧» مباشر داخل الإشعار، تنبيه آخر كوب قهوة ☕، دفعة الحركة المسائية 🚶، والاستعداد للنوم 🌙."
         )
     } else {
         listOf(
-            "• Brand-New 'My Health' Tab (صحتي 💧): Hydration tracker with hot-weather boost & automatic Ramadan Maghrib→Fajr sync, zero-drain hardware step counter + walk log, 90-minute sleep cycle calculator, and live Caffeine Cutoff countdown.",
-            "• Cleaner 5-Icon Dock & Unified Worship Hub: Grouped Quran | Adhkar | Hadith under a sleek 3-pill Worship tab so Health gets its own dedicated icon.",
-            "• New 4×2 Health Home-Screen Widget: Live hydration ring, 1-tap +250ml button right on your home screen, steps bar, and caffeine/bedtime line.",
-            "• 6th Streak Track (Health 🔥), opt-in smart Hydration & Bedtime Wind-Down alerts (with Test buttons), and full JSON Backup & Restore support."
+            "• Refined 'My Health' Visual Hierarchy: atmospheric Miad glow, radiant 142dp Hydration Hero gauge with a single clear '+ Glass (250 ml)' CTA, and tinted glass cards.",
+            "• De-Cluttered Sleep & Caffeine Card: two calm glance tiles (Caffeine Cutoff + Ideal 7.5h Wake) with a dedicated Sleep Cycle Calculator & Log sheet.",
+            "• 4 Smart Proactive Health Alerts (ON by default + top 🔔 pill): Hydration alert with a direct '+250ml 💧' button inside the notification, Caffeine Cutoff ☕, Afternoon Movement Nudge 🚶, and Bedtime Wind-Down 🌙."
         )
     }
 

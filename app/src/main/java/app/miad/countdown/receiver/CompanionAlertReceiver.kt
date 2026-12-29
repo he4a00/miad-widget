@@ -90,6 +90,23 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                 }
                 return
             }
+            ACTION_NOTIF_ADD_WATER -> {
+                val updated = app.miad.countdown.data.HealthRepository.getInstance(context).addWater(250)
+                app.miad.countdown.widget.MiadHealthWidgetProvider.updateAllWidgets(context)
+                val notifId = intent.getIntExtra("water_notif_id", -1)
+                if (notifId > 0) {
+                    runCatching { NotificationManagerCompat.from(context).cancel(notifId) }
+                }
+                val cfg = MiadPreferences.getInstance(context).readConfig()
+                val curStr = CountdownCalculator.applyNumeralStyle(updated.waterMl.toString(), cfg.numeralStyle)
+                val goalStr = CountdownCalculator.applyNumeralStyle(updated.effectiveWaterGoalMl.toString(), cfg.numeralStyle)
+                android.widget.Toast.makeText(
+                    context,
+                    if (isAr) "تم تسجيل +٢٥٠ مل 💧 ($curStr / $goalStr)" else "Logged +250ml 💧 ($curStr / $goalStr)",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
         }
 
         val kind = intent.getStringExtra(CompanionAlertScheduler.EXTRA_ALERT_KIND) ?: return
@@ -278,7 +295,40 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                     } else {
                         "$curStr ml logged today · $remStr ml left to reach your goal"
                     }
-                    showNotification(context, 7440, title, body, MainActivity.DEST_HEALTH)
+                    showNotification(context, 7440, title, body, MainActivity.DEST_HEALTH, includeAddWaterAction = true)
+                }
+            }
+
+            CompanionAlertScheduler.KIND_CAFFEINE -> {
+                val hRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
+                if (!hRepo.isFastDaytimeNow()) {
+                    val cStatus = hRepo.computeCaffeineCutoffStatus()
+                    val cutoffStr = app.miad.countdown.data.HealthRepository.formatTime12(
+                        cStatus.cutoffHour24, cStatus.cutoffMinute, isArabic, config.numeralStyle
+                    )
+                    val title = if (isArabic) "آخر كوب قهوة بعد ٣٠ دقيقة ☕" else "Caffeine Cutoff in 30 min ☕"
+                    val body = if (isArabic) {
+                        "ينتهي وقت الكافيين الساعة $cutoffStr لنوم أعمق وأهدأ الليلة"
+                    } else {
+                        "Your daily caffeine cutoff is at $cutoffStr for deeper sleep tonight"
+                    }
+                    showNotification(context, 7442, title, body, MainActivity.DEST_HEALTH)
+                }
+            }
+
+            CompanionAlertScheduler.KIND_MOVEMENT -> {
+                val hRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
+                val daily = hRepo.readDailyState()
+                if (daily.steps < daily.stepGoal / 2 && daily.activeMinutes == 0) {
+                    val stStr = CountdownCalculator.applyNumeralStyle(daily.steps.toString(), config.numeralStyle)
+                    val goalStr = CountdownCalculator.applyNumeralStyle(daily.stepGoal.toString(), config.numeralStyle)
+                    val title = if (isArabic) "حرّك جسمك ٥ دقائق 🚶" else "Quick 5-Min Walk Nudge 🚶"
+                    val body = if (isArabic) {
+                        "خطواتك اليوم $stStr من $goalStr · مشية قصيرة تجدّد نشاطك"
+                    } else {
+                        "You're at $stStr of $goalStr steps today · A short walk refreshes your energy"
+                    }
+                    showNotification(context, 7443, title, body, MainActivity.DEST_HEALTH)
                 }
             }
 
@@ -313,7 +363,8 @@ class CompanionAlertReceiver : BroadcastReceiver() {
         copyText: String? = null,
         saveHadithId: Int = 0,
         saveAyahSurahAr: String? = null,
-        saveAyahNum: Int = 0
+        saveAyahNum: Int = 0,
+        includeAddWaterAction: Boolean = false
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -396,6 +447,20 @@ class CompanionAlertReceiver : BroadcastReceiver() {
             builder.addAction(0, if (isArabic) "حفظ ★" else "Save ★", savePi)
         }
 
+        if (includeAddWaterAction) {
+            val waterIntent = Intent(context, CompanionAlertReceiver::class.java).apply {
+                action = ACTION_NOTIF_ADD_WATER
+                putExtra("water_notif_id", notificationId)
+            }
+            val waterPi = PendingIntent.getBroadcast(
+                context,
+                notificationId + 1100,
+                waterIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, if (isArabic) "+٢٥٠ مل 💧" else "+250ml 💧", waterPi)
+        }
+
         val notification = app.miad.countdown.widget.NotificationStyleHelper
             .applyIbmPlexStyle(context, builder, title, body, isArabic)
             .build()
@@ -417,6 +482,7 @@ class CompanionAlertReceiver : BroadcastReceiver() {
         private const val CHANNEL_ID = app.miad.countdown.widget.NotificationStyleHelper.CHANNEL_COMPANION
         const val ACTION_NOTIF_COPY = "app.miad.countdown.ACTION_NOTIF_COPY"
         const val ACTION_NOTIF_SAVE_FAV = "app.miad.countdown.ACTION_NOTIF_SAVE_FAV"
+        const val ACTION_NOTIF_ADD_WATER = "app.miad.countdown.ACTION_NOTIF_ADD_WATER"
         const val EXTRA_COPY_TEXT = "extra_copy_text"
         const val EXTRA_SAVE_HADITH_ID = "extra_save_hadith_id"
         const val EXTRA_SAVE_AYAH_SURAH_AR = "extra_save_ayah_surah_ar"
@@ -596,7 +662,36 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                     } else {
                         "Today's hydration: $curStr / $goalStr ml · Take a quick sip"
                     }
-                    receiver.showNotification(context, 7510, title, body, MainActivity.DEST_HEALTH)
+                    receiver.showNotification(context, 7510, title, body, MainActivity.DEST_HEALTH, includeAddWaterAction = true)
+                }
+
+                CompanionAlertScheduler.KIND_CAFFEINE -> {
+                    val hRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
+                    val cStatus = hRepo.computeCaffeineCutoffStatus()
+                    val cutoffStr = app.miad.countdown.data.HealthRepository.formatTime12(
+                        cStatus.cutoffHour24, cStatus.cutoffMinute, isArabic, config.numeralStyle
+                    )
+                    val title = if (isArabic) "آخر كوب قهوة بعد ٣٠ دقيقة ☕" else "Caffeine Cutoff in 30 min ☕"
+                    val body = if (isArabic) {
+                        "ينتهي وقت الكافيين الساعة $cutoffStr لنوم أعمق وأهدأ الليلة"
+                    } else {
+                        "Your daily caffeine cutoff is at $cutoffStr for deeper sleep tonight"
+                    }
+                    receiver.showNotification(context, 7512, title, body, MainActivity.DEST_HEALTH)
+                }
+
+                CompanionAlertScheduler.KIND_MOVEMENT -> {
+                    val hRepo = app.miad.countdown.data.HealthRepository.getInstance(context)
+                    val daily = hRepo.readDailyState()
+                    val stStr = CountdownCalculator.applyNumeralStyle(daily.steps.toString(), config.numeralStyle)
+                    val goalStr = CountdownCalculator.applyNumeralStyle(daily.stepGoal.toString(), config.numeralStyle)
+                    val title = if (isArabic) "حرّك جسمك ٥ دقائق 🚶" else "Quick 5-Min Walk Nudge 🚶"
+                    val body = if (isArabic) {
+                        "خطواتك اليوم $stStr من $goalStr · مشية قصيرة تجدّد نشاطك"
+                    } else {
+                        "You're at $stStr of $goalStr steps today · A short walk refreshes your energy"
+                    }
+                    receiver.showNotification(context, 7513, title, body, MainActivity.DEST_HEALTH)
                 }
 
                 CompanionAlertScheduler.KIND_BEDTIME -> {

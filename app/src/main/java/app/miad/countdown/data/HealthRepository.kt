@@ -20,10 +20,20 @@ data class HealthConfig(
     val targetWakeHour: Int = 7,
     val targetWakeMinute: Int = 0,
     val caffeineCutoffHours: Int = 8,
-    val hydrationRemindersEnabled: Boolean = false,
+    val hydrationRemindersEnabled: Boolean = true,
     val hydrationIntervalHours: Int = 2,
-    val bedtimeReminderEnabled: Boolean = false
-)
+    val caffeineReminderEnabled: Boolean = true,
+    val movementReminderEnabled: Boolean = true,
+    val bedtimeReminderEnabled: Boolean = true
+) {
+    val activeAlertCount: Int
+        get() = listOf(
+            hydrationRemindersEnabled,
+            caffeineReminderEnabled,
+            movementReminderEnabled,
+            bedtimeReminderEnabled
+        ).count { it }
+}
 
 data class HealthDailyState(
     val dateKey: String,
@@ -84,9 +94,11 @@ class HealthRepository private constructor(private val appContext: Context) {
         targetWakeHour = prefs.getInt(KEY_WAKE_HOUR, 7).coerceIn(0, 23),
         targetWakeMinute = prefs.getInt(KEY_WAKE_MIN, 0).coerceIn(0, 59),
         caffeineCutoffHours = prefs.getInt(KEY_CAFFEINE_HOURS, 8).coerceIn(4, 12),
-        hydrationRemindersEnabled = prefs.getBoolean(KEY_HYDRATION_REMINDERS, false),
+        hydrationRemindersEnabled = prefs.getBoolean(KEY_HYDRATION_REMINDERS, true),
         hydrationIntervalHours = prefs.getInt(KEY_HYDRATION_INTERVAL, 2).coerceIn(1, 4),
-        bedtimeReminderEnabled = prefs.getBoolean(KEY_BEDTIME_REMINDER, false)
+        caffeineReminderEnabled = prefs.getBoolean(KEY_CAFFEINE_REMINDER, true),
+        movementReminderEnabled = prefs.getBoolean(KEY_MOVEMENT_REMINDER, true),
+        bedtimeReminderEnabled = prefs.getBoolean(KEY_BEDTIME_REMINDER, true)
     )
 
     fun saveConfig(cfg: HealthConfig) {
@@ -101,6 +113,8 @@ class HealthRepository private constructor(private val appContext: Context) {
             .putInt(KEY_CAFFEINE_HOURS, cfg.caffeineCutoffHours.coerceIn(4, 12))
             .putBoolean(KEY_HYDRATION_REMINDERS, cfg.hydrationRemindersEnabled)
             .putInt(KEY_HYDRATION_INTERVAL, cfg.hydrationIntervalHours.coerceIn(1, 4))
+            .putBoolean(KEY_CAFFEINE_REMINDER, cfg.caffeineReminderEnabled)
+            .putBoolean(KEY_MOVEMENT_REMINDER, cfg.movementReminderEnabled)
             .putBoolean(KEY_BEDTIME_REMINDER, cfg.bedtimeReminderEnabled)
             .apply()
     }
@@ -390,6 +404,8 @@ class HealthRepository private constructor(private val appContext: Context) {
         private const val KEY_CAFFEINE_HOURS = "caffeine_cutoff_hours"
         private const val KEY_HYDRATION_REMINDERS = "hydration_reminders_enabled"
         private const val KEY_HYDRATION_INTERVAL = "hydration_interval_hours"
+        private const val KEY_CAFFEINE_REMINDER = "caffeine_reminder_enabled"
+        private const val KEY_MOVEMENT_REMINDER = "movement_reminder_enabled"
         private const val KEY_BEDTIME_REMINDER = "bedtime_reminder_enabled"
 
         private const val KEY_TODAY_DATE = "today_date"
