@@ -1,7 +1,7 @@
 {
-  "versionCode": 41,
-  "versionName": "25.0.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v25.0.0.apk",
-  "notesAr": "• المرحلة ٣ والأخيرة من خطة التلميع — مواعيد متكررة تلقائياً (شهري ↻ / سنوي ↻): اختر تكرار موعدك عند الإضافة ليتجدد تلقائياً للدورة التالية فور انتهائه (أعياد الميلاد، المناسبات السنوية، والمواعيد الشهرية).\n• تبديل فوري بين عدة مدن في الطقس: اضغط على اسم المدينة في أعلى شاشة الطقس لتثبيت مدنك المفضلة والتبديل بينها بضغطة واحدة.",
-  "notesEn": "• Polish Masterplan Wave 3 — Recurring Countdowns (Monthly ↻ / Yearly ↻): set a countdown to auto-roll forward to its next occurrence once reached.\n• 1-Tap Multi-City Weather Switcher: tap the top city pill on Weather to pin favorite cities (presets or search) and switch between them in a single tap."
+  "versionCode": 42,
+  "versionName": "25.1.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v25.1.0.apk",
+  "notesAr": "• إعادة تصميم التقويم الهجري بالكامل: شبكة هادئة بدون مربعات ثقيلة، أسماء أيام عربية واضحة (سبت · أحد · اثن · ثلا · أرب · خمي · جمع)، وتمييز واضح بين التاريخ الهجري (كبير أبيض) والميلادي (سفلي أزرق فاتح) بأرقام متناسقة.\n• تقليل التشتيت البصري: إبراز اليوم المختار والمناسبات الذهبية ومواعيد ميعاد الزرقاء والأيام البيض بخط أخضر رقيق، مع دمج بطاقة تفاصيل اليوم ومناسبات الشهر في بطاقة واحدة أنيقة.",
+  "notesEn": "• Redesigned Editorial Hijri Calendar: clean borderless grid, readable weekday labels, clear visual hierarchy between Hijri (bold white) and Gregorian (subtle sky-blue) dates, and unified numerals.\n• Less Visual Noise: highlighted Selected Day, Gold Occasions, Sky-Blue Miad Events, and a subtle Emerald bar for White Days (13–15), plus one unified Selected Day & Highlights card."
 }
