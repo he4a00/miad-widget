@@ -1,7 +1,7 @@
 {
-  "versionCode": 42,
-  "versionName": "25.1.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v25.1.0.apk",
-  "notesAr": "• إعادة تصميم التقويم الهجري بالكامل: شبكة هادئة بدون مربعات ثقيلة، أسماء أيام عربية واضحة (سبت · أحد · اثن · ثلا · أرب · خمي · جمع)، وتمييز واضح بين التاريخ الهجري (كبير أبيض) والميلادي (سفلي أزرق فاتح) بأرقام متناسقة.\n• تقليل التشتيت البصري: إبراز اليوم المختار والمناسبات الذهبية ومواعيد ميعاد الزرقاء والأيام البيض بخط أخضر رقيق، مع دمج بطاقة تفاصيل اليوم ومناسبات الشهر في بطاقة واحدة أنيقة.",
-  "notesEn": "• Redesigned Editorial Hijri Calendar: clean borderless grid, readable weekday labels, clear visual hierarchy between Hijri (bold white) and Gregorian (subtle sky-blue) dates, and unified numerals.\n• Less Visual Noise: highlighted Selected Day, Gold Occasions, Sky-Blue Miad Events, and a subtle Emerald bar for White Days (13–15), plus one unified Selected Day & Highlights card."
+  "versionCode": 43,
+  "versionName": "25.2.0",
+  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v25.2.0.apk",
+  "notesAr": "• توحيد حجم خط الإشعارات بالكامل (المطوية والموسّعة): تم إصلاح تصغير الإشعارات المطوية ذات السطرين وتضخيم الإشعارات الموسّعة عبر مطابقة عرض اللوحة بدقة مع شاشة الهاتف وتوحيد حجم خط IBM Plex Sans Arabic في كل الإشعارات.\n• يتضمن التقويم الهجري المحدّث والمواعيد المتكررة (شهري/سنوي) والتبديل الفوري بين مدن الطقس.",
+  "notesEn": "• Uniform Notification Sizing (Collapsed & Expanded): fixed 2-line collapsed notifications shrinking tiny and expanded notifications zooming oversized by matching the real screen notification column width and using a crisp 1-line collapsed preview.\n• Includes the redesigned Hijri Calendar, Recurring Countdowns, and 1-tap Multi-City Weather Switcher."
 }
