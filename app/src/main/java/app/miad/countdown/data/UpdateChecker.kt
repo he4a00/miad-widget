@@ -223,13 +223,13 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• إعادة تصميم التقويم الهجري بالكامل: شبكة هادئة بدون مربعات ثقيلة، أسماء أيام عربية واضحة (سبت · أحد · اثن · ثلا · أرب · خمي · جمع)، وتمييز واضح بين التاريخ الهجري (كبير أبيض) والميلادي (سفلي أزرق فاتح) بأرقام متناسقة.",
-            "• تقليل التشتيت البصري: إبراز اليوم المختار والمناسبات الذهبية ومواعيد ميعاد الزرقاء والأيام البيض بخط أخضر رقيق، مع دمج بطاقة تفاصيل اليوم ومناسبات الشهر في بطاقة واحدة أنيقة."
+            "• توحيد حجم خط الإشعارات بالكامل (المطوية والموسّعة): تم إصلاح تصغير الإشعارات المطوية ذات السطرين وتضخيم الإشعارات الموسّعة عبر مطابقة عرض اللوحة بدقة مع شاشة الهاتف وتوحيد حجم خط IBM Plex Sans Arabic في كل الإشعارات.",
+            "• يتضمن التقويم الهجري المحدّث والمواعيد المتكررة (شهري/سنوي) والتبديل الفوري بين مدن الطقس."
         )
     } else {
         listOf(
-            "• Redesigned Editorial Hijri Calendar: clean borderless grid, readable weekday labels, clear visual hierarchy between Hijri (bold white) and Gregorian (subtle sky-blue) dates, and unified numerals.",
-            "• Less Visual Noise: highlighted Selected Day, Gold Occasions, Sky-Blue Miad Events, and a subtle Emerald bar for White Days (13–15), plus one unified Selected Day & Highlights card."
+            "• Uniform Notification Sizing (Collapsed & Expanded): fixed 2-line collapsed notifications shrinking tiny and expanded notifications zooming oversized by matching the real screen notification column width and using a crisp 1-line collapsed preview.",
+            "• Includes the redesigned Hijri Calendar, Recurring Countdowns, and 1-tap Multi-City Weather Switcher."
         )
     }
 

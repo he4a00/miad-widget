@@ -118,8 +118,8 @@ object NotificationStyleHelper {
         isArabic: Boolean
     ): NotificationCompat.Builder {
         ensureFonts(context)
-        val compactBmp = renderNotificationBitmap(context, title, body, isArabic, maxBodyLines = 2)
-        val expandedBmp = renderNotificationBitmap(context, title, body, isArabic, maxBodyLines = 7)
+        val compactBmp = renderNotificationBitmap(context, title, body, isArabic, maxBodyLines = 1)
+        val expandedBmp = renderNotificationBitmap(context, title, body, isArabic, maxBodyLines = 6)
 
         val compactViews = RemoteViews(context.packageName, R.layout.notification_miad_custom).apply {
             setImageViewBitmap(R.id.notif_ibm_plex_bitmap, compactBmp)
@@ -152,8 +152,11 @@ object NotificationStyleHelper {
     ): Bitmap {
         val dm = context.resources.displayMetrics
         val d = dm.density.coerceIn(1.5f, 4f)
-        // Full DecoratedCustomViewStyle content column without duplicate right-hand largeIcon
-        val widthPx = (268f * d).toInt().coerceAtLeast(480)
+        // Match real One UI / Android DecoratedCustomViewStyle content column (~300dp)
+        // so neither collapsed nor expanded notifications get stretched or shrunk by ImageView scaling.
+        val screenWidthDp = dm.widthPixels / d
+        val targetWidthDp = (screenWidthDp - 96f).coerceIn(280f, 320f)
+        val widthPx = (targetWidthDp * d).toInt().coerceAtLeast(520)
 
         val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val isDark = nightMode == Configuration.UI_MODE_NIGHT_YES
@@ -162,16 +165,22 @@ object NotificationStyleHelper {
 
         val align = if (isArabic) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
         val safeTitle = if (isArabic) "\u200F$title" else title
-        val safeBody = if (isArabic) body.split("\n").joinToString("\n") { "\u200F$it" } else body
+        // For compact 1-line preview, flatten newlines to a clean separator so the preview never shrinks
+        val preparedBody = if (maxBodyLines == 1) {
+            body.replace("\n", " · ").replace(Regex("\\s+"), " ").trim()
+        } else {
+            body
+        }
+        val safeBody = if (isArabic) preparedBody.split("\n").joinToString("\n") { "\u200F$it" } else preparedBody
 
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold ?: Typeface.DEFAULT_BOLD
-            textSize = 16.5f * d
+            textSize = 15.0f * d
             color = titleColor
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfRegular ?: Typeface.DEFAULT
-            textSize = 14.2f * d
+            textSize = 13.4f * d
             color = bodyColor
         }
 
@@ -185,19 +194,20 @@ object NotificationStyleHelper {
         val bodyLayout = StaticLayout.Builder
             .obtain(safeBody, 0, safeBody.length, bodyPaint, widthPx)
             .setAlignment(align)
-            .setLineSpacing(2.6f * d, 1.0f)
+            .setLineSpacing(2.2f * d, 1.0f)
             .setMaxLines(maxBodyLines)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
 
-        val gap = (4f * d).toInt()
-        val padV = (3f * d).toInt()
-        val totalH = (padV * 2 + titleLayout.height + gap + bodyLayout.height).coerceAtLeast((42f * d).toInt())
+        val gap = (3f * d).toInt()
+        val padTop = (4f * d).toInt()
+        val padBottom = (4f * d).toInt()
+        val totalH = (padTop + titleLayout.height + gap + bodyLayout.height + padBottom).coerceAtLeast((40f * d).toInt())
 
         val bmp = Bitmap.createBitmap(widthPx, totalH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.save()
-        canvas.translate(0f, padV.toFloat())
+        canvas.translate(0f, padTop.toFloat())
         titleLayout.draw(canvas)
         canvas.translate(0f, (titleLayout.height + gap).toFloat())
         bodyLayout.draw(canvas)

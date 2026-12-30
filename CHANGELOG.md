@@ -1,5 +1,8 @@
 # Miad (`ميعاد`) — Release Notes
 
+## v25.2.0 (2026-12-30) — Uniform Notification Font Sizing (Collapsed & Expanded)
+- **Fixed Shrunk Collapsed & Oversized Expanded Notifications:** Matched the rendered notification bitmap width dynamically to One UI / Android's real content column (`~280–320dp`) and used a crisp 1-line collapsed preview (`maxBodyLines = 1`) with identical IBM Plex Sans Arabic typography (`15.0sp` title / `13.4sp` body) across both collapsed and expanded states — eliminating tiny scaled-down 2-line collapsed alerts and zoomed-in expanded cards.
+
 ## v25.1.0 (2026-12-29) — Redesigned Editorial Hijri Calendar
 - **Borderless, Uncluttered Calendar Grid:** Removed the heavy calculator-keypad boxes from regular days so the grid breathes; only Selected Day (solid accent pill), Today (crisp accent ring), Islamic Occasions (gold wash), and Miad Events (sky-blue wash) stand out clearly.
 - **Zero Confusion Between Hijri & Gregorian:** Centered Hero Hijri Month header (`رجب ١٤٤٨ هـ`) with unified Arabic numerals on the Gregorian span below, clear color-coded hierarchy (large crisp white Hijri day on top, subtle sky-blue Gregorian day below, plus an explicit mini key), readable Arabic weekday names (`سبت · أحد · اثن · ثلا · أرب · خمي · جمع`), and a subtle emerald bar for White Days (`١٣–١٥`) instead of green-dot clutter across 11 days.
