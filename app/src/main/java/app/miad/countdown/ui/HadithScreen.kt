@@ -887,7 +887,8 @@ fun HadithScreen(
             },
             onCopy = {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = "${reading.textAr}\n— ${reading.reference(isArabic, chName)}"
+                val body = if (isArabic) reading.textAr else reading.textEn.ifBlank { reading.textAr }
+                val clip = "$body\n— ${reading.reference(isArabic, chName)}"
                 cm.setPrimaryClip(ClipData.newPlainText("Hadith", clip))
                 Toast.makeText(
                     context,
@@ -931,11 +932,25 @@ fun HadithScreen(
                                 color = Color(0xFF94A3B8)
                             )
                         }
+                        val notifPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                        ) { _ ->
+                            CompanionAlertScheduler.rescheduleAll(context)
+                        }
                         Switch(
                             checked = dailyNotifEnabled,
                             onCheckedChange = { enabled ->
                                 dailyNotifEnabled = enabled
                                 repo.setDailyNotificationEnabled(enabled)
+                                if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                    val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context,
+                                        android.Manifest.permission.POST_NOTIFICATIONS
+                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    if (!granted) {
+                                        notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                }
                                 CompanionAlertScheduler.rescheduleAll(context)
                             }
                         )

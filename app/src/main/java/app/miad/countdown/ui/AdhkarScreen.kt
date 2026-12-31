@@ -549,21 +549,22 @@ fun AdhkarScreen(
                     targetValue = targetSweep,
                     label = "tasbih_sweep"
                 )
-                val isCycleComplete = tasbihCount > 0 && tasbihCount % 33 == 0
+                val is100thPrompt = tasbihCount % 100 == 99
+                val isCycleComplete = tasbihCount > 0 && !is100thPrompt && (tasbihCount % 100 == 0 || tasbihCount % 33 == 0)
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
                         .background(cardBg)
-                        .border(1.dp, if (isCycleComplete) accent else cardBorder, RoundedCornerShape(22.dp))
+                        .border(1.dp, if (isCycleComplete || is100thPrompt) accent else cardBorder, RoundedCornerShape(22.dp))
                         .clickable {
                             val nextCount = tasbihCount + 1
                             tasbihCount = nextCount
                             repo.saveTasbihCount(nextCount)
                             structuredRepo.recordTasbihActivity()
                             heatmapVersion++
-                            val cycleDone = nextCount % 33 == 0
+                            val cycleDone = nextCount % 33 == 0 || nextCount % 100 == 0
                             app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, cycleDone)
                             if (cycleDone) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -584,10 +585,13 @@ fun AdhkarScreen(
                             else -> if (isArabic) "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ" else "La ilaha illallah (100th)"
                         }
                         Text(
-                            text = if (isCycleComplete) {
-                                if (isArabic) "تقبّل الله · اكتملت الدورة ✓" else "Cycle Complete ✓"
-                            } else {
-                                tasbihPhase
+                            text = when {
+                                is100thPrompt -> tasbihPhase
+                                tasbihCount > 0 && tasbihCount % 100 == 0 ->
+                                    if (isArabic) "تقبّل الله · أتممت المئة ✓" else "100 Complete ✓"
+                                isCycleComplete ->
+                                    if (isArabic) "تقبّل الله · اكتملت الدورة ✓" else "Cycle Complete ✓"
+                                else -> tasbihPhase
                             },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = accent

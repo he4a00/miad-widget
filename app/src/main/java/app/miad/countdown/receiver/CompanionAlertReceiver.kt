@@ -266,8 +266,9 @@ class CompanionAlertReceiver : BroadcastReceiver() {
             }
         }
 
-        // Reschedule next occurrence cleanly
+        // Reschedule next occurrence cleanly & refresh live prayer chronometer
         CompanionAlertScheduler.rescheduleAll(context)
+        app.miad.countdown.widget.LivePrayerNotificationHelper.refresh(context)
     }
 
     private fun showNotification(

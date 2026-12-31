@@ -217,13 +217,28 @@ fun QiblaCompassDialog(
         wasAligned = isAligned
     }
 
+    var unwrappedDialTarget by remember { mutableFloatStateOf(-azimuthDeg) }
+    var unwrappedNeedleTarget by remember { mutableFloatStateOf(relativeAngle) }
+    LaunchedEffect(azimuthDeg, relativeAngle) {
+        val desiredDial = -azimuthDeg
+        var dDial = (desiredDial - unwrappedDialTarget) % 360f
+        if (dDial > 180f) dDial -= 360f
+        if (dDial < -180f) dDial += 360f
+        unwrappedDialTarget += dDial
+
+        var dNeedle = (relativeAngle - unwrappedNeedleTarget) % 360f
+        if (dNeedle > 180f) dNeedle -= 360f
+        if (dNeedle < -180f) dNeedle += 360f
+        unwrappedNeedleTarget += dNeedle
+    }
+
     val animatedDialRotation by animateFloatAsState(
-        targetValue = -azimuthDeg,
+        targetValue = unwrappedDialTarget,
         animationSpec = tween(durationMillis = 120),
         label = "qibla_dial"
     )
     val animatedNeedleRotation by animateFloatAsState(
-        targetValue = relativeAngle,
+        targetValue = unwrappedNeedleTarget,
         animationSpec = tween(durationMillis = 120),
         label = "qibla_needle"
     )

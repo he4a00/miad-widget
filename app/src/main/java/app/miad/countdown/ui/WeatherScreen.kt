@@ -139,6 +139,7 @@ fun WeatherScreen(
 
     val currentCity = cities.getOrNull(pagerState.currentPage) ?: cities.first()
     LaunchedEffect(currentCity.id) {
+        repo.setActiveCity(currentCity.id)
         refreshing = true
         loadFailed = false
         val fresh = repo.fetchFullReport(currentCity, force = false)
@@ -851,7 +852,7 @@ private fun CityWeatherPage(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = day.dayName(idx, isArabic),
+                                text = day.dayName(idx, isArabic, report.utcOffsetSeconds),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = primaryText,
                                 maxLines = 1,
@@ -931,7 +932,7 @@ private fun CityWeatherPage(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     Text(if (isArabic) "الهواء" else "AQI", style = MaterialTheme.typography.labelSmall, color = secondaryText)
-                    Text(num("${report.aqiUs}"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = primaryText)
+                    Text(if (report.aqiUs > 0) num("${report.aqiUs}") else "--", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = primaryText)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     Text(if (isArabic) "الرياح" else "Wind", style = MaterialTheme.typography.labelSmall, color = secondaryText)
@@ -1268,6 +1269,7 @@ private fun HourlyCurveCanvas(
 @Composable
 private fun SunArcCanvas(
     progress: Float,
+    isDay: Boolean = true,
     accent: Color,
     track: Color,
     modifier: Modifier = Modifier
@@ -1293,21 +1295,27 @@ private fun SunArcCanvas(
             size = androidx.compose.ui.geometry.Size(arcW, arcH * 2f),
             style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
         )
-        drawArc(
-            color = accent,
-            startAngle = 180f,
-            sweepAngle = 180f * progress.coerceIn(0f, 1f),
-            useCenter = false,
-            topLeft = Offset(padH, horizonY - arcH),
-            size = androidx.compose.ui.geometry.Size(arcW, arcH * 2f),
-            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        val rad = PI * (1.0 - progress.coerceIn(0f, 1f))
-        val cx = padH + arcW / 2f + (arcW / 2f) * cos(rad).toFloat()
-        val cy = horizonY - arcH * sin(rad).toFloat()
-        drawCircle(color = accent.copy(alpha = 0.28f), radius = 11.dp.toPx(), center = Offset(cx, cy))
-        drawCircle(color = accent, radius = 5.dp.toPx(), center = Offset(cx, cy))
+        if (isDay) {
+            drawArc(
+                color = accent,
+                startAngle = 180f,
+                sweepAngle = 180f * progress.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = Offset(padH, horizonY - arcH),
+                size = androidx.compose.ui.geometry.Size(arcW, arcH * 2f),
+                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            )
+            val rad = PI * (1.0 - progress.coerceIn(0f, 1f))
+            val cx = padH + arcW / 2f + (arcW / 2f) * cos(rad).toFloat()
+            val cy = horizonY - arcH * sin(rad).toFloat()
+            drawCircle(color = accent.copy(alpha = 0.28f), radius = 11.dp.toPx(), center = Offset(cx, cy))
+            drawCircle(color = accent, radius = 5.dp.toPx(), center = Offset(cx, cy))
+        } else {
+            val moonX = padH + arcW * progress.coerceIn(0f, 1f)
+            val moonColor = Color(0xFF93C5FD)
+            drawCircle(color = moonColor.copy(alpha = 0.24f), radius = 9.dp.toPx(), center = Offset(moonX, horizonY))
+            drawCircle(color = moonColor, radius = 4.dp.toPx(), center = Offset(moonX, horizonY))
+        }
     }
 }
 

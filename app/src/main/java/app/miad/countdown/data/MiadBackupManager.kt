@@ -125,7 +125,7 @@ object MiadBackupManager {
     fun shareBackupFile(context: Context): Boolean {
         return runCatching {
             val json = exportToJson(context)
-            val dir = File(context.cacheDir, "shared_posters").apply { mkdirs() }
+            val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
             val file = File(dir, defaultBackupFileName())
             file.writeText(json, Charsets.UTF_8)
             val uri = FileProvider.getUriForFile(

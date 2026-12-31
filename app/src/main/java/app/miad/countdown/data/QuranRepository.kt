@@ -379,8 +379,8 @@ class QuranRepository private constructor(private val context: Context) {
             .putString(KEY_BM_NAME_EN, surah.nameEn)
             .apply()
 
-        if (ayah.page > prevPage) {
-            addPagesReadToday(ayah.page - prevPage)
+        if (ayah.page == prevPage + 1) {
+            addPagesReadToday(1)
         }
         recordLastReadTimeNow()
     }

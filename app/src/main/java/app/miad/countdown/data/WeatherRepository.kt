@@ -351,11 +351,12 @@ class WeatherRepository(private val context: Context) {
 
             val aqiUs = try {
                 if (!aqiRaw.isNullOrBlank()) {
-                    JSONObject(aqiRaw).optJSONObject("current")?.optInt("us_aqi", 32) ?: 32
-                } else 32
+                    JSONObject(aqiRaw).optJSONObject("current")?.optInt("us_aqi", -1) ?: -1
+                } else -1
             } catch (_: Exception) {
-                32
+                -1
             }
+            val cityUtcOffset = if (root.has("utc_offset_seconds")) root.optInt("utc_offset_seconds", 0) else null
 
             val report = FullWeatherReport(
                 cityId = targetCity.id,
@@ -377,7 +378,8 @@ class WeatherRepository(private val context: Context) {
                 todayMaxC = today?.maxTempC ?: tempC,
                 hourly = hourlyPoints,
                 daily = dailyPoints,
-                updatedAtMillis = nowMillis
+                updatedAtMillis = nowMillis,
+                utcOffsetSeconds = cityUtcOffset
             )
 
             prefs.edit()

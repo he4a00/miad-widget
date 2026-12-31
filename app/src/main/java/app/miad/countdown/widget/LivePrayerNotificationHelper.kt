@@ -42,14 +42,13 @@ object LivePrayerNotificationHelper {
             if (!granted) return
         }
 
-        ensureChannel(context)
         val config = MiadPreferences.getInstance(context).readConfig()
         val isArabic = config.isArabic
+        ensureChannel(context, isArabic)
         val now = System.currentTimeMillis()
         val schedule = PrayerEngine.computeForContext(context, now)
         val next = schedule.nextPrayer
         val timeLabel = PrayerEngine.formatTime12h(next.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds)
-        val remLabel = PrayerEngine.formatRemainingCompact(schedule.remainingMillis(now), isArabic, config.numeralStyle)
 
         val title = if (isArabic) {
             "الصلاة القادمة: ${next.name.labelAr} · $timeLabel"
@@ -57,9 +56,9 @@ object LivePrayerNotificationHelper {
             "Next Prayer: ${next.name.labelEn} · $timeLabel"
         }
         val body = if (isArabic) {
-            "بعد $remLabel · ${schedule.cityName} · ${schedule.hijriDateAr}"
+            "${schedule.cityName} · ${schedule.hijriDateAr}"
         } else {
-            "In $remLabel · ${schedule.cityName} · ${schedule.hijriDateEn}"
+            "${schedule.cityName} · ${schedule.hijriDateEn}"
         }
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -78,6 +77,10 @@ object LivePrayerNotificationHelper {
             .setColor(Color.parseColor("#E8C680"))
             .setContentTitle(title)
             .setContentText(body)
+            .setWhen(next.epochMillis)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
             .setContentIntent(pi)
             .setOngoing(true)
             .setSilent(true)
@@ -89,21 +92,23 @@ object LivePrayerNotificationHelper {
         runCatching { mgr.notify(NOTIF_ID, notification) }
     }
 
-    private fun ensureChannel(context: Context) {
+    private fun ensureChannel(context: Context, isArabic: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
-            val ch = NotificationChannel(
-                CHANNEL_ID,
-                "ميعاد · الصلاة القادمة المباشرة",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "إشعار صامت يعرض الصلاة القادمة والوقت المتبقي على شاشة القفل"
-                setShowBadge(false)
-                enableVibration(false)
-                setSound(null, null)
+        val ch = NotificationChannel(
+            CHANNEL_ID,
+            if (isArabic) "ميعاد · الصلاة القادمة المباشرة" else "Miad · Live Next Prayer",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = if (isArabic) {
+                "إشعار صامت يعرض الصلاة القادمة والوقت المتبقي على شاشة القفل"
+            } else {
+                "Silent ongoing notification showing the next prayer countdown"
             }
-            mgr.createNotificationChannel(ch)
+            setShowBadge(false)
+            enableVibration(false)
+            setSound(null, null)
         }
+        mgr.createNotificationChannel(ch)
     }
 }

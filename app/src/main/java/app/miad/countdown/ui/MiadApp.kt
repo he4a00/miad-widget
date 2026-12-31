@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Visibility
@@ -892,15 +893,10 @@ private fun StudioScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.NotificationsNone,
-                        contentDescription = null,
-                        tint = Color.Transparent,
-                        modifier = Modifier.size(1.dp)
-                    )
-                    Text(
-                        text = "⚙",
-                        color = StudioInk,
-                        fontSize = 15.sp
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = if (isArabic) "الإعدادات العامة" else "Global Settings",
+                        tint = StudioInk,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
@@ -1022,6 +1018,22 @@ private fun StudioScreen(
                                 modifier = Modifier.weight(1f),
                                 onClick = { onConfigChange(config.copy(numeralStyle = NumeralStyle.ARABIC_INDIC)) }
                             )
+                        }
+
+                        var shareStyle by remember { mutableStateOf(app.miad.countdown.widget.PosterCardExporter.readShareStyle(context)) }
+                        SectionLabel(if (isArabic) "تصميم بطاقات المشاركة" else "Share Card Style")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            app.miad.countdown.widget.ShareCardStyle.entries.forEach { st ->
+                                PillOption(
+                                    label = if (isArabic) st.labelAr else st.labelEn,
+                                    selected = shareStyle == st,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        shareStyle = st
+                                        app.miad.countdown.widget.PosterCardExporter.saveShareStyle(context, st)
+                                    }
+                                )
+                            }
                         }
 
                         SectionLabel(if (isArabic) "الأصوات الهادئة (اختياري)" else "Sensory Audio (Optional)")
@@ -2900,60 +2912,11 @@ private fun TextPanel(
         colors = studioTextFieldColors(),
         shape = RoundedCornerShape(12.dp)
     )
-    SectionLabel(if (isArabic) "اللغة" else "Language")
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PillOption(
-            label = "العربية",
-            selected = config.language == AppLanguage.ARABIC,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                val newTitle = if (config.title == MiadConfig.DEFAULT_TITLE_EN) MiadConfig.DEFAULT_TITLE_AR else config.title
-                val newMsg = if (config.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_EN) MiadConfig.DEFAULT_CELEBRATION_AR else config.celebrationMessage
-                onChange(config.copy(language = AppLanguage.ARABIC, title = newTitle, celebrationMessage = newMsg))
-            }
-        )
-        PillOption(
-            label = "English",
-            selected = config.language == AppLanguage.ENGLISH,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                val newTitle = if (config.title == MiadConfig.DEFAULT_TITLE_AR) MiadConfig.DEFAULT_TITLE_EN else config.title
-                val newMsg = if (config.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_AR) MiadConfig.DEFAULT_CELEBRATION_EN else config.celebrationMessage
-                onChange(config.copy(language = AppLanguage.ENGLISH, title = newTitle, celebrationMessage = newMsg))
-            }
-        )
-    }
-    SectionLabel(if (isArabic) "شكل الأرقام" else "Numerals")
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PillOption(
-            label = if (isArabic) "123" else "Western 123",
-            selected = config.numeralStyle == NumeralStyle.WESTERN,
-            modifier = Modifier.weight(1f),
-            onClick = { onChange(config.copy(numeralStyle = NumeralStyle.WESTERN)) }
-        )
-        PillOption(
-            label = if (isArabic) "١٢٣" else "Arabic ١٢٣",
-            selected = config.numeralStyle == NumeralStyle.ARABIC_INDIC,
-            modifier = Modifier.weight(1f),
-            onClick = { onChange(config.copy(numeralStyle = NumeralStyle.ARABIC_INDIC)) }
-        )
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(StudioSurface)
-            .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-            .clickable(onClick = onResetDefaults)
-            .padding(vertical = 11.dp),
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = if (isArabic) "استعادة الإعدادات الافتراضية" else "Reset All to Defaults",
-            style = MaterialTheme.typography.labelLarge,
-            color = StudioMuted
-        )
-    }
+    Text(
+        text = if (isArabic) "يمكنك تعديل اللغة والأرقام والنسخ الاحتياطي من الإعدادات العامة (⚙)." else "Language, numerals, backup & reset live in Global Settings.",
+        style = MaterialTheme.typography.labelSmall,
+        color = StudioMuted
+    )
 }
 
 @Composable

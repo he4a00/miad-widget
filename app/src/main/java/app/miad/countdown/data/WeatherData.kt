@@ -146,9 +146,14 @@ data class HourlyForecastPoint(
     val condition: WeatherCondition,
     val isDay: Boolean
 ) {
-    fun hourLabel(language: AppLanguage, numeralStyle: NumeralStyle): String {
+    fun hourLabel(language: AppLanguage, numeralStyle: NumeralStyle, utcOffsetSeconds: Int? = null): String {
         val locale = if (language == AppLanguage.ARABIC) Locale("ar") else Locale.ENGLISH
-        val raw = SimpleDateFormat("HH", locale).format(Date(epochMillis))
+        val fmt = SimpleDateFormat("HH", locale).apply {
+            if (utcOffsetSeconds != null) {
+                timeZone = java.util.SimpleTimeZone(utcOffsetSeconds * 1000, "CITY")
+            }
+        }
+        val raw = fmt.format(Date(epochMillis))
         return CountdownCalculator.applyNumeralStyle(raw, numeralStyle)
     }
 }
@@ -162,11 +167,16 @@ data class DailyForecastPoint(
     val sunriseEpochMillis: Long,
     val sunsetEpochMillis: Long
 ) {
-    fun dayName(index: Int, isArabic: Boolean): String {
+    fun dayName(index: Int, isArabic: Boolean, utcOffsetSeconds: Int? = null): String {
         if (index == 0) return if (isArabic) "اليوم" else "Today"
         if (index == 1) return if (isArabic) "غداً" else "Tomorrow"
         val locale = if (isArabic) Locale("ar") else Locale.ENGLISH
-        return SimpleDateFormat("EEE", locale).format(Date(dateEpochMillis))
+        val fmt = SimpleDateFormat("EEE", locale).apply {
+            if (utcOffsetSeconds != null) {
+                timeZone = java.util.SimpleTimeZone(utcOffsetSeconds * 1000, "CITY")
+            }
+        }
+        return fmt.format(Date(dateEpochMillis))
     }
 }
 
@@ -207,7 +217,8 @@ data class FullWeatherReport(
     val todayMaxC: Double,
     val hourly: List<HourlyForecastPoint>,
     val daily: List<DailyForecastPoint>,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    val utcOffsetSeconds: Int? = null
 ) {
     fun toSnapshot(): WeatherSnapshot = WeatherSnapshot(
         temperatureC = temperatureC,

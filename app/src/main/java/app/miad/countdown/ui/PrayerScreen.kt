@@ -124,74 +124,6 @@ fun PrayerScreen(
         )
     }
 
-    // Live Qibla compass via Rotation Vector (fallback to Accel + Mag)
-    var deviceAzimuth by remember { mutableFloatStateOf(0f) }
-    var hasCompassSensor by remember { mutableStateOf(true) }
-
-    DisposableEffect(Unit) {
-        val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val rotSensor = sm?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        val accelSensor = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        val magSensor = sm?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
-
-        if (sm == null || (rotSensor == null && (accelSensor == null || magSensor == null))) {
-            hasCompassSensor = false
-            onDispose { }
-        } else {
-            val rotMatrix = FloatArray(9)
-            val orientation = FloatArray(3)
-            var lastAccel: FloatArray? = null
-            var lastMag: FloatArray? = null
-            var smoothAz = 0f
-
-            val listener = object : SensorEventListener {
-                override fun onSensorChanged(event: SensorEvent) {
-                    val rawDeg: Float? = when (event.sensor.type) {
-                        Sensor.TYPE_ROTATION_VECTOR -> {
-                            SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
-                            SensorManager.getOrientation(rotMatrix, orientation)
-                            ((Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0).toFloat()
-                        }
-                        Sensor.TYPE_ACCELEROMETER -> {
-                            lastAccel = event.values.clone()
-                            val m = lastMag
-                            if (m != null && SensorManager.getRotationMatrix(rotMatrix, null, event.values, m)) {
-                                SensorManager.getOrientation(rotMatrix, orientation)
-                                ((Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0).toFloat()
-                            } else null
-                        }
-                        Sensor.TYPE_MAGNETIC_FIELD -> {
-                            lastMag = event.values.clone()
-                            val a = lastAccel
-                            if (a != null && SensorManager.getRotationMatrix(rotMatrix, null, a, event.values)) {
-                                SensorManager.getOrientation(rotMatrix, orientation)
-                                ((Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0).toFloat()
-                            } else null
-                        }
-                        else -> null
-                    }
-                    if (rawDeg != null) {
-                        var delta = rawDeg - smoothAz
-                        while (delta > 180f) delta -= 360f
-                        while (delta < -180f) delta += 360f
-                        smoothAz = (smoothAz + delta * 0.18f + 360f) % 360f
-                        deviceAzimuth = smoothAz
-                    }
-                }
-
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-            }
-
-            if (rotSensor != null) {
-                sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI)
-            } else {
-                sm.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_UI)
-                sm.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_UI)
-            }
-            onDispose { sm.unregisterListener(listener) }
-        }
-    }
-
     val isArabic = config.isArabic
     val palette = remember(config.theme) { config.theme.resolvePalette(context) }
     val accent = Color(config.customAccentArgb ?: palette.defaultAccent)
@@ -212,16 +144,6 @@ fun PrayerScreen(
     val remH = CountdownCalculator.formatDigits(remTotalSec / 3600L, 2, config.numeralStyle)
     val remM = CountdownCalculator.formatDigits((remTotalSec % 3600L) / 60L, 2, config.numeralStyle)
     val remS = CountdownCalculator.formatDigits(remTotalSec % 60L, 2, config.numeralStyle)
-
-    val qiblaRelativeAngle = ((schedule.qiblaDegrees.toFloat() - deviceAzimuth) + 360f) % 360f
-    val qiblaDelta = if (qiblaRelativeAngle > 180f) abs(qiblaRelativeAngle - 360f) else qiblaRelativeAngle
-    val isAlignedToQibla = hasCompassSensor && qiblaDelta <= 8f
-
-    LaunchedEffect(isAlignedToQibla) {
-        if (isAlignedToQibla) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        }
-    }
 
     val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis ?: nowMillis
     val ishaMs = schedule.entryFor(PrayerName.ISHA)?.epochMillis ?: (nowMillis + 1L)
@@ -572,33 +494,6 @@ fun PrayerScreen(
                             color = accent
                         )
                     }
-                    val ramadan = remember(schedule, nowMillis / 60_000L) {
-                        app.miad.countdown.data.IslamicOccasions.ramadanStatus(schedule, nowMillis)
-                    }
-                    if (ramadan != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val ramRem = PrayerEngine.formatRemainingCompact(
-                            (ramadan.targetEpochMillis - nowMillis).coerceAtLeast(0L),
-                            isArabic,
-                            config.numeralStyle
-                        )
-                        val dayNum = CountdownCalculator.applyNumeralStyle(ramadan.hijriDay.toString(), config.numeralStyle)
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(Color(0x33F59E0B))
-                                .border(1.dp, Color(0x99F59E0B), RoundedCornerShape(100.dp))
-                                .padding(horizontal = 14.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isArabic) "رمضان $dayNum · ${ramadan.labelAr}: $ramRem"
-                                else "Ramadan Day $dayNum · ${ramadan.labelEn}: $ramRem",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFFFDE68A)
-                            )
-                        }
-                    }
                 }
 
                 // 1.25 Daily Spiritual Windows: Duha Start & Last Third of the Night (الضحى والثلث الأخير)
@@ -895,140 +790,47 @@ fun PrayerScreen(
                     }
                 }
 
-                // 3. Live Qibla Compass Card with Cardinal Labels & Alignment Pulse
-                Column(
+                // 3. Calm 1-Tap Qibla Launcher Card (opens declination-corrected QiblaCompassDialog)
+                val qiblaDegStr = CountdownCalculator.applyNumeralStyle(
+                    "${schedule.qiblaDegrees.roundToInt()}°",
+                    config.numeralStyle
+                )
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(cardBg)
-                        .border(
-                            1.dp,
-                            if (isAlignedToQibla) accent else cardBorder,
-                            RoundedCornerShape(22.dp)
-                        )
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .border(1.dp, cardBorder, RoundedCornerShape(20.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showQiblaSheet = true
+                        }
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(Icons.Rounded.Explore, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Explore, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                        Column {
                             Text(
-                                text = if (isArabic) "اتجاه القبلة" else "Qibla Compass",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = if (isArabic) "بوصلة القبلة الدقيقة" else "Qibla Compass",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = primaryText
                             )
-                        }
-                        val degStr = CountdownCalculator.applyNumeralStyle(
-                            "${schedule.qiblaDegrees.roundToInt()}°",
-                            config.numeralStyle
-                        )
-                        Text(
-                            text = degStr,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accent
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Box(
-                        modifier = Modifier.size(164.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val cardinalNorth = if (isArabic) "ش" else "N"
-                        val cardinalEast = if (isArabic) "ق" else "E"
-                        val cardinalSouth = if (isArabic) "ج" else "S"
-                        val cardinalWest = if (isArabic) "غ" else "W"
-                        val accentArgb = accent.toArgb()
-                        val secArgb = secondaryText.toArgb()
-                        val labelPaint = remember {
-                            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                textAlign = Paint.Align.CENTER
-                                isFakeBoldText = true
-                            }
-                        }
-                        val needlePath = remember { Path() }
-
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val cx = size.width / 2f
-                            val cy = size.height / 2f
-                            val radius = size.minDimension / 2f - 14.dp.toPx()
-
-                            drawCircle(
-                                color = if (isAlignedToQibla) accent else primaryText.copy(alpha = 0.22f),
-                                radius = radius,
-                                style = Stroke(width = if (isAlignedToQibla) 3.dp.toPx() else 1.5.dp.toPx())
+                            Text(
+                                text = if (isArabic) "اتجاه الكعبة $qiblaDegStr من الشمال · اضغط للفتح" else "Kaaba bearing $qiblaDegStr from North · Tap to open",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = secondaryText
                             )
-
-                            rotate(-deviceAzimuth, pivot = Offset(cx, cy)) {
-                                for (i in 0 until 12) {
-                                    val angle = i * 30f
-                                    rotate(angle, pivot = Offset(cx, cy)) {
-                                        val isCardinal = i % 3 == 0
-                                        val tickLen = if (isCardinal) 8.dp.toPx() else 4.dp.toPx()
-                                        drawLine(
-                                            color = if (i == 0) accent else primaryText.copy(alpha = 0.35f),
-                                            start = Offset(cx, cy - radius + 2.dp.toPx()),
-                                            end = Offset(cx, cy - radius + 2.dp.toPx() + tickLen),
-                                            strokeWidth = if (isCardinal) 2.2.dp.toPx() else 1.2.dp.toPx(),
-                                            cap = StrokeCap.Round
-                                        )
-                                    }
-                                }
-                                drawIntoCanvas { c ->
-                                    labelPaint.textSize = 11.dp.toPx()
-                                    val labelR = radius + 10.dp.toPx()
-                                    val labels = listOf(
-                                        Triple(cardinalNorth, 0.0, accentArgb),
-                                        Triple(cardinalEast, 90.0, secArgb),
-                                        Triple(cardinalSouth, 180.0, secArgb),
-                                        Triple(cardinalWest, 270.0, secArgb)
-                                    )
-                                    labels.forEach { (txt, deg, col) ->
-                                        val rad = Math.toRadians(deg - 90.0)
-                                        val lx = cx + labelR * cos(rad).toFloat()
-                                        val ly = cy + labelR * sin(rad).toFloat() + 4.dp.toPx()
-                                        labelPaint.color = col
-                                        c.nativeCanvas.drawText(txt, lx, ly, labelPaint)
-                                    }
-                                }
-                            }
-
-                            rotate(qiblaRelativeAngle, pivot = Offset(cx, cy)) {
-                                needlePath.reset()
-                                needlePath.moveTo(cx, cy - radius + 16.dp.toPx())
-                                needlePath.lineTo(cx - 10.dp.toPx(), cy + 8.dp.toPx())
-                                needlePath.lineTo(cx, cy + 2.dp.toPx())
-                                needlePath.lineTo(cx + 10.dp.toPx(), cy + 8.dp.toPx())
-                                needlePath.close()
-                                drawPath(needlePath, color = accent)
-                            }
-
-                            drawCircle(color = primaryText, radius = 4.dp.toPx(), center = Offset(cx, cy))
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val degNum = CountdownCalculator.applyNumeralStyle(
-                        "${schedule.qiblaDegrees.roundToInt()}°",
-                        config.numeralStyle
-                    )
                     Text(
-                        text = when {
-                            !hasCompassSensor -> if (isArabic) "بوصلة الجهاز غير متوفرة — اتجاه القبلة $degNum من الشمال" else "Compass unavailable — Qibla is $degNum from North"
-                            isAlignedToQibla -> if (isArabic) "أنت الآن باتجاه القبلة ✓" else "Aligned with Qibla ✓"
-                            else -> if (isArabic) "أدر الهاتف حتى يشير السهم للأعلى نحو الكعبة (حرّكه بشكل 8 للمعايرة)" else "Rotate phone until pointer faces up (figure-8 to calibrate)"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isAlignedToQibla) accent else secondaryText,
-                        textAlign = TextAlign.Center
+                        text = qiblaDegStr,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = accent
                     )
                 }
 

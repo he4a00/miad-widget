@@ -184,7 +184,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
                 }
                 val cyclePi = PendingIntent.getBroadcast(
                     context,
-                    9200 + appWidgetId,
+                    appWidgetId * 10 + 1,
                     cycleIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
@@ -204,7 +204,7 @@ class MiadWidgetProvider : AppWidgetProvider() {
                 }
                 val shufflePi = PendingIntent.getBroadcast(
                     context,
-                    9100 + appWidgetId,
+                    appWidgetId * 10 + 2,
                     shuffleIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
@@ -215,5 +215,13 @@ class MiadWidgetProvider : AppWidgetProvider() {
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        val prefs = context.applicationContext.getSharedPreferences("miad_events_prefs", Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        appWidgetIds.forEach { id -> editor.remove("widget_event_$id") }
+        editor.apply()
     }
 }

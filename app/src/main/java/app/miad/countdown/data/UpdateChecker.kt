@@ -223,13 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• توحيد حجم خط الإشعارات بالكامل (المطوية والموسّعة): تم إصلاح تصغير الإشعارات المطوية ذات السطرين وتضخيم الإشعارات الموسّعة عبر مطابقة عرض اللوحة بدقة مع شاشة الهاتف وتوحيد حجم خط IBM Plex Sans Arabic في كل الإشعارات.",
-            "• يتضمن التقويم الهجري المحدّث والمواعيد المتكررة (شهري/سنوي) والتبديل الفوري بين مدن الطقس."
+            "• بطاقات مشاركة جديدة فائقة البساطة (أوبسيديان · عاجي · رملي) للآيات والأحاديث والأذكار بدون تداخل نصوص، مع فصل بطاقة الحديث بهويتها الخاصة.",
+            "• إصلاحات موثوقية شاملة: إصلاح تعطل مشاركة بطاقة السلسلة والنسخ الاحتياطي، وإشعار الصلاة المباشر بعدّاد حي حقيقي، وحماية الأذان أثناء المكالمات.",
+            "• تحسينات القرآن والطقس والميعاد والأذكار: حماية إحصائيات الورد من القفزات غير المتسلسلة، إظهار أخطاء الصوت بوضوح، توقيت المدن الأجنبية الدقيق، وإصلاح الذكر رقم ١٠٠ في المسبحة وتمرير قارئ الأذكار."
         )
     } else {
         listOf(
-            "• Uniform Notification Sizing (Collapsed & Expanded): fixed 2-line collapsed notifications shrinking tiny and expanded notifications zooming oversized by matching the real screen notification column width and using a crisp 1-line collapsed preview.",
-            "• Includes the redesigned Hijri Calendar, Recurring Countdowns, and 1-tap Multi-City Weather Switcher."
+            "• Ultra-Simple Share Card Studio v2 (Obsidian · Ivory · Sand) for Ayah, Hadith & Dhikr with dynamic text layout, async export, and proper Prophetic Hadith card identity.",
+            "• Reliability Sweep: fixed Streak & Backup share crashes, upgraded Live Prayer Notification to a real ticking countdown chronometer, removed battery-draining duplicate inline Qibla sensor, and added AudioFocus + in-call guard to Adhan.",
+            "• Quran, Weather, Countdown & Adhkar Fixes: protected Wird/Khatma stats from non-linear jumps, surfaced audio errors, applied local city timezones, fixed night Sun Arc & AQI fallback, fixed RAMADAN_GOLD persistence & 100th Tasbih phrase."
         )
     }
 

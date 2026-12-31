@@ -325,6 +325,7 @@ enum class WidgetTheme(
                 "porcelain", "light_frost" -> PORCELAIN
                 "warm_sand" -> WARM_SAND
                 "matcha_cream" -> MATCHA_CREAM
+                "ramadan_gold" -> RAMADAN_GOLD
                 "dynamic" -> DYNAMIC_WALLPAPER
                 else -> MOONLIT_NIGHT
             }

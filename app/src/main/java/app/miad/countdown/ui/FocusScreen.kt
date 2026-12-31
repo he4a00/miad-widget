@@ -909,19 +909,30 @@ private fun LivingScenePage(
             // Subtle Next Milestone caption
             val nextMilestoneCaption = when {
                 snapshot.isCelebrationActive -> null
+                snapshot.isReached -> {
+                    val elapsed = CountdownCalculator.formatDigits(snapshot.days, 1, config.numeralStyle)
+                    val unit = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic)
+                    if (isArabic) "مضى $elapsed $unit منذ الموعد" else "$elapsed $unit since arrival"
+                }
                 snapshot.days > 30 -> {
-                    val diff = CountdownCalculator.formatDigits(snapshot.days - 30, 1, config.numeralStyle)
+                    val diffNum = snapshot.days - 30
+                    val diff = CountdownCalculator.formatDigits(diffNum, 1, config.numeralStyle)
+                    val unit = CountdownCalculator.dayUnitLabel(diffNum, isArabic)
                     val target30 = CountdownCalculator.applyNumeralStyle("30", config.numeralStyle)
-                    if (isArabic) "باقي $diff أيام على محطة $target30 يوم" else "$diff days until 30-day milestone"
+                    if (isArabic) "باقي $diff $unit على محطة $target30 يوم" else "$diff $unit until 30-day milestone"
                 }
                 snapshot.days > 7 -> {
-                    val diff = CountdownCalculator.formatDigits(snapshot.days - 7, 1, config.numeralStyle)
+                    val diffNum = snapshot.days - 7
+                    val diff = CountdownCalculator.formatDigits(diffNum, 1, config.numeralStyle)
+                    val unit = CountdownCalculator.dayUnitLabel(diffNum, isArabic)
                     val target7 = CountdownCalculator.applyNumeralStyle("7", config.numeralStyle)
-                    if (isArabic) "باقي $diff أيام على محطة $target7 أيام" else "$diff days until 7-day milestone"
+                    if (isArabic) "باقي $diff $unit على محطة $target7 أيام" else "$diff $unit until 7-day milestone"
                 }
                 snapshot.days > 1 -> {
-                    val diff = CountdownCalculator.formatDigits(snapshot.days - 1, 1, config.numeralStyle)
-                    if (isArabic) "باقي $diff أيام على المحطة الأخيرة" else "$diff days until final day"
+                    val diffNum = snapshot.days - 1
+                    val diff = CountdownCalculator.formatDigits(diffNum, 1, config.numeralStyle)
+                    val unit = CountdownCalculator.dayUnitLabel(diffNum, isArabic)
+                    if (isArabic) "باقي $diff $unit على المحطة الأخيرة" else "$diff $unit until final day"
                 }
                 else -> if (isArabic) "المحطة الأخيرة قبل الوصول" else "Final stretch before arrival"
             }
@@ -1082,14 +1093,18 @@ private fun MinimalZenPage(
                 .background(accent.copy(alpha = 0.7f))
         )
         Spacer(modifier = Modifier.height(18.dp))
-        Text(
-            text = "$hStr:$mStr:$sStr",
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 24.sp,
-                letterSpacing = 2.sp
-            ),
-            color = secondaryText
-        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+        ) {
+            Text(
+                text = "$hStr:$mStr:$sStr",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 24.sp,
+                    letterSpacing = 2.sp
+                ),
+                color = secondaryText
+            )
+        }
     }
 }
 
@@ -1104,42 +1119,73 @@ private fun JourneyTimelinePage(
     cardBorder: Color
 ) {
     val isArabic = config.isArabic
-    val span = (config.targetEpochMillis - config.startEpochMillis).coerceAtLeast(1L)
     val dayMillis = 24L * 60L * 60L * 1000L
     val now = System.currentTimeMillis()
 
-    val milestones = listOf(
-        Triple(
-            if (isArabic) "بداية الرحلة" else "Journey Start",
-            config.startEpochMillis,
-            true
-        ),
-        Triple(
-            if (isArabic) "ربع الطريق (25%)" else "Quarter Way (25%)",
-            config.startEpochMillis + (span * 0.25f).toLong(),
-            now >= config.startEpochMillis + (span * 0.25f).toLong()
-        ),
-        Triple(
-            if (isArabic) "منتصف الطريق (50%)" else "Halfway Point (50%)",
-            config.startEpochMillis + (span * 0.50f).toLong(),
-            now >= config.startEpochMillis + (span * 0.50f).toLong()
-        ),
-        Triple(
-            if (isArabic) "الأسبوع الأخير" else "Final Week",
-            config.targetEpochMillis - 7L * dayMillis,
-            now >= config.targetEpochMillis - 7L * dayMillis
-        ),
-        Triple(
-            if (isArabic) "آخر 24 ساعة" else "Final 24 Hours",
-            config.targetEpochMillis - dayMillis,
-            now >= config.targetEpochMillis - dayMillis
-        ),
-        Triple(
-            if (isArabic) "يوم الوصول!" else "Arrival Day!",
-            config.targetEpochMillis,
-            snapshot.isReached
+    val milestones = if (snapshot.isReached && !snapshot.isCelebrationActive) {
+        listOf(
+            Triple(
+                if (isArabic) "يوم الحدث" else "Event Date",
+                config.targetEpochMillis,
+                true
+            ),
+            Triple(
+                if (isArabic) "مرور 7 أيام" else "1 Week Since",
+                config.targetEpochMillis + 7L * dayMillis,
+                now >= config.targetEpochMillis + 7L * dayMillis
+            ),
+            Triple(
+                if (isArabic) "مرور 30 يوماً" else "30 Days Since",
+                config.targetEpochMillis + 30L * dayMillis,
+                now >= config.targetEpochMillis + 30L * dayMillis
+            ),
+            Triple(
+                if (isArabic) "مرور 100 يوم" else "100 Days Since",
+                config.targetEpochMillis + 100L * dayMillis,
+                now >= config.targetEpochMillis + 100L * dayMillis
+            ),
+            Triple(
+                if (isArabic) "الذكرى السنوية الأولى" else "1 Year Anniversary",
+                config.targetEpochMillis + 365L * dayMillis,
+                now >= config.targetEpochMillis + 365L * dayMillis
+            )
         )
-    )
+    } else {
+        val safeStart = config.startEpochMillis.coerceAtMost(config.targetEpochMillis - dayMillis)
+        val span = (config.targetEpochMillis - safeStart).coerceAtLeast(1L)
+        listOf(
+            Triple(
+                if (isArabic) "بداية الرحلة" else "Journey Start",
+                safeStart,
+                true
+            ),
+            Triple(
+                if (isArabic) "ربع الطريق (25%)" else "Quarter Way (25%)",
+                safeStart + (span * 0.25f).toLong(),
+                now >= safeStart + (span * 0.25f).toLong()
+            ),
+            Triple(
+                if (isArabic) "منتصف الطريق (50%)" else "Halfway Point (50%)",
+                safeStart + (span * 0.50f).toLong(),
+                now >= safeStart + (span * 0.50f).toLong()
+            ),
+            Triple(
+                if (isArabic) "الأسبوع الأخير" else "Final Week",
+                config.targetEpochMillis - 7L * dayMillis,
+                now >= config.targetEpochMillis - 7L * dayMillis
+            ),
+            Triple(
+                if (isArabic) "آخر 24 ساعة" else "Final 24 Hours",
+                config.targetEpochMillis - dayMillis,
+                now >= config.targetEpochMillis - dayMillis
+            ),
+            Triple(
+                if (isArabic) "يوم الوصول!" else "Arrival Day!",
+                config.targetEpochMillis,
+                snapshot.isReached
+            )
+        )
+    }
 
     Column(
         modifier = Modifier

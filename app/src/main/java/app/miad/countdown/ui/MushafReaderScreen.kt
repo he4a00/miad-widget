@@ -1855,6 +1855,25 @@ private fun MushafAudioBar(
                 )
             }
         }
+
+        if (!audioState.errorMessage.isNullOrBlank()) {
+            val errText = when (audioState.errorMessage) {
+                "offline" -> if (isArabic) "لا يوجد اتصال — حمّل السورة من قائمة القرّاء للاستماع بدون إنترنت" else "Offline — download Surah from Reciters for offline audio"
+                else -> if (isArabic) "تعذّر تشغيل التلاوة — اضغط ▶ للمحاولة مجدداً" else "Playback failed — tap ▶ to retry"
+            }
+            Text(
+                text = errText,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFF59E0B),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFF59E0B).copy(alpha = 0.12f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
     }
 }
 
