@@ -90,7 +90,7 @@ object WidgetBitmapRenderer {
         val palette = config.theme.resolvePalette(context)
         val accent = config.customAccentArgb ?: palette.defaultAccent
         val alphaInt = (config.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
-        val phase = ThemeArtworkRenderer.currentDayPhase()
+        val phase = ThemeArtworkRenderer.currentDayPhase(context = context)
 
         val clipPath = Path().apply {
             addRoundRect(rect, cornerRadius, cornerRadius, Path.Direction.CW)
@@ -539,8 +539,10 @@ object WidgetBitmapRenderer {
 
         val hStr = CountdownCalculator.formatDigits(snapshot.hours, 2, config.numeralStyle)
         val mStr = CountdownCalculator.formatDigits(snapshot.minutes, 2, config.numeralStyle)
+        val hmCompact = if (isArabic) "$hStr س · $mStr د" else "${hStr}h · ${mStr}m"
+        val dotTitle = config.title.take(18)
         canvas.drawText(
-            if (isArabic) "$hStr س · $mStr د" else "${hStr}h · ${mStr}m",
+            "$dotTitle · $hmCompact",
             if (isArabic) padH else rect.width() - padH,
             topY - 4f * d,
             subPaint

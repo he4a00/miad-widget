@@ -833,30 +833,114 @@ private fun CityWeatherPage(
             }
         }
 
-        // 4. 7-Day Forecast with Gradient Range Bars
+        // 4. 7-Day Forecast with Rain % Pills & Tappable Day Breakdown
         if (report.daily.isNotEmpty()) {
             val weekMin = report.daily.minOf { it.minTempC }
             val weekMax = report.daily.maxOf { it.maxTempC }.coerceAtLeast(weekMin + 1.0)
-            WeatherCard(cardBg, cardBorder) {
-                Text(
-                    text = if (isArabic) "توقعات 7 أيام" else "7-Day Forecast",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = secondaryText
+            var selectedForecastDay by remember { mutableStateOf<Pair<Int, app.miad.countdown.data.DailyForecastPoint>?>(null) }
+
+            val selPair = selectedForecastDay
+            if (selPair != null) {
+                val (dIdx, dPt) = selPair
+                val hiStr = formatTempValue(dPt.maxTempC, config.tempUnit, config.numeralStyle)
+                val loStr = formatTempValue(dPt.minTempC, config.tempUnit, config.numeralStyle)
+                val rainPctStr = CountdownCalculator.applyNumeralStyle("${dPt.precipProb}%", config.numeralStyle)
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { selectedForecastDay = null },
+                    containerColor = Color(0xFF10141F),
+                    titleContentColor = Color(0xFFF8F1E3),
+                    textContentColor = Color(0xFFCBD5E1),
+                    title = {
+                        Text(
+                            text = "${dPt.dayName(dIdx, isArabic, report.utcOffsetSeconds)} · ${report.cityName}",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "${dPt.condition.glyph(true)}  ${if (isArabic) dPt.condition.labelAr else dPt.condition.labelEn}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = accent
+                            )
+                            Text(
+                                text = if (isArabic) "العظمى $hiStr  ·  الصغرى $loStr" else "High $hiStr  ·  Low $loStr",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFF8F1E3)
+                            )
+                            Text(
+                                text = if (isArabic) "احتمال الأمطار: $rainPctStr" else "Rain probability: $rainPctStr",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF60A5FA)
+                            )
+                            if (dPt.sunriseEpochMillis > 0L && dPt.sunsetEpochMillis > 0L) {
+                                Text(
+                                    text = (if (isArabic) "الشروق " else "Sunrise ") +
+                                        WeatherAdvisor.formatClockTime(dPt.sunriseEpochMillis, config.numeralStyle) +
+                                        "  ·  " +
+                                        (if (isArabic) "الغروب " else "Sunset ") +
+                                        WeatherAdvisor.formatClockTime(dPt.sunsetEpochMillis, config.numeralStyle),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF94A3B8)
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { selectedForecastDay = null }) {
+                            Text(if (isArabic) "إغلاق" else "Close", color = accent)
+                        }
+                    }
                 )
+            }
+
+            WeatherCard(cardBg, cardBorder) {
+                val minsAgo = ((System.currentTimeMillis() - report.updatedAtMillis) / 60_000L).coerceAtLeast(0L)
+                val freshLabel = when {
+                    minsAgo < 1L -> if (isArabic) "محدّث الآن" else "Just updated"
+                    minsAgo < 60L -> {
+                        val mStr = CountdownCalculator.applyNumeralStyle(minsAgo.toString(), config.numeralStyle)
+                        if (isArabic) "منذ $mStr د" else "${mStr}m ago"
+                    }
+                    else -> {
+                        val hStr = CountdownCalculator.applyNumeralStyle((minsAgo / 60L).toString(), config.numeralStyle)
+                        if (isArabic) "منذ $hStr س" else "${hStr}h ago"
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) "توقعات 7 أيام · اضغط لأي يوم" else "7-Day Forecast · Tap any day",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = secondaryText
+                    )
+                    Text(
+                        text = freshLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryText.copy(alpha = 0.72f)
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     report.daily.forEachIndexed { idx, day ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedForecastDay = idx to day }
+                                .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = day.dayName(idx, isArabic, report.utcOffsetSeconds),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = primaryText,
                                 maxLines = 1,
-                                modifier = Modifier.width(70.dp)
+                                modifier = Modifier.width(66.dp)
                             )
                             Image(
                                 painter = painterResource(id = day.condition.iconResId(true)),
@@ -864,12 +948,22 @@ private fun CityWeatherPage(
                                 modifier = Modifier.size(22.dp),
                                 contentScale = ContentScale.Fit
                             )
+                            if (day.precipProb >= 20) {
+                                Text(
+                                    text = CountdownCalculator.applyNumeralStyle("${day.precipProb}%", config.numeralStyle),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                                    color = Color(0xFF60A5FA),
+                                    modifier = Modifier.width(28.dp)
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.width(28.dp))
+                            }
                             Text(
                                 text = formatTempValue(day.minTempC, config.tempUnit, config.numeralStyle),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = secondaryText,
                                 maxLines = 1,
-                                modifier = Modifier.width(38.dp),
+                                modifier = Modifier.width(34.dp),
                                 textAlign = TextAlign.End
                             )
                             Box(
@@ -904,7 +998,7 @@ private fun CityWeatherPage(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = primaryText,
                                 maxLines = 1,
-                                modifier = Modifier.width(38.dp)
+                                modifier = Modifier.width(34.dp)
                             )
                         }
                     }

@@ -223,15 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• القرآن الكريم (متكامل): مشغّل تلاوة بشاشة القفل والبلوتوث (MediaSession)، ومشغّل مصغّر عائم، و٤ قرّاء جدد (الحصري المعلّم، ماهر المعيقلي، ياسر الدوسري، سعد الغامدي).",
-            "• أدوات المصحف: انتقال مباشر لرقم الصفحة (١-٦٠٤)، بحث فوري داخل المصحف، فهرس الأحزاب (٦٠)، تبويب «تدبّراتي» لملاحظاتك، نطاق ورد اليوم ودعاء ختم القرآن.",
-            "• الصلاة والقبلة (متكامل): ١٠ طرق حساب عالمية، قاعدة خطوط العرض العالية، تعديل الدقائق يدوياً (±٣٠ د)، جدول مواقيت الشهر داخل التقويم الهجري، المسافة للكعبة بالكم، وسجل قضاء الصلوات."
+            "• الأذكار والحديث (متكامل): ٧ باقات من حصن المسلم (الصباح، المساء، بعد الصلاة، النوم، الاستيقاظ، السفر، الكرب) مع تأكيد قبل التصفير، وأزرار السابق/التالي وشارات التخريج (متفق عليه / البخاري / مسلم) داخل قارئ الحديث.",
+            "• العدّاد (متكامل): تعديل كامل لأي موعد مع اختيار الساعة والدقيقة والتكرار، شارة الأيام المتبقية والأيقونة على كل شريحة، وإظهار اسم الموعد على ويدجت النقاط.",
+            "• الطقس والسلاسل (متكامل): توقعات ٧ أيام قابلة للضغط بالتفصيل الكامل مع نسبة المطر ووقت آخر تحديث، رادار حي أسرع ٤ أضعاف، ومفاتيح تبديل تفاعلية بين السلاسل مع دليل يوم السماح."
         )
     } else {
         listOf(
-            "• Quran Category-Complete: native MediaSession lock-screen & Bluetooth audio controls, headphone-disconnect auto-pause, floating Mini-Player, and 4 new reciters (Husary Muallim, Al-Muaiqly, Al-Dosari, Al-Ghamdi).",
-            "• Mushaf Study Tools: direct page jump (1-604), in-reader offline ayah search, 60-Hizb index, unified My Notes tab, daily Wird page range, Khatm Al-Quran Du'a, and fixed Wird widget progress.",
-            "• Prayer & Qibla Category-Complete: 10 global calculation methods, Umm al-Qura Ramadan 120m rule, High-Latitude adjustment, per-prayer manual minute offsets (±30m), Monthly Prayer Timetable inside Hijri Calendar, distance to Makkah (km), and Qada tracker."
+            "• Adhkar & Hadith Category-Complete: 7 Hisn Al-Muslim packs (Morning, Evening, After Prayer, Before Sleep, Waking Up, Travel, Distress) with safe reset confirmation, plus Next/Prev reader navigation and Grading/Source badges in Hadith.",
+            "• Countdown Category-Complete: full Edit Event sheet with Time-of-Day picker & recurrence, icon + days-left badges on event chips, and event title + location-aware daylight tint on Dot Grid widgets.",
+            "• Weather & Streaks Category-Complete: tappable 7-Day forecast breakdown with rain % pills & freshness timestamp, 4× faster parallel-loaded Live Radar, and interactive cross-category Streaks Hub with Grace Day legend."
         )
     }
 

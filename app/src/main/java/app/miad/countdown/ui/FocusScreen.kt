@@ -309,7 +309,197 @@ fun FocusScreen(
                 }
             }
 
-            // Multi-Countdown Event Switcher Strip (Feb 1 + Custom + Islamic Occasions)
+            // Multi-Countdown Event Switcher Strip (with icon, compact days badge & Edit dialog)
+            var editingEvent by remember { mutableStateOf<app.miad.countdown.data.CountdownEvent?>(null) }
+            val editTarget = editingEvent
+            if (editTarget != null) {
+                var eTitle by remember(editTarget.id) { mutableStateOf(editTarget.title) }
+                var eNote by remember(editTarget.id) { mutableStateOf(editTarget.note) }
+                var eIcon by remember(editTarget.id) { mutableStateOf(editTarget.icon) }
+                var eTargetMillis by remember(editTarget.id) { mutableLongStateOf(editTarget.targetEpochMillis) }
+                var eRecurrence by remember(editTarget.id) { mutableStateOf(editTarget.recurrence) }
+                val iconChoices = listOf("", "🌙", "✈️", "🎓", "💍", "💼", "🎯", "🎂", "🏆")
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { editingEvent = null },
+                    title = { Text(if (effectiveConfig.isArabic) "تعديل الموعد" else "Edit Event") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = eTitle,
+                                onValueChange = { eTitle = it },
+                                label = { Text(if (effectiveConfig.isArabic) "اسم الموعد" else "Event title") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = eNote,
+                                onValueChange = { eNote = it },
+                                label = { Text(if (effectiveConfig.isArabic) "ملاحظة (اختياري)" else "Note (optional)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                iconChoices.forEach { ic ->
+                                    val sel = eIcon == ic
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(if (sel) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.07f))
+                                            .border(1.dp, if (sel) accent else Color.Transparent, CircleShape)
+                                            .clickable { eIcon = ic }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (ic.isEmpty()) (if (effectiveConfig.isArabic) "بلا" else "None") else ic,
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1.3f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .clickable {
+                                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = eTargetMillis }
+                                            android.app.DatePickerDialog(
+                                                context,
+                                                { _, y, m, d ->
+                                                    cal.set(y, m, d)
+                                                    eTargetMillis = cal.timeInMillis
+                                                },
+                                                cal.get(java.util.Calendar.YEAR),
+                                                cal.get(java.util.Calendar.MONTH),
+                                                cal.get(java.util.Calendar.DAY_OF_MONTH)
+                                            ).show()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        CountdownCalculator.formatDate(eTargetMillis, effectiveConfig.language, effectiveConfig.numeralStyle),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(0.9f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .clickable {
+                                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = eTargetMillis }
+                                            android.app.TimePickerDialog(
+                                                context,
+                                                { _, hh, mm ->
+                                                    cal.set(java.util.Calendar.HOUR_OF_DAY, hh)
+                                                    cal.set(java.util.Calendar.MINUTE, mm)
+                                                    cal.set(java.util.Calendar.SECOND, 0)
+                                                    eTargetMillis = cal.timeInMillis
+                                                },
+                                                cal.get(java.util.Calendar.HOUR_OF_DAY),
+                                                cal.get(java.util.Calendar.MINUTE),
+                                                false
+                                            ).show()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = eTargetMillis }
+                                    val tLabel = String.format(java.util.Locale.US, "%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
+                                    Text(
+                                        CountdownCalculator.applyNumeralStyle(tLabel, effectiveConfig.numeralStyle),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                app.miad.countdown.data.EventRecurrence.entries.forEach { rec ->
+                                    val sel = eRecurrence == rec
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (sel) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.07f))
+                                            .border(1.dp, if (sel) accent else Color.Transparent, RoundedCornerShape(10.dp))
+                                            .clickable { eRecurrence = rec }
+                                            .padding(vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (effectiveConfig.isArabic) rec.labelAr else rec.labelEn,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium),
+                                            color = if (sel) accent else Color.Unspecified
+                                        )
+                                    }
+                                }
+                            }
+                            if (!editTarget.isPrimary) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0x22EF4444))
+                                        .clickable {
+                                            editingEvent = null
+                                            pendingDeleteEvent = editTarget
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = if (effectiveConfig.isArabic) "حذف هذا الموعد" else "Delete This Event",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color(0xFFF87171)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            if (eTitle.isNotBlank()) {
+                                eventsRepo.updateEvent(
+                                    editTarget.copy(
+                                        title = eTitle.trim(),
+                                        note = eNote.trim(),
+                                        icon = eIcon,
+                                        targetEpochMillis = eTargetMillis,
+                                        recurrence = eRecurrence
+                                    )
+                                )
+                                eventsVersion++
+                                editingEvent = null
+                                MiadWidgetProvider.updateAllWidgets(context)
+                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                            }
+                        }) {
+                            Text(if (effectiveConfig.isArabic) "حفظ" else "Save")
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { editingEvent = null }) {
+                            Text(if (effectiveConfig.isArabic) "إلغاء" else "Cancel")
+                        }
+                    }
+                )
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -320,6 +510,18 @@ fun FocusScreen(
             ) {
                 events.forEach { evt ->
                     val selected = evt.id == activeEvent.id
+                    val daysDiff = ((evt.targetEpochMillis - nowMillis) / (24L * 3600L * 1000L))
+                    val daysBadge = when {
+                        daysDiff == 0L -> if (effectiveConfig.isArabic) "اليوم" else "Today"
+                        daysDiff > 0L -> CountdownCalculator.applyNumeralStyle(
+                            if (effectiveConfig.isArabic) "${daysDiff}ي" else "${daysDiff}d",
+                            effectiveConfig.numeralStyle
+                        )
+                        else -> CountdownCalculator.applyNumeralStyle(
+                            if (effectiveConfig.isArabic) "+${-daysDiff}ي" else "+${-daysDiff}d",
+                            effectiveConfig.numeralStyle
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(100.dp))
@@ -336,23 +538,32 @@ fun FocusScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        val prefix = if (evt.icon.isNotBlank()) "${evt.icon} " else ""
                         Text(
-                            text = CountdownCalculator.applyNumeralStyle(evt.title, effectiveConfig.numeralStyle),
+                            text = prefix + CountdownCalculator.applyNumeralStyle(evt.title, effectiveConfig.numeralStyle),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             ),
                             color = if (selected) primaryText else secondaryText,
                             maxLines = 1
                         )
-                        if (!evt.isPrimary) {
+                        Text(
+                            text = daysBadge,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (selected) accent else secondaryText.copy(alpha = 0.72f),
+                            maxLines = 1
+                        )
+                        if (selected && !evt.isPrimary) {
                             Text(
-                                text = "×",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = secondaryText,
-                                modifier = Modifier.clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    pendingDeleteEvent = evt
-                                }
+                                text = "✎",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accent,
+                                modifier = Modifier
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        editingEvent = evt
+                                    }
+                                    .padding(horizontal = 3.dp)
                             )
                         }
                     }

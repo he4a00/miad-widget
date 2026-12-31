@@ -118,7 +118,8 @@ fun StreakStatsSheetDialog(
     val isArabic = config.isArabic
     val statsRepo = remember { StreakStatsRepository.getInstance(context) }
 
-    val snap = remember(track) { statsRepo.computeSnapshot(track) }
+    var activeTrack by remember(track) { mutableStateOf(track) }
+    val snap = remember(activeTrack) { statsRepo.computeSnapshot(activeTrack) }
     val overallSnap = remember { statsRepo.computeSnapshot(HabitTrack.OVERALL) }
     val quranSnap = remember { statsRepo.computeSnapshot(HabitTrack.QURAN) }
     val prayerSnap = remember { statsRepo.computeSnapshot(HabitTrack.PRAYER) }
@@ -130,8 +131,8 @@ fun StreakStatsSheetDialog(
     fun fmt(n: Int): String = CountdownCalculator.applyNumeralStyle(n.toString(), config.numeralStyle)
 
     // Section-specific 2x2 metrics
-    val metrics: List<Pair<String, String>> = remember(track, snap, isArabic) {
-        when (track) {
+    val metrics: List<Pair<String, String>> = remember(activeTrack, snap, isArabic) {
+        when (activeTrack) {
             HabitTrack.QURAN -> {
                 val qRepo = QuranRepository.getInstance(context)
                 val pagesAll = maxOf(statsRepo.readQuranPagesAllTime(), qRepo.readPagesReadToday())
@@ -353,6 +354,26 @@ fun StreakStatsSheetDialog(
                             }
                         }
                     }
+                    // Compact 30-day legend
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            accent to (if (isArabic) "مكتمل" else "Done"),
+                            Color(0x99FBBF24) to (if (isArabic) "يوم سماح" else "Grace Day"),
+                            Color.White.copy(alpha = 0.14f) to (if (isArabic) "لم يُنجز" else "Missed")
+                        ).forEach { (col, lbl) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(Modifier.size(8.dp).clip(RoundedCornerShape(3.dp)).background(col))
+                                Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                            }
+                        }
+                    }
                 }
 
                 // 2x2 Section Metrics Grid
@@ -392,7 +413,7 @@ fun StreakStatsSheetDialog(
                     }
                 }
 
-                // Overall Companion Streak Overview Strip
+                // Interactive Overall Companion Streak & 4-Pillar Switcher
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -403,14 +424,22 @@ fun StreakStatsSheetDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (activeTrack == HabitTrack.OVERALL) accent.copy(alpha = 0.16f) else Color.Transparent)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                activeTrack = HabitTrack.OVERALL
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = if (isArabic) "سلسلة ميعاد الشاملة" else "Overall Companion Streak",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color(0xFFF8F1E3)
+                            color = if (activeTrack == HabitTrack.OVERALL) accent else Color(0xFFF8F1E3)
                         )
                         Text(
                             text = "🔥 ${fmt(overallSnap.currentStreak)}",
@@ -423,28 +452,34 @@ fun StreakStatsSheetDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(
-                            (if (isArabic) "القرآن" else "Quran") to quranSnap.currentStreak,
-                            (if (isArabic) "الصلاة" else "Prayer") to prayerSnap.currentStreak,
-                            (if (isArabic) "الأذكار" else "Adhkar") to adhkarSnap.currentStreak,
-                            (if (isArabic) "الحديث" else "Hadith") to hadithSnap.currentStreak
-                        ).forEach { (lbl, cnt) ->
+                            Triple(HabitTrack.QURAN, if (isArabic) "القرآن" else "Quran", quranSnap.currentStreak),
+                            Triple(HabitTrack.PRAYER, if (isArabic) "الصلاة" else "Prayer", prayerSnap.currentStreak),
+                            Triple(HabitTrack.ADHKAR, if (isArabic) "الأذكار" else "Adhkar", adhkarSnap.currentStreak),
+                            Triple(HabitTrack.HADITH, if (isArabic) "الحديث" else "Hadith", hadithSnap.currentStreak)
+                        ).forEach { (pillarTrack, lbl, cnt) ->
+                            val sel = activeTrack == pillarTrack
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .background(if (sel) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
+                                    .border(1.dp, if (sel) accent.copy(alpha = 0.5f) else Color.Transparent, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        activeTrack = pillarTrack
+                                    }
                                     .padding(vertical = 7.dp, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
                                     text = "🔥${fmt(cnt)}",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (cnt > 0) Color(0xFFF8F1E3) else Color(0xFF64748B)
+                                    color = if (sel) accent else if (cnt > 0) Color(0xFFF8F1E3) else Color(0xFF64748B)
                                 )
                                 Text(
                                     text = lbl,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF94A3B8),
+                                    color = if (sel) Color(0xFFF8F1E3) else Color(0xFF94A3B8),
                                     maxLines = 1
                                 )
                             }
@@ -453,7 +488,7 @@ fun StreakStatsSheetDialog(
                 }
 
                 // Calm Qada (Missed Prayer) Tracker on Prayer Stats
-                if (track == HabitTrack.PRAYER) {
+                if (activeTrack == HabitTrack.PRAYER) {
                     val pRepo = remember { app.miad.countdown.data.PrayerRepository.getInstance(context) }
                     var qadaMap by remember { mutableStateOf(pRepo.readQadaCounts()) }
                     val totalQada = qadaMap.values.sum()

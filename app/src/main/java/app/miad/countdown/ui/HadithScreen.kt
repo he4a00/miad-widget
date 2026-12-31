@@ -850,6 +850,10 @@ fun HadithScreen(
     if (reading != null) {
         val chName = repo.chapterFor(reading.chapterId)?.let { if (isArabic) it.titleAr else it.titleEn }
         val initialNote = remember(reading.id) { repo.readNote(reading.id) }
+        val bookList = remember(reading.book, allHadiths) { allHadiths.filter { it.book == reading.book } }
+        val curIdx = remember(reading.id, bookList) { bookList.indexOfFirst { it.id == reading.id } }
+        val prevHadith = if (curIdx > 0) bookList[curIdx - 1] else null
+        val nextHadith = if (curIdx in 0 until bookList.lastIndex) bookList[curIdx + 1] else null
         HadithReaderDialog(
             hadith = reading,
             chapterName = chName,
@@ -859,6 +863,8 @@ fun HadithScreen(
             fontSizeSp = fontSizeSp,
             isArabic = isArabic,
             accent = accent,
+            onPrev = prevHadith?.let { prev -> { readerHadith = prev } },
+            onNext = nextHadith?.let { next -> { readerHadith = next } },
             onFontSizeChange = { next ->
                 fontSizeSp = next.coerceIn(15f, 28f)
                 repo.saveFontSizeSp(fontSizeSp)
@@ -1070,6 +1076,8 @@ private fun HadithReaderDialog(
     fontSizeSp: Float,
     isArabic: Boolean,
     accent: Color,
+    onPrev: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null,
     onFontSizeChange: (Float) -> Unit,
     onToggleFav: () -> Unit,
     onToggleRead: () -> Unit,
@@ -1081,6 +1089,22 @@ private fun HadithReaderDialog(
     var showEnglish by remember(isArabic) { mutableStateOf(!isArabic) }
     var noteDraft by remember(hadith.id, initialNote) { mutableStateOf(initialNote) }
     var showNoteBox by remember(hadith.id, initialNote) { mutableStateOf(initialNote.isNotBlank()) }
+    val gradingBadge = remember(hadith.id, isArabic) {
+        val t = hadith.textAr
+        when {
+            t.contains("متفق عليه") || t.contains("مُتَّفَقٌ عَلَيْهِ") ->
+                if (isArabic) "متفق عليه ✓" else "Agreed Upon (Bukhari & Muslim) ✓"
+            t.contains("البخاري") && t.contains("مسلم") ->
+                if (isArabic) "البخاري ومسلم ✓" else "Bukhari & Muslim ✓"
+            t.contains("البخاري") ->
+                if (isArabic) "صحيح البخاري ✓" else "Sahih al-Bukhari ✓"
+            t.contains("مسلم") ->
+                if (isArabic) "صحيح مسلم ✓" else "Sahih Muslim ✓"
+            t.contains("حديث حسن") || t.contains("حَسَنٌ") ->
+                if (isArabic) "حديث حسن" else "Hasan"
+            else -> null
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1101,7 +1125,7 @@ private fun HadithReaderDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = hadith.reference(isArabic, chapterName),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -1109,6 +1133,13 @@ private fun HadithReaderDialog(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (gradingBadge != null) {
+                        Text(
+                            text = gradingBadge,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF34D399)
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -1292,6 +1323,41 @@ private fun HadithReaderDialog(
                     modifier = Modifier.weight(1f),
                     onClick = onShare
                 )
+            }
+
+            if (onPrev != null || onNext != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(Color.White.copy(alpha = if (onPrev != null) 0.08f else 0.03f))
+                            .clickable(enabled = onPrev != null) { onPrev?.invoke() }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "‹ السابق" else "‹ Prev",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (onPrev != null) Color(0xFFF8F1E3) else Color(0xFF475569)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(Color.White.copy(alpha = if (onNext != null) 0.08f else 0.03f))
+                            .clickable(enabled = onNext != null) { onNext?.invoke() }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "التالي ›" else "Next ›",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (onNext != null) accent else Color(0xFF475569)
+                        )
+                    }
+                }
             }
         }
     }

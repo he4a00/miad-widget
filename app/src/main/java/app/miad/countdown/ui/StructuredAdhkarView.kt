@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,36 +86,73 @@ fun StructuredAdhkarView(
     val allDone = completedCount == totalCount
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // 1. Period Switcher (Morning | Evening) + Reset
+        // 1. Scrollable Hisn Al-Muslim Period Switcher (7 Packs) + Safe Reset
+        var confirmReset by remember { mutableStateOf(false) }
+        if (confirmReset) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmReset = false },
+                containerColor = Color(0xFF10141F),
+                titleContentColor = Color(0xFFF8F1E3),
+                textContentColor = Color(0xFFCBD5E1),
+                title = {
+                    Text(if (isArabic) "إعادة ضبط العدّادات؟" else "Reset Counters?")
+                },
+                text = {
+                    Text(
+                        if (isArabic) "سيتم تصفير تقدّم «${period.labelAr}» لليوم فقط."
+                        else "This will reset today's progress for ${period.labelEn}."
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            confirmReset = false
+                            repo.resetPeriod(period)
+                            stateVersion++
+                        }
+                    ) {
+                        Text(if (isArabic) "إعادة ضبط" else "Reset", color = accent, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { confirmReset = false }) {
+                        Text(if (isArabic) "إلغاء" else "Cancel", color = Color(0xFF94A3B8))
+                    }
+                }
+            )
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(100.dp))
-                    .background(cardBg)
-                    .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 AdhkarPeriod.entries.forEach { p ->
                     val selected = p == period
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(100.dp))
-                            .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
+                            .background(if (selected) accent.copy(alpha = 0.24f) else cardBg)
+                            .border(1.dp, if (selected) accent.copy(alpha = 0.55f) else cardBorder, RoundedCornerShape(100.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 period = p
                             }
-                            .padding(horizontal = 13.dp, vertical = 6.dp)
+                            .padding(horizontal = 13.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = if (isArabic) p.labelAr else p.labelEn,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) primaryText else secondaryText
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) primaryText else secondaryText,
+                            maxLines = 1
                         )
                     }
                 }
@@ -128,8 +166,7 @@ fun StructuredAdhkarView(
                     .border(1.dp, cardBorder, CircleShape)
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        repo.resetPeriod(period)
-                        stateVersion++
+                        confirmReset = true
                     },
                 contentAlignment = Alignment.Center
             ) {

@@ -8,8 +8,13 @@ import java.util.Date
 import java.util.Locale
 
 enum class AdhkarPeriod(val labelAr: String, val labelEn: String) {
-    MORNING("أذكار الصباح", "Morning Adhkar"),
-    EVENING("أذكار المساء", "Evening Adhkar")
+    MORNING("الصباح", "Morning"),
+    EVENING("المساء", "Evening"),
+    AFTER_PRAYER("بعد الصلاة", "After Prayer"),
+    SLEEP("قبل النوم", "Before Sleep"),
+    WAKING_UP("الاستيقاظ", "Waking Up"),
+    TRAVEL("السفر", "Travel"),
+    DISTRESS("الكرب والهمّ", "Distress")
 }
 
 data class StructuredDhikr(
@@ -33,11 +38,22 @@ class StructuredAdhkarRepository private constructor(context: Context) {
     }
 
     fun itemsFor(period: AdhkarPeriod): List<StructuredDhikr> =
-        CURATED_LIST.filter { it.period == null || it.period == period }
+        CURATED_LIST.filter {
+            if (it.period == null) (period == AdhkarPeriod.MORNING || period == AdhkarPeriod.EVENING)
+            else it.period == period
+        }
 
     fun readRemaining(period: AdhkarPeriod, itemId: String, targetCount: Int): Int {
         val key = "${todayKey()}_${period.name}_$itemId"
         return prefs.getInt(key, targetCount).coerceIn(0, targetCount)
+    }
+
+    fun incrementUndo(period: AdhkarPeriod, item: StructuredDhikr): Int {
+        val current = readRemaining(period, item.id, item.targetCount)
+        val next = (current + 1).coerceAtMost(item.targetCount)
+        val key = "${todayKey()}_${period.name}_${item.id}"
+        prefs.edit().putInt(key, next).apply()
+        return next
     }
 
     fun decrement(period: AdhkarPeriod, item: StructuredDhikr): Int {
@@ -256,6 +272,169 @@ class StructuredAdhkarRepository private constructor(context: Context) {
                 virtueAr = "مئة مرة — حُطّت خطاياه وإن كانت مثل زبد البحر",
                 virtueEn = "100 times — Sins forgiven",
                 targetCount = 100
+            ),
+
+            // ─── After Prayer (أذكار بعد الصلاة) ─────────────────────────────
+            StructuredDhikr(
+                id = "ap_istighfar",
+                textAr = "أَسْتَغْفِرُ اللَّهَ (ثَلَاثًا) اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ",
+                textEn = "I seek the forgiveness of Allah (3×). O Allah, You are Peace and from You comes peace. Blessed are You, O Possessor of majesty and honor.",
+                virtueAr = "عقب السلام من الفريضة — رواه مسلم",
+                virtueEn = "Immediately after concluding prayer — Muslim",
+                targetCount = 1,
+                period = AdhkarPeriod.AFTER_PRAYER
+            ),
+            StructuredDhikr(
+                id = "ap_subhan",
+                textAr = "سُبْحَانَ اللَّهِ",
+                textEn = "Glory be to Allah.",
+                virtueAr = "ثلاثاً وثلاثين مرة دبر كل صلاة",
+                virtueEn = "33 times after each obligatory prayer",
+                targetCount = 33,
+                period = AdhkarPeriod.AFTER_PRAYER
+            ),
+            StructuredDhikr(
+                id = "ap_hamd",
+                textAr = "الْحَمْدُ لِلَّهِ",
+                textEn = "All praise is due to Allah.",
+                virtueAr = "ثلاثاً وثلاثين مرة دبر كل صلاة",
+                virtueEn = "33 times after each obligatory prayer",
+                targetCount = 33,
+                period = AdhkarPeriod.AFTER_PRAYER
+            ),
+            StructuredDhikr(
+                id = "ap_akbar",
+                textAr = "اللَّهُ أَكْبَرُ",
+                textEn = "Allah is the Greatest.",
+                virtueAr = "ثلاثاً وثلاثين مرة دبر كل صلاة",
+                virtueEn = "33 times after each obligatory prayer",
+                targetCount = 33,
+                period = AdhkarPeriod.AFTER_PRAYER
+            ),
+            StructuredDhikr(
+                id = "ap_tahlil_100",
+                textAr = "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ",
+                textEn = "None has the right to be worshipped except Allah alone, without partner. To Him belongs all sovereignty and praise, and He is over all things omnipotent.",
+                virtueAr = "تمام المئة — غُفرت خطاياه وإن كانت مثل زبد البحر",
+                virtueEn = "Completing 100 — Sins forgiven",
+                targetCount = 1,
+                period = AdhkarPeriod.AFTER_PRAYER
+            ),
+            StructuredDhikr(
+                id = "ap_kursi",
+                textAr = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ",
+                textEn = "Ayat Al-Kursi (Al-Baqarah 2:255).",
+                virtueAr = "لم يمنعه من دخول الجنة إلا أن يموت",
+                virtueEn = "Nothing prevents Paradise except death — Nasa'i",
+                targetCount = 1,
+                period = AdhkarPeriod.AFTER_PRAYER
+            ),
+
+            // ─── Before Sleep (أذكار النوم) ──────────────────────────────────
+            StructuredDhikr(
+                id = "sl_bismika",
+                textAr = "بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا",
+                textEn = "In Your name, O Allah, I die and I live.",
+                virtueAr = "عند أخذ المضجع — رواه البخاري",
+                virtueEn = "Upon lying down to sleep — Bukhari",
+                targetCount = 1,
+                period = AdhkarPeriod.SLEEP
+            ),
+            StructuredDhikr(
+                id = "sl_qini",
+                textAr = "اللَّهُمَّ قِنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ",
+                textEn = "O Allah, protect me from Your punishment on the Day You resurrect Your servants.",
+                virtueAr = "ثلاث مرات عند وضع اليد اليمنى تحت الخد",
+                virtueEn = "3 times with right hand under cheek — Abu Dawud",
+                targetCount = 3,
+                period = AdhkarPeriod.SLEEP
+            ),
+            StructuredDhikr(
+                id = "sl_fatimah_subhan",
+                textAr = "سُبْحَانَ اللَّهِ (٣٣) · الْحَمْدُ لِلَّهِ (٣٣) · اللَّهُ أَكْبَرُ (٣٤)",
+                textEn = "SubhanAllah (33×), Alhamdulillah (33×), Allahu Akbar (34×).",
+                virtueAr = "خيرٌ لكما من خادم — متفق عليه",
+                virtueEn = "Better than a servant — Agreed Upon",
+                targetCount = 1,
+                period = AdhkarPeriod.SLEEP
+            ),
+            StructuredDhikr(
+                id = "sl_aslamtu",
+                textAr = "اللَّهُمَّ أَسْلَمْتُ نَفْسِي إِلَيْكَ، وَفَوَّضْتُ أَمْرِي إِلَيْكَ، وَوَجَّهْتُ وَجْهِي إِلَيْكَ، وَأَلْجَأْتُ ظَهْرِي إِلَيْكَ، رَغْبَةً وَرَهْبَةً إِلَيْكَ، لَا مَلْجَأَ وَلَا مَنْجَا مِنْكَ إِلَّا إِلَيْكَ، آمَنْتُ بِكِتَابِكَ الَّذِي أَنْزَلْتَ وَبِنَبِيِّكَ الَّذِي أَرْسَلْتَ",
+                textEn = "O Allah, I submit my soul unto You, entrust my affair unto You, turn my face unto You, and lay my back in reliance upon You, in hope and fear of You. There is no refuge or escape from You except to You. I believe in Your Book which You revealed and Your Prophet whom You sent.",
+                virtueAr = "إن مات من ليلته مات على الفطرة — متفق عليه",
+                virtueEn = "Last words before sleep — Agreed Upon",
+                targetCount = 1,
+                period = AdhkarPeriod.SLEEP
+            ),
+
+            // ─── Waking Up (أذكار الاستيقاظ) ─────────────────────────────────
+            StructuredDhikr(
+                id = "wk_alhamdu",
+                textAr = "الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ",
+                textEn = "All praise is for Allah who gave us life after having taken it from us, and unto Him is the resurrection.",
+                virtueAr = "عند الاستيقاظ من النوم — رواه البخاري",
+                virtueEn = "Upon waking from sleep — Bukhari",
+                targetCount = 1,
+                period = AdhkarPeriod.WAKING_UP
+            ),
+            StructuredDhikr(
+                id = "wk_afani",
+                textAr = "الْحَمْدُ لِلَّهِ الَّذِي عَافَانِي فِي جَسَدِي، وَرَدَّ عَلَيَّ رُوحِي، وَأَذِنَ لِي بِذِكْرِهِ",
+                textEn = "All praise is for Allah who restored to me my health, returned my soul, and permitted me to remember Him.",
+                virtueAr = "دعاء الاستيقاظ — رواه الترمذي",
+                virtueEn = "Morning gratitude upon waking — Tirmidhi",
+                targetCount = 1,
+                period = AdhkarPeriod.WAKING_UP
+            ),
+
+            // ─── Travel (دعاء السفر) ─────────────────────────────────────────
+            StructuredDhikr(
+                id = "tr_subhan",
+                textAr = "اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ، سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَٰذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَىٰ رَبِّنَا لَمُنْقَلِبُونَ، اللَّهُمَّ إِنَّا نَسْأَلُكَ فِي سَفَرِنَا هَٰذَا الْبِرَّ وَالتَّقْوَىٰ، وَمِنَ الْعَمَلِ مَا تَرْضَىٰ، اللَّهُمَّ هَوِّنْ عَلَيْنَا سَفَرَنَا هَٰذَا وَاطْوِ عَنَّا بُعْدَهُ، اللَّهُمَّ أَنْتَ الصَّاحِبُ فِي السَّفَرِ وَالْخَلِيفَةُ فِي الْأَهْلِ",
+                textEn = "Allah is the Greatest (3×). Glory to Him who has subjected this to us, and we could never have done it by ourselves, and unto our Lord we shall return. O Allah, we ask You in this journey for righteousness, piety, and deeds pleasing to You. Make this journey easy and shorten its distance. You are our Companion in travel and Guardian over our family.",
+                virtueAr = "دعاء السفر المأثور — رواه مسلم",
+                virtueEn = "Prophetic travel supplication — Muslim",
+                targetCount = 1,
+                period = AdhkarPeriod.TRAVEL
+            ),
+            StructuredDhikr(
+                id = "tr_astawdi",
+                textAr = "أَسْتَوْدِعُكُمُ اللَّهَ الَّذِي لَا تَضِيعُ وَدَائِعُهُ",
+                textEn = "I entrust you to Allah, whose trusts are never lost.",
+                virtueAr = "دعاء المسافر للمقيم",
+                virtueEn = "Traveler's farewell du'a — Ibn Majah",
+                targetCount = 1,
+                period = AdhkarPeriod.TRAVEL
+            ),
+
+            // ─── Distress & Relief (دعاء الكرب والهمّ) ────────────────────────
+            StructuredDhikr(
+                id = "ds_yunus",
+                textAr = "لَا إِلَٰهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ",
+                textEn = "There is no deity except You; exalted are You. Indeed, I have been of the wrongdoers.",
+                virtueAr = "دعوة ذي النون — لم يدعُ بها مسلم قط إلا استجاب الله له",
+                virtueEn = "Du'a of Prophet Yunus (AS) — Tirmidhi",
+                targetCount = 3,
+                period = AdhkarPeriod.DISTRESS
+            ),
+            StructuredDhikr(
+                id = "ds_karb",
+                textAr = "لَا إِلَٰهَ إِلَّا اللَّهُ الْعَظِيمُ الْحَلِيمُ، لَا إِلَٰهَ إِلَّا اللَّهُ رَبُّ الْعَرْشِ الْعَظِيمِ، لَا إِلَٰهَ إِلَّا اللَّهُ رَبُّ السَّمَاوَاتِ وَرَبُّ الْأَرْضِ وَرَبُّ الْعَرْشِ الْكَرِيمِ",
+                textEn = "None has the right to be worshipped except Allah the Tremendous, the Forbearing; Lord of the Magnificent Throne; Lord of the heavens, Lord of the earth, and Lord of the Noble Throne.",
+                virtueAr = "دعاء الكرب العظيم — متفق عليه",
+                virtueEn = "Supplication in severe distress — Agreed Upon",
+                targetCount = 1,
+                period = AdhkarPeriod.DISTRESS
+            ),
+            StructuredDhikr(
+                id = "ds_rahmatak",
+                textAr = "اللَّهُمَّ رَحْمَتَكَ أَرْجُو فَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ، وَأَصْلِحْ لِي شَأْنِي كُلَّهُ، لَا إِلَٰهَ إِلَّا أَنْتَ",
+                textEn = "O Allah, it is Your mercy that I hope for, so do not leave me to myself even for the blink of an eye, and rectify all of my affairs. There is no deity except You.",
+                virtueAr = "دعاء المكروب — رواه أبو داود",
+                virtueEn = "Du'a for relief from anxiety — Abu Dawud",
+                targetCount = 3,
+                period = AdhkarPeriod.DISTRESS
             )
         )
     }

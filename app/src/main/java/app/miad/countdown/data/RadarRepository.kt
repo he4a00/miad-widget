@@ -6,6 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -72,29 +75,42 @@ object RadarRepository {
             val radarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = 185 }
             var anyRadarTile = false
 
-            for (dy in 0..1) {
-                for (dx in -1..1) {
-                    val tx = ((centerTileX + dx) % n + n) % n
-                    val ty = (centerTileY + dy).coerceIn(0, n - 1)
-                    val destX = (dx + 1) * tileSize.toFloat()
-                    val destY = dy * tileSize.toFloat()
-
-                    val baseUrl = "https://a.basemaps.cartocdn.com/dark_all/$zoom/$tx/$ty.png"
-                    val baseBmp = httpGetBitmap(baseUrl)
-                    if (baseBmp != null) {
-                        canvas.drawBitmap(baseBmp, destX, destY, null)
-                        baseBmp.recycle()
+            data class TileSlot(val dx: Int, val dy: Int, val tx: Int, val ty: Int)
+            val slots = buildList {
+                for (dy in 0..1) {
+                    for (dx in -1..1) {
+                        val tx = ((centerTileX + dx) % n + n) % n
+                        val ty = (centerTileY + dy).coerceIn(0, n - 1)
+                        add(TileSlot(dx, dy, tx, ty))
                     }
+                }
+            }
 
-                    if (radarHost.isNotBlank() && radarPath.isNotBlank()) {
-                        val radarUrl = "$radarHost$radarPath/256/$zoom/$tx/$ty/2/1_1.png"
-                        val rBmp = httpGetBitmap(radarUrl)
-                        if (rBmp != null) {
-                            canvas.drawBitmap(rBmp, destX, destY, radarPaint)
-                            rBmp.recycle()
-                            anyRadarTile = true
-                        }
+            val fetched = coroutineScope {
+                slots.map { slot ->
+                    async(Dispatchers.IO) {
+                        val baseUrl = "https://a.basemaps.cartocdn.com/dark_all/$zoom/${slot.tx}/${slot.ty}.png"
+                        val baseBmp = httpGetBitmap(baseUrl)
+                        val rBmp = if (radarHost.isNotBlank() && radarPath.isNotBlank()) {
+                            val radarUrl = "$radarHost$radarPath/256/$zoom/${slot.tx}/${slot.ty}/2/1_1.png"
+                            httpGetBitmap(radarUrl)
+                        } else null
+                        Triple(slot, baseBmp, rBmp)
                     }
+                }.awaitAll()
+            }
+
+            fetched.forEach { (slot, baseBmp, rBmp) ->
+                val destX = (slot.dx + 1) * tileSize.toFloat()
+                val destY = slot.dy * tileSize.toFloat()
+                if (baseBmp != null) {
+                    canvas.drawBitmap(baseBmp, destX, destY, null)
+                    baseBmp.recycle()
+                }
+                if (rBmp != null) {
+                    canvas.drawBitmap(rBmp, destX, destY, radarPaint)
+                    rBmp.recycle()
+                    anyRadarTile = true
                 }
             }
 
