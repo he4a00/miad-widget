@@ -1,7 +1,7 @@
 {
-  "versionCode": 43,
-  "versionName": "25.2.0",
-  "apkUrl": "https://github.com/he4a00/miad-widget/raw/apk/Miad-v25.2.0.apk",
-  "notesAr": "• توحيد حجم خط الإشعارات بالكامل (المطوية والموسّعة): تم إصلاح تصغير الإشعارات المطوية ذات السطرين وتضخيم الإشعارات الموسّعة عبر مطابقة عرض اللوحة بدقة مع شاشة الهاتف وتوحيد حجم خط IBM Plex Sans Arabic في كل الإشعارات.\n• يتضمن التقويم الهجري المحدّث والمواعيد المتكررة (شهري/سنوي) والتبديل الفوري بين مدن الطقس.",
-  "notesEn": "• Uniform Notification Sizing (Collapsed & Expanded): fixed 2-line collapsed notifications shrinking tiny and expanded notifications zooming oversized by matching the real screen notification column width and using a crisp 1-line collapsed preview.\n• Includes the redesigned Hijri Calendar, Recurring Countdowns, and 1-tap Multi-City Weather Switcher."
+  "versionCode": 44,
+  "versionName": "26.0.0",
+  "apkUrl": "https://raw.githubusercontent.com/he4a00/miad-widget/apk/Miad-v26.0.0.apk",
+  "notesAr": "• بطاقات مشاركة جديدة فائقة البساطة (أوبسيديان · عاجي · رملي) للآيات والأحاديث والأذكار بدون تداخل نصوص، مع فصل بطاقة الحديث بهويتها الخاصة.\n• إصلاحات موثوقية شاملة: إصلاح تعطل مشاركة بطاقة السلسلة والنسخ الاحتياطي، وإشعار الصلاة المباشر بعدّاد حي حقيقي، وحماية الأذان أثناء المكالمات.\n• تحسينات القرآن والطقس والميعاد والأذكار: حماية إحصائيات الورد من القفزات غير المتسلسلة، إظهار أخطاء الصوت بوضوح، توقيت المدن الأجنبية الدقيق، وإصلاح الذكر رقم ١٠٠ في المسبحة وتمرير قارئ الأذكار.",
+  "notesEn": "• Ultra-Simple Share Card Studio v2 (Obsidian · Ivory · Sand) for Ayah, Hadith & Dhikr with dynamic text layout, async export, and proper Prophetic Hadith card identity.\n• Reliability Sweep: fixed Streak & Backup share crashes, upgraded Live Prayer Notification to a real ticking countdown chronometer, removed battery-draining duplicate inline Qibla sensor, and added AudioFocus + in-call guard to Adhan.\n• Quran, Weather, Countdown & Adhkar Fixes: protected Wird/Khatma stats from non-linear jumps, surfaced audio errors, applied local city timezones, fixed night Sun Arc & AQI fallback, fixed RAMADAN_GOLD persistence & 100th Tasbih phrase."
 }
