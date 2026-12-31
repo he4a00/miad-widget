@@ -14,7 +14,10 @@ import kotlinx.coroutines.launch
 
 class WeatherAlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != WeatherAlertScheduler.ACTION_MORNING_BRIEF) return
+        val action = intent.action ?: return
+        if (action != WeatherAlertScheduler.ACTION_MORNING_BRIEF &&
+            action != WeatherAlertScheduler.ACTION_WEATHER_ALERT_CHECK
+        ) return
 
         val pendingResult = goAsync()
         val appContext = context.applicationContext
@@ -23,6 +26,20 @@ class WeatherAlertReceiver : BroadcastReceiver() {
                 val repo = WeatherRepository.getInstance(appContext)
                 val wCfg = repo.readWeatherWidgetConfig()
                 val mCfg = MiadPreferences.getInstance(appContext).readConfig()
+
+                if (action == WeatherAlertScheduler.ACTION_WEATHER_ALERT_CHECK) {
+                    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                    val inQuietHours = hour >= 23 || hour < 7
+                    if (!inQuietHours && (wCfg.alertRain || wCfg.alertExtremeTemp)) {
+                        val report = repo.fetchFullReport(repo.getActiveCity(), force = true)
+                        if (report != null) {
+                            WeatherAlertScheduler.evaluateLiveAlerts(appContext, report)
+                        }
+                    }
+                    WeatherAlertScheduler.schedulePeriodicAlertCheck(appContext)
+                    return@launch
+                }
+
                 val report = repo.fetchFullReport(repo.getActiveCity(), force = true)
                 if (report != null && wCfg.alertMorningBrief) {
                     val temp = report.displayTemp(mCfg.tempUnit, mCfg.numeralStyle)

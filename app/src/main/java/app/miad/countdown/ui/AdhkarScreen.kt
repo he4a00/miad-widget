@@ -23,16 +23,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Icon
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -540,6 +545,7 @@ fun AdhkarScreen(
 
                 // 2. Calm Digital Tasbih Counter (المسبحة الهادئة)
                 var confirmResetTasbih by remember { mutableStateOf(false) }
+                var tasbihFocusOpen by remember { mutableStateOf(false) }
                 var pendingDeleteItem by remember { mutableStateOf<DhikrItem?>(null) }
                 val structuredRepo = remember { app.miad.countdown.data.StructuredAdhkarRepository.getInstance(context) }
                 var heatmapVersion by remember { mutableIntStateOf(0) }
@@ -551,6 +557,48 @@ fun AdhkarScreen(
                 )
                 val is100thPrompt = tasbihCount % 100 == 99
                 val isCycleComplete = tasbihCount > 0 && !is100thPrompt && (tasbihCount % 100 == 0 || tasbihCount % 33 == 0)
+
+                if (tasbihFocusOpen) {
+                    TasbihFocusDialog(
+                        count = tasbihCount,
+                        config = config,
+                        accent = accent,
+                        onIncrement = { targetGoal ->
+                            val nextCount = tasbihCount + 1
+                            tasbihCount = nextCount
+                            repo.saveTasbihCount(nextCount)
+                            structuredRepo.recordTasbihActivity()
+                            heatmapVersion++
+                            val cycleDone = if (targetGoal > 0) (nextCount % targetGoal == 0) else (nextCount % 33 == 0 || nextCount % 100 == 0)
+                            app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, cycleDone)
+                            if (cycleDone) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                        },
+                        onUndo = {
+                            if (tasbihCount > 0) {
+                                val nextCount = (tasbihCount - 1).coerceAtLeast(0)
+                                tasbihCount = nextCount
+                                repo.saveTasbihCount(nextCount)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                            }
+                        },
+                        onReset = {
+                            if (tasbihCount > 33) {
+                                confirmResetTasbih = true
+                            } else {
+                                tasbihCount = 0
+                                repo.saveTasbihCount(0)
+                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                            }
+                        },
+                        onDismiss = { tasbihFocusOpen = false }
+                    )
+                }
 
                 Row(
                     modifier = Modifier
@@ -604,30 +652,55 @@ fun AdhkarScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(cardBg)
-                                .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (tasbihCount > 33) {
-                                        confirmResetTasbih = true
-                                    } else {
-                                        tasbihCount = 0
-                                        repo.saveTasbihCount(0)
-                                        app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                                    }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = secondaryText, modifier = Modifier.size(13.dp))
-                            Text(
-                                text = if (isArabic) "تصفير" else "Reset",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = secondaryText
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(cardBg)
+                                    .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (tasbihCount > 33) {
+                                            confirmResetTasbih = true
+                                        } else {
+                                            tasbihCount = 0
+                                            repo.saveTasbihCount(0)
+                                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = secondaryText, modifier = Modifier.size(13.dp))
+                                Text(
+                                    text = if (isArabic) "تصفير" else "Reset",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = secondaryText
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(accent.copy(alpha = 0.16f))
+                                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(100.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        tasbihFocusOpen = true
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.OpenInFull, contentDescription = "Focus Tasbih", tint = accent, modifier = Modifier.size(13.dp))
+                                Text(
+                                    text = if (isArabic) "تركيز" else "Focus",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = accent
+                                )
+                            }
                         }
                     }
 
@@ -1155,5 +1228,273 @@ private fun NavPill(
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
         Text(text = label, style = MaterialTheme.typography.labelLarge, color = tint)
+    }
+}
+
+@Composable
+private fun TasbihFocusDialog(
+    count: Int,
+    config: MiadConfig,
+    accent: Color,
+    onIncrement: (targetGoal: Int) -> Unit,
+    onUndo: () -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isArabic = config.isArabic
+    val presets = listOf(33, 99, 100, 0) // 0 = infinite
+    var targetGoal by remember { mutableIntStateOf(33) }
+    val phrases = remember(isArabic) {
+        listOf(
+            if (isArabic) "سُبْحَانَ اللَّهِ" else "SubhanAllah",
+            if (isArabic) "الْحَمْدُ لِلَّهِ" else "Alhamdulillah",
+            if (isArabic) "اللَّهُ أَكْبَرُ" else "Allahu Akbar",
+            if (isArabic) "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ" else "Astaghfirullah",
+            if (isArabic) "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ" else "Salawat",
+            if (isArabic) "لَا إِلَٰهَ إِلَّا اللَّهُ" else "La ilaha illallah"
+        )
+    }
+    var selectedPhraseIdx by remember { mutableIntStateOf(0) }
+
+    val progressSweep = if (targetGoal <= 0) {
+        360f * ((count % 33) / 33f)
+    } else {
+        if (count > 0 && count % targetGoal == 0) 360f else 360f * ((count % targetGoal).toFloat() / targetGoal.toFloat())
+    }
+    val animatedSweep by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = progressSweep,
+        label = "tasbih_focus_sweep"
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        // Hardware Volume Up & Volume Down = +1 while Focus Tasbih is open!
+        VolumeKeyCounterEffect(enabled = true) {
+            onIncrement(targetGoal)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xF7080B12))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    onIncrement(targetGoal)
+                }
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp, vertical = 18.dp)
+        ) {
+            // Top bar: Title + Volume hint + Close
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (isArabic) "المسبحة الهادئة" else "Calm Tasbih Focus",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                    Text(
+                        text = if (isArabic) "اضغط في أي مكان أو استخدم أزرار الصوت (+١)"
+                        else "Tap anywhere or press Volume Up/Down (+1)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.55f)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
+
+            // Center: Phrase + Giant Calm Progress Ring
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                Text(
+                    text = phrases[selectedPhraseIdx],
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = accent,
+                    textAlign = TextAlign.Center
+                )
+
+                Box(
+                    modifier = Modifier.size(224.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.10f),
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = accent,
+                            startAngle = -90f,
+                            sweepAngle = animatedSweep,
+                            useCenter = false,
+                            style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = CountdownCalculator.applyNumeralStyle(count.toString(), config.numeralStyle),
+                            style = MaterialTheme.typography.displayMedium.copy(
+                                fontSize = 54.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = Color.White
+                        )
+                        if (targetGoal > 0) {
+                            val inCycle = if (count > 0 && count % targetGoal == 0) targetGoal else (count % targetGoal)
+                            val cycleText = CountdownCalculator.applyNumeralStyle("$inCycle / $targetGoal", config.numeralStyle)
+                            Text(
+                                text = cycleText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = accent.copy(alpha = 0.85f)
+                            )
+                        } else {
+                            Text(
+                                text = "∞",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = accent.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                }
+
+                // Target Goal Presets (33 / 99 / 100 / ∞)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    presets.forEach { preset ->
+                        val active = targetGoal == preset
+                        val label = if (preset == 0) "∞" else CountdownCalculator.applyNumeralStyle(preset.toString(), config.numeralStyle)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (active) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.06f))
+                                .border(1.dp, if (active) accent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(100.dp))
+                                .clickable { targetGoal = preset }
+                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (active) accent else Color.White.copy(alpha = 0.72f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom Controls: Quick Phrase Picker + Undo (-1) & Reset
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    phrases.forEachIndexed { idx, phrase ->
+                        val active = idx == selectedPhraseIdx
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (active) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                .border(1.dp, if (active) accent else Color.White.copy(alpha = 0.12f), RoundedCornerShape(100.dp))
+                                .clickable { selectedPhraseIdx = idx }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = phrase,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (active) Color.White else Color.White.copy(alpha = 0.68f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(100.dp))
+                            .clickable(enabled = count > 0, onClick = onUndo)
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Undo,
+                            contentDescription = "Undo",
+                            tint = if (count > 0) Color.White else Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isArabic) "تراجع (-١)" else "Undo (-1)",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (count > 0) Color.White else Color.White.copy(alpha = 0.3f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(100.dp))
+                            .clickable(onClick = onReset)
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Reset", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
+                        Text(
+                            text = if (isArabic) "تصفير" else "Reset",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+        }
     }
 }

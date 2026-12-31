@@ -89,8 +89,16 @@ data class QuranAudioState(
     val downloadingSurah: Int? = null,
     val downloadSurahDone: Int = 0,
     val downloadSurahTotal: Int = 0,
-    val errorMessage: String? = null
-)
+    val errorMessage: String? = null,
+    val loopSurahNumber: Int = 0,
+    val loopStartAyah: Int = 0,
+    val loopEndAyah: Int = 0,
+    val pauseGapSeconds: Int = 0, // 0 = Off, 2 = 2s, 4 = 4s, -1 = Auto
+    val isInPauseGap: Boolean = false
+) {
+    val hasActiveLoop: Boolean
+        get() = loopSurahNumber > 0 && loopStartAyah > 0 && loopEndAyah >= loopStartAyah
+}
 
 /**
  * Full offline-cached Quran ayah-by-ayah recitation engine using EveryAyah CDN.
@@ -220,6 +228,41 @@ object QuranAudioEngine {
         _state.value = _state.value.copy(repeatMode = _state.value.repeatMode.next())
     }
 
+    fun setHifzLoopRange(
+        context: Context,
+        surahNumber: Int,
+        startAyah: Int,
+        endAyah: Int,
+        repeatMode: AyahRepeatMode,
+        pauseGapSeconds: Int
+    ) {
+        init(context)
+        val repo = QuranRepository.getInstance(context)
+        val maxAyah = repo.getSurah(surahNumber)?.ayahs?.size?.coerceAtLeast(1) ?: 1
+        val safeStart = startAyah.coerceIn(1, maxAyah)
+        val safeEnd = endAyah.coerceIn(safeStart, maxAyah)
+        repeatPlayedCount = 0
+        _state.value = _state.value.copy(
+            loopSurahNumber = surahNumber,
+            loopStartAyah = safeStart,
+            loopEndAyah = safeEnd,
+            repeatMode = repeatMode,
+            pauseGapSeconds = pauseGapSeconds,
+            isInPauseGap = false
+        )
+        playAyah(context, surahNumber, safeStart)
+    }
+
+    fun clearHifzLoop() {
+        _state.value = _state.value.copy(
+            loopSurahNumber = 0,
+            loopStartAyah = 0,
+            loopEndAyah = 0,
+            pauseGapSeconds = 0,
+            isInPauseGap = false
+        )
+    }
+
     fun cycleSpeed(context: Context) {
         init(context)
         val cur = _state.value.speed
@@ -260,6 +303,7 @@ object QuranAudioEngine {
         _state.value = _state.value.copy(
             isPlaying = false,
             isBuffering = false,
+            isInPauseGap = false,
             sleepTimer = SleepTimerMode.OFF,
             sleepEndsAtMillis = 0L
         )
@@ -275,6 +319,11 @@ object QuranAudioEngine {
             isActive = false,
             isPlaying = false,
             isBuffering = false,
+            isInPauseGap = false,
+            loopSurahNumber = 0,
+            loopStartAyah = 0,
+            loopEndAyah = 0,
+            pauseGapSeconds = 0,
             sleepTimer = SleepTimerMode.OFF,
             sleepEndsAtMillis = 0L,
             errorMessage = null
@@ -402,36 +451,64 @@ object QuranAudioEngine {
         val cur = _state.value
         if (!cur.isActive) return
 
-        repeatPlayedCount++
-        val targetRepeats = cur.repeatMode.count
-        if (targetRepeats == -1 || repeatPlayedCount < targetRepeats) {
-            // Replay same ayah cleanly
-            val mp = mediaPlayer
-            if (mp != null) {
-                runCatching {
-                    mp.seekTo(0)
-                    applySpeed(mp, cur.speed)
-                    mp.start()
-                    return
-                }
-            }
-            loadAndStartCurrentAyah(ctx)
-            return
+        val lastDurationMs = runCatching { mediaPlayer?.duration?.toLong() ?: 3000L }.getOrDefault(3000L)
+        val gapMs = when {
+            cur.pauseGapSeconds > 0 -> cur.pauseGapSeconds * 1000L
+            cur.pauseGapSeconds == -1 -> lastDurationMs.coerceIn(1500L, 8000L)
+            else -> 0L
         }
 
-        // Advance to next ayah
-        repeatPlayedCount = 0
-        val next = resolveNextAyah(ctx, cur.surahNumber, cur.ayahNumber)
-        if (next == null) {
-            // Reached end of Quran (Surah 114 last ayah)
-            pauseForSleep()
-            return
+        playJob?.cancel()
+        playJob = scope.launch {
+            if (gapMs > 0L) {
+                _state.value = _state.value.copy(isInPauseGap = true)
+                delay(gapMs)
+                _state.value = _state.value.copy(isInPauseGap = false)
+            }
+            val nowState = _state.value
+            if (!nowState.isActive || !nowState.isPlaying) return@launch
+
+            repeatPlayedCount++
+            val targetRepeats = nowState.repeatMode.count
+            if (targetRepeats == -1 || repeatPlayedCount < targetRepeats) {
+                // Replay same ayah cleanly
+                val mp = mediaPlayer
+                if (mp != null) {
+                    val restarted = runCatching {
+                        mp.seekTo(0)
+                        applySpeed(mp, nowState.speed)
+                        mp.start()
+                    }.isSuccess
+                    if (restarted) return@launch
+                }
+                loadAndStartCurrentAyah(ctx)
+                return@launch
+            }
+
+            // Advance to next ayah (respecting active Hifz Ayah-Range Loop!)
+            repeatPlayedCount = 0
+            if (nowState.hasActiveLoop && nowState.loopSurahNumber == nowState.surahNumber) {
+                val nextAyahInLoop = if (nowState.ayahNumber >= nowState.loopEndAyah) {
+                    nowState.loopStartAyah
+                } else {
+                    nowState.ayahNumber + 1
+                }
+                playAyah(ctx, nowState.surahNumber, nextAyahInLoop)
+                return@launch
+            }
+
+            val next = resolveNextAyah(ctx, nowState.surahNumber, nowState.ayahNumber)
+            if (next == null) {
+                // Reached end of Quran (Surah 114 last ayah)
+                pauseForSleep()
+                return@launch
+            }
+            if (nowState.sleepTimer == SleepTimerMode.END_OF_SURAH && next.first != nowState.surahNumber) {
+                pauseForSleep()
+                return@launch
+            }
+            playAyah(ctx, next.first, next.second)
         }
-        if (cur.sleepTimer == SleepTimerMode.END_OF_SURAH && next.first != cur.surahNumber) {
-            pauseForSleep()
-            return
-        }
-        playAyah(ctx, next.first, next.second)
     }
 
     private fun resolveNextAyah(ctx: Context, surahNumber: Int, ayahNumber: Int): Pair<Int, Int>? {

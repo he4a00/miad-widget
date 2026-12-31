@@ -38,6 +38,11 @@ class MainActivity : ComponentActivity() {
     private var openQiblaRequest by mutableStateOf(0)
     private var openHadithId by mutableStateOf(0)
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (app.miad.countdown.ui.VolumeKeyDispatcher.handleKeyEvent(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -58,6 +63,7 @@ class MainActivity : ComponentActivity() {
             app.miad.countdown.widget.MiadHadithWidgetProvider.updateAllWidgets(appCtx)
             WeatherAlertScheduler.scheduleWeatherRefresh(appCtx)
             WeatherAlertScheduler.scheduleMorningBrief(appCtx, false)
+            WeatherAlertScheduler.schedulePeriodicAlertCheck(appCtx)
             CompanionAlertScheduler.rescheduleAll(appCtx)
         }
 
@@ -78,6 +84,7 @@ class MainActivity : ComponentActivity() {
                     openQiblaRequest = openQiblaRequest,
                     openHadithId = openHadithId
                 )
+                app.miad.countdown.ui.ShareCardPreviewHost()
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showSplash,
                     exit = androidx.compose.animation.fadeOut(

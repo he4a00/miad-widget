@@ -21,9 +21,40 @@ import java.util.Calendar
 object WeatherAlertScheduler {
     private const val REFRESH_REQUEST_CODE = 6001
     private const val MORNING_BRIEF_CODE = 6002
+    private const val PERIODIC_ALERT_CODE = 6003
     const val ACTION_MORNING_BRIEF = "app.miad.countdown.ACTION_MORNING_BRIEF"
+    const val ACTION_WEATHER_ALERT_CHECK = "app.miad.countdown.ACTION_WEATHER_ALERT_CHECK"
     private const val THIRTY_MINUTES_MS = 30L * 60L * 1000L
+    private const val THREE_HOURS_MS = 3L * 60L * 60L * 1000L
     private const val ALERT_COOLDOWN_MS = 6L * 60L * 60L * 1000L
+
+    /**
+     * Widget-independent 3-hour periodic weather alert check (respects 11 PM – 7 AM quiet hours).
+     */
+    fun schedulePeriodicAlertCheck(context: Context) {
+        val repo = WeatherRepository.getInstance(context)
+        val wCfg = repo.readWeatherWidgetConfig()
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, WeatherAlertReceiver::class.java).apply {
+            action = ACTION_WEATHER_ALERT_CHECK
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            PERIODIC_ALERT_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (!wCfg.alertRain && !wCfg.alertExtremeTemp) {
+            alarmManager.cancel(pi)
+            return
+        }
+        val triggerAt = System.currentTimeMillis() + THREE_HOURS_MS
+        try {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pi)
+        } catch (_: SecurityException) {
+            alarmManager.set(AlarmManager.RTC, triggerAt, pi)
+        }
+    }
 
     fun hasActiveWeatherWidgets(context: Context): Boolean {
         val mgr = android.appwidget.AppWidgetManager.getInstance(context)

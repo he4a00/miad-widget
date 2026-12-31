@@ -27,6 +27,7 @@ class SystemEventReceiver : BroadcastReceiver() {
         MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
         WeatherAlertScheduler.scheduleWeatherRefresh(context)
         WeatherAlertScheduler.scheduleMorningBrief(context, weatherConfig.alertMorningBrief)
+        WeatherAlertScheduler.schedulePeriodicAlertCheck(context)
         CompanionAlertScheduler.rescheduleAll(context)
     }
 }

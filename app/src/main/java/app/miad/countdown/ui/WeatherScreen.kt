@@ -39,6 +39,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
@@ -47,12 +49,17 @@ import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -557,6 +564,7 @@ fun WeatherScreen(
                 CityWeatherPage(
                     city = city,
                     report = report,
+                    isRefreshing = refreshing && city.id == currentCity.id,
                     loadFailed = loadFailed && city.id == currentCity.id,
                     onRetry = {
                         scope.launch {
@@ -584,10 +592,12 @@ fun WeatherScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CityWeatherPage(
     city: SavedCity,
     report: FullWeatherReport?,
+    isRefreshing: Boolean,
     loadFailed: Boolean,
     onRetry: () -> Unit,
     config: MiadConfig,
@@ -639,6 +649,11 @@ private fun CityWeatherPage(
         return
     }
 
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRetry,
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -774,19 +789,67 @@ private fun CityWeatherPage(
             }
         }
 
-        // 3. 24-Hour Temperature Curve + Scrollable Hourly Strip
+        // 3. 24-Hour Interactive Metric Curve + Scrollable Hourly Strip (Temp · Rain · Wind · UV)
         if (report.hourly.isNotEmpty()) {
-            WeatherCard(cardBg, cardBorder) {
-                Text(
-                    text = if (isArabic) "التوقعات خلال 24 ساعة" else "24-Hour Forecast",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = secondaryText
+            var hourlyMetric by remember { mutableIntStateOf(0) } // 0=Temp, 1=Rain, 2=Wind, 3=UV
+            val metricPills = remember(isArabic) {
+                listOf(
+                    0 to (if (isArabic) "الحرارة" else "Temp"),
+                    1 to (if (isArabic) "المطر" else "Rain"),
+                    2 to (if (isArabic) "الرياح" else "Wind"),
+                    3 to (if (isArabic) "الأشعة" else "UV")
                 )
+            }
+            val activeMetricColor = when (hourlyMetric) {
+                1 -> Color(0xFF60A5FA)
+                2 -> Color(0xFF34D399)
+                3 -> Color(0xFFFBBF24)
+                else -> accent
+            }
+            WeatherCard(cardBg, cardBorder) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) "التوقعات خلال 24 ساعة" else "24-Hour Forecast",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = secondaryText
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        metricPills.forEach { (id, lbl) ->
+                            val active = hourlyMetric == id
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(if (active) activeMetricColor.copy(alpha = 0.22f) else Color.Transparent)
+                                    .border(
+                                        0.8.dp,
+                                        if (active) activeMetricColor.copy(alpha = 0.7f) else cardBorder,
+                                        RoundedCornerShape(100.dp)
+                                    )
+                                    .clickable { hourlyMetric = id }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = lbl,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (active) primaryText else secondaryText
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 HourlyCurveCanvas(
                     report = report,
-                    accent = accent,
+                    accent = activeMetricColor,
                     track = cardBorder,
+                    metricMode = hourlyMetric,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
@@ -807,7 +870,7 @@ private fun CityWeatherPage(
                                 text = if (idx == 0) (if (isArabic) "الآن" else "Now")
                                 else pt.hourLabel(config.language, config.numeralStyle),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (idx == 0) accent else secondaryText
+                                color = if (idx == 0) activeMetricColor else secondaryText
                             )
                             Image(
                                 painter = painterResource(id = pt.condition.iconResId(pt.isDay)),
@@ -815,12 +878,22 @@ private fun CityWeatherPage(
                                 modifier = Modifier.size(24.dp),
                                 contentScale = ContentScale.Fit
                             )
+                            val primaryValue = when (hourlyMetric) {
+                                1 -> CountdownCalculator.applyNumeralStyle("${pt.precipProb}%", config.numeralStyle)
+                                2 -> CountdownCalculator.applyNumeralStyle("${pt.windKmh.roundToInt()}", config.numeralStyle) +
+                                    if (isArabic) " ك" else "k"
+                                3 -> CountdownCalculator.applyNumeralStyle(
+                                    String.format(java.util.Locale.US, "%.0f", pt.uvIndex),
+                                    config.numeralStyle
+                                )
+                                else -> formatTempValue(pt.tempC, config.tempUnit, config.numeralStyle)
+                            }
                             Text(
-                                text = formatTempValue(pt.tempC, config.tempUnit, config.numeralStyle),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = primaryText
+                                text = primaryValue,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (hourlyMetric == 0) primaryText else activeMetricColor
                             )
-                            if (pt.precipProb >= 15) {
+                            if (hourlyMetric == 0 && pt.precipProb >= 15) {
                                 Text(
                                     text = CountdownCalculator.applyNumeralStyle("${pt.precipProb}%", config.numeralStyle),
                                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
@@ -1236,6 +1309,7 @@ private fun CityWeatherPage(
 
         Spacer(modifier = Modifier.height(app.miad.countdown.ui.theme.MiadDesignTokens.DockBottomClearance))
     }
+    }
 }
 
 @Composable
@@ -1321,6 +1395,7 @@ private fun HourlyCurveCanvas(
     report: FullWeatherReport,
     accent: Color,
     track: Color,
+    metricMode: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val pts = report.hourly.take(12)
@@ -1328,15 +1403,27 @@ private fun HourlyCurveCanvas(
     val curvePath = remember { Path() }
     Canvas(modifier = modifier) {
         if (pts.size < 2) return@Canvas
-        val minT = pts.minOf { it.tempC }
-        val maxT = pts.maxOf { it.tempC }.coerceAtLeast(minT + 1.5)
+        val values = pts.map { p ->
+            when (metricMode) {
+                1 -> p.precipProb.toDouble()
+                2 -> p.windKmh
+                3 -> p.uvIndex
+                else -> p.tempC
+            }
+        }
+        val minV = if (metricMode == 0) values.min() else 0.0
+        val maxV = when (metricMode) {
+            1 -> values.max().coerceAtLeast(100.0)
+            3 -> values.max().coerceAtLeast(8.0)
+            else -> values.max().coerceAtLeast(minV + 1.5)
+        }
         val step = size.width / (pts.size - 1)
         val padV = 6.dp.toPx()
         val usableH = (size.height - padV * 2f).coerceAtLeast(10f)
 
-        val coords = pts.mapIndexed { idx, p ->
+        val coords = values.mapIndexed { idx, v ->
             val x = if (isRtl) size.width - idx * step else idx * step
-            val norm = ((p.tempC - minT) / (maxT - minT)).toFloat().coerceIn(0f, 1f)
+            val norm = ((v - minV) / (maxV - minV)).toFloat().coerceIn(0f, 1f)
             val y = size.height - padV - norm * usableH
             Offset(x, y)
         }
@@ -1445,14 +1532,29 @@ private fun LiveRadarCard(
     cardBg: Color,
     cardBorder: Color
 ) {
-    var radar by remember(city.id) { mutableStateOf<RadarMapResult?>(null) }
+    var frames by remember(city.id) { mutableStateOf<List<RadarMapResult>>(emptyList()) }
     var loading by remember(city.id) { mutableStateOf(true) }
+    var frameIdx by remember(city.id) { mutableIntStateOf(0) }
+    var isPlaying by remember(city.id) { mutableStateOf(false) }
 
     LaunchedEffect(city.id, city.latitude, city.longitude) {
         loading = true
-        radar = RadarRepository.fetchRadarMap(city.latitude, city.longitude, accent.toArgb())
+        val fetched = RadarRepository.fetchAnimatedRadarFrames(city.latitude, city.longitude, accent.toArgb(), maxFrames = 6)
+        frames = fetched
+        frameIdx = (fetched.size - 1).coerceAtLeast(0)
         loading = false
     }
+
+    LaunchedEffect(isPlaying, frames.size) {
+        if (isPlaying && frames.size > 1) {
+            while (isPlaying) {
+                kotlinx.coroutines.delay(650L)
+                frameIdx = (frameIdx + 1) % frames.size
+            }
+        }
+    }
+
+    val activeFrame = frames.getOrNull(frameIdx.coerceIn(0, (frames.size - 1).coerceAtLeast(0)))
 
     WeatherCard(cardBg, cardBorder) {
         Row(
@@ -1471,11 +1573,11 @@ private fun LiveRadarCard(
                     color = secondaryText
                 )
             }
-            val ts = radar?.radarTimestampMillis?.let { WeatherAdvisor.formatClockTime(it, numeralStyle) }
+            val ts = activeFrame?.radarTimestampMillis?.let { WeatherAdvisor.formatClockTime(it, numeralStyle) }
             if (ts != null) {
                 Text(
                     text = ts,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = accent
                 )
             }
@@ -1490,10 +1592,9 @@ private fun LiveRadarCard(
                 .border(1.dp, cardBorder, RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center
         ) {
-            val res = radar
-            if (res != null) {
+            if (activeFrame != null) {
                 Image(
-                    bitmap = res.bitmap.asImageBitmap(),
+                    bitmap = activeFrame.bitmap.asImageBitmap(),
                     contentDescription = "Weather Radar",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -1507,6 +1608,52 @@ private fun LiveRadarCard(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = primaryText.copy(alpha = 0.7f)
+                )
+            }
+        }
+
+        if (frames.size > 1) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.20f))
+                        .border(1.dp, accent.copy(alpha = 0.55f), CircleShape)
+                        .clickable { isPlaying = !isPlaying },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Slider(
+                    value = frameIdx.toFloat(),
+                    onValueChange = {
+                        isPlaying = false
+                        frameIdx = it.roundToInt().coerceIn(0, frames.lastIndex)
+                    },
+                    valueRange = 0f..frames.lastIndex.toFloat(),
+                    steps = (frames.size - 2).coerceAtLeast(0),
+                    colors = SliderDefaults.colors(
+                        thumbColor = accent,
+                        activeTrackColor = accent,
+                        inactiveTrackColor = cardBorder
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = CountdownCalculator.applyNumeralStyle("${frameIdx + 1}/${frames.size}", numeralStyle),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = secondaryText
                 )
             }
         }

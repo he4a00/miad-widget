@@ -223,13 +223,17 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• تحديث بطاقات المشاركة: إضافة شعار تطبيق ميعاد بأناقة أسفل بطاقات الآية والحديث والذكر وتعديل عنوان بطاقة الآية إلى «آيَةُ الْيَوْمِ».",
-            "• يتضمن جميع تحسينات v28.0 (باقات حصن المسلم السبع، تعديل المواعيد، توقعات ٧ أيام التفاعلية والرادار السريع)."
+            "• استوديو بطاقات المشاركة الحيّ: معاينة فورية قبل المشاركة مع اختيار النمط (أوبسيديان · عاجي · رملي) والمقاس (4:5 · 9:16 · 1:1) وإظهار أو إخفاء التفسير.",
+            "• استوديو الحفظ في المصحف: وضع اختبار الحفظ (إخفاء ناعم للآيات والضغط للكشف)، حلقة تكرار نطاق آيات مع وقفة للترديد، والتبديل بين التفسير الميسّر والسعدي والترجمة الإنجليزية.",
+            "• المسبحة الهادئة ووضع تركيز الأذكار: شاشة تسبيح كاملة بالعدّ عبر أزرار الصوت (+١)، أهداف (33 · 99 · 100 · ∞)، تراجع (-١)، وقارئ أذكار قابل للسحب مع تكبير وتصغير الخط.",
+            "• طقس برو: سحب للتحديث، تبديل منحنى الساعات (الحرارة · المطر · الرياح · الأشعة)، رادار أمطار متحرك بـ ٦ إطارات، وفحص تنبيهات طقس دوري كل ٣ ساعات مع احترام ساعات الهدوء."
         )
     } else {
         listOf(
-            "• Share Card Polish: added the Miad app logo cleanly above the brand mark on Ayah, Hadith & Dhikr cards, and updated the Ayah card header to «Ayah of the Day» (آيَةُ الْيَوْمِ).",
-            "• Includes all v28.0 upgrades (7 Hisn Al-Muslim packs, Countdown Edit Sheet, tappable 7-Day weather & parallel Radar)."
+            "• Live Share Card Preview: instant preview before sharing with Style (Obsidian · Ivory · Sand), Aspect Ratio (4:5 · 9:16 · 1:1), and Show/Hide Tafsir toggle.",
+            "• Quran Hifz Studio: Memorize Mode with soft veil + tap-to-reveal, Ayah-Range Loop with recitation pause gap, and switchable Tafsir (Al-Muyassar offline, Al-Sa'di AR & Sahih EN).",
+            "• Pro Calm Tasbih & Swipeable Adhkar Reader: full-screen Tasbih Focus with Volume Up/Down (+1) counting, presets (33/99/100/∞), Undo (-1), and swipeable Adhkar Focus Reader with A−/A+ sizing.",
+            "• Weather Pro: Pull-to-Refresh, 4-metric Hourly switcher (Temp · Rain · Wind · UV), 6-frame animated RainViewer Radar with Play/Pause, and widget-independent 3-hour quiet-hours alerts."
         )
     }
 

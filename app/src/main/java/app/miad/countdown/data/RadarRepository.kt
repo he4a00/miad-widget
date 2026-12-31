@@ -141,6 +141,162 @@ object RadarRepository {
         }
     }
 
+    /**
+     * Fetches up to [maxFrames] RainViewer past+nowcast precipitation frames in parallel,
+     * composited over a single shared CartoDB dark basemap for fast animated playback.
+     */
+    suspend fun fetchAnimatedRadarFrames(
+        latitude: Double,
+        longitude: Double,
+        accentColor: Int,
+        maxFrames: Int = 6
+    ): List<RadarMapResult> = withContext(Dispatchers.IO) {
+        try {
+            val zoom = 7
+            val n = 1 shl zoom
+            val latRad = latitude * PI / 180.0
+            val exactX = ((longitude + 180.0) / 360.0) * n
+            val exactY = (1.0 - asinh(tan(latRad)) / PI) / 2.0 * n
+            val centerTileX = floor(exactX).toInt()
+            val centerTileY = floor(exactY).toInt()
+
+            data class FrameMeta(val path: String, val timeSec: Long)
+            var radarHost = "https://tilecache.rainviewer.com"
+            val frameMetas = mutableListOf<FrameMeta>()
+            try {
+                val metaRaw = httpGetText("https://api.rainviewer.com/public/weather-maps.json")
+                if (!metaRaw.isNullOrBlank()) {
+                    val root = JSONObject(metaRaw)
+                    radarHost = root.optString("host", radarHost)
+                    val radarObj = root.optJSONObject("radar")
+                    val past = radarObj?.optJSONArray("past")
+                    val nowcast = radarObj?.optJSONArray("nowcast")
+                    val pastList = mutableListOf<FrameMeta>()
+                    if (past != null) {
+                        for (i in 0 until past.length()) {
+                            val obj = past.getJSONObject(i)
+                            val p = obj.optString("path", "")
+                            val t = obj.optLong("time", 0L)
+                            if (p.isNotBlank() && t > 0L) pastList.add(FrameMeta(p, t))
+                        }
+                    }
+                    val nowcastList = mutableListOf<FrameMeta>()
+                    if (nowcast != null) {
+                        for (i in 0 until nowcast.length()) {
+                            val obj = nowcast.getJSONObject(i)
+                            val p = obj.optString("path", "")
+                            val t = obj.optLong("time", 0L)
+                            if (p.isNotBlank() && t > 0L) nowcastList.add(FrameMeta(p, t))
+                        }
+                    }
+                    val combined = pastList.takeLast((maxFrames - nowcastList.take(2).size).coerceAtLeast(1)) +
+                        nowcastList.take(2)
+                    frameMetas.addAll(combined.takeLast(maxFrames))
+                }
+            } catch (_: Exception) {
+                // Fallback to basemap-only single frame below
+            }
+
+            val tileSize = 256
+            val outW = tileSize * 3
+            val outH = tileSize * 2
+
+            data class TileSlot(val dx: Int, val dy: Int, val tx: Int, val ty: Int)
+            val slots = buildList {
+                for (dy in 0..1) {
+                    for (dx in -1..1) {
+                        val tx = ((centerTileX + dx) % n + n) % n
+                        val ty = (centerTileY + dy).coerceIn(0, n - 1)
+                        add(TileSlot(dx, dy, tx, ty))
+                    }
+                }
+            }
+
+            // 1. Fetch & composite shared basemap once in parallel
+            val basemap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val baseCanvas = Canvas(basemap)
+            baseCanvas.drawColor(Color.parseColor("#0D111A"))
+            val baseTiles = coroutineScope {
+                slots.map { slot ->
+                    async(Dispatchers.IO) {
+                        val baseUrl = "https://a.basemaps.cartocdn.com/dark_all/$zoom/${slot.tx}/${slot.ty}.png"
+                        slot to httpGetBitmap(baseUrl)
+                    }
+                }.awaitAll()
+            }
+            baseTiles.forEach { (slot, bmp) ->
+                if (bmp != null) {
+                    baseCanvas.drawBitmap(bmp, (slot.dx + 1) * tileSize.toFloat(), slot.dy * tileSize.toFloat(), null)
+                    bmp.recycle()
+                }
+            }
+
+            val pinX = ((exactX - (centerTileX - 1)) * tileSize).toFloat().coerceIn(24f, outW - 24f)
+            val pinY = ((exactY - centerTileY) * tileSize).toFloat().coerceIn(24f, outH - 24f)
+            fun drawPin(c: Canvas) {
+                val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(80, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                }
+                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
+                val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    style = Paint.Style.STROKE
+                    strokeWidth = 3f
+                }
+                c.drawCircle(pinX, pinY, 22f, haloPaint)
+                c.drawCircle(pinX, pinY, 8f, dotPaint)
+                c.drawCircle(pinX, pinY, 8f, ringPaint)
+            }
+
+            if (frameMetas.isEmpty()) {
+                drawPin(baseCanvas)
+                return@withContext listOf(
+                    RadarMapResult(
+                        bitmap = basemap,
+                        radarTimestampMillis = System.currentTimeMillis(),
+                        hasPrecipitationOverlay = false
+                    )
+                )
+            }
+
+            // 2. Fetch all radar frames in parallel and composite over basemap copy
+            val radarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = 185 }
+            val results = coroutineScope {
+                frameMetas.map { meta ->
+                    async(Dispatchers.IO) {
+                        val tiles = slots.map { slot ->
+                            async(Dispatchers.IO) {
+                                val radarUrl = "$radarHost${meta.path}/256/$zoom/${slot.tx}/${slot.ty}/2/1_1.png"
+                                slot to httpGetBitmap(radarUrl)
+                            }
+                        }.awaitAll()
+
+                        val frameBmp = basemap.copy(Bitmap.Config.ARGB_8888, true)
+                        val c = Canvas(frameBmp)
+                        var hasOverlay = false
+                        tiles.forEach { (slot, rBmp) ->
+                            if (rBmp != null) {
+                                c.drawBitmap(rBmp, (slot.dx + 1) * tileSize.toFloat(), slot.dy * tileSize.toFloat(), radarPaint)
+                                rBmp.recycle()
+                                hasOverlay = true
+                            }
+                        }
+                        drawPin(c)
+                        RadarMapResult(
+                            bitmap = frameBmp,
+                            radarTimestampMillis = meta.timeSec * 1000L,
+                            hasPrecipitationOverlay = hasOverlay
+                        )
+                    }
+                }.awaitAll()
+            }
+            basemap.recycle()
+            results
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     private fun httpGetText(urlStr: String): String? {
         var conn: HttpURLConnection? = null
         return try {

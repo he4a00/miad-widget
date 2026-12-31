@@ -74,7 +74,42 @@ enum class ShareCardStyle(
     }
 }
 
+enum class ShareCardAspect(
+    val id: String,
+    val labelAr: String,
+    val labelEn: String,
+    val widthPx: Int,
+    val heightPx: Int
+) {
+    POST_4_5("4_5", "٤:٥ منشور", "4:5 Post", 1080, 1350),
+    STORY_9_16("9_16", "٩:١٦ قصة", "9:16 Story", 1080, 1920),
+    SQUARE_1_1("1_1", "١:١ مربع", "1:1 Square", 1080, 1080);
+
+    companion object {
+        fun fromId(id: String?): ShareCardAspect = entries.firstOrNull { it.id == id } ?: POST_4_5
+    }
+}
+
+data class ShareCardPreviewRequest(
+    val fileName: String,
+    val chooserTitle: String,
+    val eyebrow: String,
+    val bodyText: String,
+    val reference: String,
+    val footnote: String?,
+    val footerBrand: String,
+    val bodyFontSize: Float,
+    val isArabic: Boolean
+)
+
 object PosterCardExporter {
+
+    private val _previewRequest = kotlinx.coroutines.flow.MutableStateFlow<ShareCardPreviewRequest?>(null)
+    val previewRequest: kotlinx.coroutines.flow.StateFlow<ShareCardPreviewRequest?> = _previewRequest
+
+    fun dismissPreview() {
+        _previewRequest.value = null
+    }
 
     private val exportScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private const val PREF_FILE = "miad_personalization_prefs"
@@ -407,9 +442,10 @@ object PosterCardExporter {
      * Uses generous breathing room, dynamic StaticLayout flow (zero text collisions),
      * a single hairline divider, and IBM Plex Sans Arabic typography.
      */
-    private fun renderMinimalEditorialCard(
+    fun renderMinimalEditorialCard(
         context: Context,
         style: ShareCardStyle,
+        aspect: ShareCardAspect = ShareCardAspect.POST_4_5,
         eyebrow: String,
         bodyText: String,
         reference: String,
@@ -417,8 +453,8 @@ object PosterCardExporter {
         footerBrand: String,
         bodyFontSize: Float = 54f
     ): Bitmap {
-        val w = 1080
-        val h = 1350 // 4:5 editorial portrait — crisp on WhatsApp, Instagram, X, Telegram
+        val w = aspect.widthPx
+        val h = aspect.heightPx
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val cx = w / 2f
@@ -442,12 +478,13 @@ object PosterCardExporter {
         )
 
         val maxW = 840f
-        val adaptiveBodySize = when {
+        val compactScale = if (aspect == ShareCardAspect.SQUARE_1_1) 0.88f else 1f
+        val adaptiveBodySize = (when {
             bodyText.length > 360 -> (bodyFontSize - 16f).coerceAtLeast(34f)
             bodyText.length > 220 -> (bodyFontSize - 10f).coerceAtLeast(38f)
             bodyText.length > 130 -> (bodyFontSize - 4f).coerceAtLeast(44f)
             else -> bodyFontSize
-        }
+        }) * compactScale
 
         val eyebrowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = medium
@@ -463,29 +500,34 @@ object PosterCardExporter {
         }
         val refPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = medium
-            textSize = 32f
+            textSize = 31f
             color = style.accentColor
         }
         val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = regular
-            textSize = 29f
+            textSize = 27f
             color = style.secondaryColor
         }
 
-        val bodyLayout = buildCenteredLayout(bodyText, maxW, bodyPaint, maxLines = 11)
+        val bodyMaxLines = when (aspect) {
+            ShareCardAspect.SQUARE_1_1 -> 8
+            ShareCardAspect.POST_4_5 -> 10
+            ShareCardAspect.STORY_9_16 -> 14
+        }
+        val bodyLayout = buildCenteredLayout(bodyText, maxW, bodyPaint, maxLines = bodyMaxLines)
         val refLayout = buildCenteredLayout(reference, maxW, refPaint, maxLines = 2)
         val noteLayout = if (!footnote.isNullOrBlank()) {
-            buildCenteredLayout(footnote.trim(), maxW - 40f, notePaint, maxLines = 4)
+            buildCenteredLayout(footnote.trim(), maxW - 40f, notePaint, maxLines = if (aspect == ShareCardAspect.SQUARE_1_1) 3 else 4)
         } else null
 
-        // Vertically center the entire editorial stack between top & bottom margins
-        val eyebrowH = 44f
-        val gapAfterEyebrow = 48f
-        val ruleGap = 44f
-        val gapAfterRef = if (noteLayout != null) 30f else 0f
-        val totalBlockH = eyebrowH + gapAfterEyebrow + bodyLayout.height + ruleGap + 36f + refLayout.height + gapAfterRef + (noteLayout?.height ?: 0)
-        val usableTop = 140f
-        val usableBottom = h - 180f
+        // Vertically center the entire editorial stack between top & bottom logo clearance
+        val eyebrowH = 42f
+        val gapAfterEyebrow = if (aspect == ShareCardAspect.SQUARE_1_1) 32f else 46f
+        val ruleGap = if (aspect == ShareCardAspect.SQUARE_1_1) 30f else 42f
+        val gapAfterRef = if (noteLayout != null) 24f else 0f
+        val totalBlockH = eyebrowH + gapAfterEyebrow + bodyLayout.height + ruleGap + 34f + refLayout.height + gapAfterRef + (noteLayout?.height ?: 0)
+        val usableTop = 115f
+        val usableBottom = h - 220f
         var cursorY = (usableTop + ((usableBottom - usableTop - totalBlockH).coerceAtLeast(0f) / 2f))
 
         // Eyebrow
@@ -509,7 +551,7 @@ object PosterCardExporter {
                 strokeCap = Paint.Cap.ROUND
             }
         )
-        cursorY += 36f
+        cursorY += 34f
 
         // Reference
         canvas.save()
@@ -573,46 +615,64 @@ object PosterCardExporter {
         return bitmap
     }
 
+    fun exportEditorialCardNow(
+        context: Context,
+        request: ShareCardPreviewRequest,
+        style: ShareCardStyle,
+        aspect: ShareCardAspect,
+        showFootnote: Boolean
+    ) {
+        shareBitmapAsync(context, request.fileName, request.chooserTitle) { ctx ->
+            renderMinimalEditorialCard(
+                context = ctx,
+                style = style,
+                aspect = aspect,
+                eyebrow = request.eyebrow,
+                bodyText = request.bodyText,
+                reference = request.reference,
+                footnote = if (showFootnote) request.footnote else null,
+                footerBrand = request.footerBrand,
+                bodyFontSize = request.bodyFontSize
+            )
+        }
+    }
+
     fun shareDhikrPosterCard(
         context: Context,
         config: MiadConfig,
         dhikr: app.miad.countdown.data.DhikrItem,
-        style: ShareCardStyle = readShareStyle(context)
+        @Suppress("UNUSED_PARAMETER") style: ShareCardStyle = readShareStyle(context)
     ) {
-        val title = if (config.isArabic) "مشاركة بطاقة ذكر" else "Share Dhikr Card"
-        shareBitmapAsync(context, "miad_dhikr_card.png", title) { ctx ->
-            renderMinimalEditorialCard(
-                context = ctx,
-                style = style,
-                eyebrow = if (config.isArabic) "ذِكْرٌ وَدُعَاءٌ" else "DHIKR & DU'A",
-                bodyText = dhikr.text(config.isArabic),
-                reference = dhikr.source(config.isArabic),
-                footnote = null,
-                footerBrand = if (config.isArabic) "ميعاد · أذكار" else "MIAD · ADHKAR",
-                bodyFontSize = 56f
-            )
-        }
+        _previewRequest.value = ShareCardPreviewRequest(
+            fileName = "miad_dhikr_card.png",
+            chooserTitle = if (config.isArabic) "مشاركة بطاقة ذكر" else "Share Dhikr Card",
+            eyebrow = if (config.isArabic) "ذِكْرٌ وَدُعَاءٌ" else "DHIKR & DU'A",
+            bodyText = dhikr.text(config.isArabic),
+            reference = dhikr.source(config.isArabic),
+            footnote = null,
+            footerBrand = if (config.isArabic) "ميعاد · أذكار" else "MIAD · ADHKAR",
+            bodyFontSize = 56f,
+            isArabic = config.isArabic
+        )
     }
 
     fun shareAyahPosterCard(
         context: Context,
         config: MiadConfig,
         ayah: app.miad.countdown.data.QuranAyah,
-        style: ShareCardStyle = readShareStyle(context)
+        @Suppress("UNUSED_PARAMETER") style: ShareCardStyle = readShareStyle(context)
     ) {
-        val title = if (config.isArabic) "مشاركة بطاقة آية" else "Share Ayah Card"
-        shareBitmapAsync(context, "miad_ayah_card.png", title) { ctx ->
-            renderMinimalEditorialCard(
-                context = ctx,
-                style = style,
-                eyebrow = if (config.isArabic) "آيَةُ الْيَوْمِ" else "AYAH OF THE DAY",
-                bodyText = "﴿ ${ayah.textAr} ﴾",
-                reference = ayah.reference(config.isArabic),
-                footnote = ayah.tafsir(config.isArabic).takeIf { it.isNotBlank() },
-                footerBrand = if (config.isArabic) "ميعاد · القرآن الكريم" else "MIAD · QURAN",
-                bodyFontSize = 56f
-            )
-        }
+        _previewRequest.value = ShareCardPreviewRequest(
+            fileName = "miad_ayah_card.png",
+            chooserTitle = if (config.isArabic) "مشاركة بطاقة آية" else "Share Ayah Card",
+            eyebrow = if (config.isArabic) "آيَةُ الْيَوْمِ" else "AYAH OF THE DAY",
+            bodyText = "﴿ ${ayah.textAr} ﴾",
+            reference = ayah.reference(config.isArabic),
+            footnote = ayah.tafsir(config.isArabic).takeIf { it.isNotBlank() },
+            footerBrand = if (config.isArabic) "ميعاد · القرآن الكريم" else "MIAD · QURAN",
+            bodyFontSize = 56f,
+            isArabic = config.isArabic
+        )
     }
 
     fun shareHadithPosterCard(
@@ -620,29 +680,23 @@ object PosterCardExporter {
         config: MiadConfig,
         hadith: app.miad.countdown.data.HadithItem,
         chapterName: String? = null,
-        style: ShareCardStyle = readShareStyle(context)
+        @Suppress("UNUSED_PARAMETER") style: ShareCardStyle = readShareStyle(context)
     ) {
         val isAr = config.isArabic
-        val title = if (isAr) "مشاركة بطاقة حديث" else "Share Hadith Card"
         val ref = hadith.reference(isAr, chapterName)
         val mainText = if (isAr) hadith.shortPreviewAr(420) else hadith.shortPreviewEn(420)
-        val subText = if (isAr) {
-            null
-        } else {
-            hadith.narratorEn.takeIf { it.isNotBlank() }
-        }
-        shareBitmapAsync(context, "miad_hadith_card.png", title) { ctx ->
-            renderMinimalEditorialCard(
-                context = ctx,
-                style = style,
-                eyebrow = if (isAr) "حَدِيثٌ نَبَوِيٌّ" else "PROPHETIC HADITH",
-                bodyText = "« $mainText »",
-                reference = ref,
-                footnote = subText,
-                footerBrand = if (isAr) "ميعاد · حديث شريف" else "MIAD · HADITH",
-                bodyFontSize = 48f
-            )
-        }
+        val subText = if (isAr) null else hadith.narratorEn.takeIf { it.isNotBlank() }
+        _previewRequest.value = ShareCardPreviewRequest(
+            fileName = "miad_hadith_card.png",
+            chooserTitle = if (isAr) "مشاركة بطاقة حديث" else "Share Hadith Card",
+            eyebrow = if (isAr) "حَدِيثٌ نَبَوِيٌّ" else "PROPHETIC HADITH",
+            bodyText = "« $mainText »",
+            reference = ref,
+            footnote = subText,
+            footerBrand = if (isAr) "ميعاد · حديث شريف" else "MIAD · HADITH",
+            bodyFontSize = 48f,
+            isArabic = isAr
+        )
     }
 
     fun shareMonthlyReflectionCard(

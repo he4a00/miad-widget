@@ -144,7 +144,9 @@ data class HourlyForecastPoint(
     val tempC: Double,
     val precipProb: Int,
     val condition: WeatherCondition,
-    val isDay: Boolean
+    val isDay: Boolean,
+    val windKmh: Double = 0.0,
+    val uvIndex: Double = 0.0
 ) {
     fun hourLabel(language: AppLanguage, numeralStyle: NumeralStyle, utcOffsetSeconds: Int? = null): String {
         val locale = if (language == AppLanguage.ARABIC) Locale("ar") else Locale.ENGLISH
