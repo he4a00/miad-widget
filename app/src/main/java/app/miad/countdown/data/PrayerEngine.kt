@@ -21,16 +21,34 @@ enum class PrayerCalcMethod(
     val labelEn: String,
     val fajrAngle: Double,
     val ishaAngle: Double,
-    val ishaMinutesAfterMaghrib: Int = 0
+    val ishaMinutesAfterMaghrib: Int = 0,
+    val ramadanIshaMinutes: Int = 0
 ) {
     EGYPT("الهيئة المصرية", "Egyptian Authority", 19.5, 17.5),
-    UMM_AL_QURA("أم القرى (مكة)", "Umm al-Qura", 18.5, 0.0, 90),
+    UMM_AL_QURA("أم القرى (مكة)", "Umm al-Qura", 18.5, 0.0, 90, 120),
     MWL("رابطة العالم الإسلامي", "Muslim World League", 18.0, 17.0),
-    ISNA("أمريكا الشمالية", "ISNA", 15.0, 15.0);
+    ISNA("أمريكا الشمالية", "ISNA", 15.0, 15.0),
+    KARACHI("كراتشي (باكستان)", "Karachi", 18.0, 18.0),
+    DIYANET("تركيا (ديانت)", "Diyanet (Turkey)", 18.0, 17.0),
+    DUBAI("دبي (الإمارات)", "Dubai (UAE)", 18.2, 18.2),
+    KUWAIT("الكويت", "Kuwait", 18.0, 17.5),
+    QATAR("قطر", "Qatar", 18.0, 0.0, 90, 90),
+    SINGAPORE("سنغافورة", "Singapore", 20.0, 18.0);
 
     companion object {
         fun fromName(name: String?): PrayerCalcMethod =
             entries.firstOrNull { it.name == name } ?: EGYPT
+    }
+}
+
+enum class HighLatRule(val labelAr: String, val labelEn: String) {
+    ANGLE_BASED("زاوية نسبية", "Angle-Based"),
+    ONE_SEVENTH("سُبع الليل", "One-Seventh"),
+    MIDDLE_OF_NIGHT("منتصف الليل", "Mid-Night");
+
+    companion object {
+        fun fromName(name: String?): HighLatRule =
+            entries.firstOrNull { it.name == name } ?: ANGLE_BASED
     }
 }
 
@@ -101,8 +119,37 @@ data class PrayerConfig(
     val prePrayerMinutes: Int = 10,
     val hijriOffsetDays: Int = 0,
     val fastingRemindersEnabled: Boolean = false,
-    val livePrayerNotificationEnabled: Boolean = false
+    val livePrayerNotificationEnabled: Boolean = false,
+    val highLatRule: HighLatRule = HighLatRule.ANGLE_BASED,
+    val use24HourFormat: Boolean = false,
+    val offsetFajr: Int = 0,
+    val offsetSunrise: Int = 0,
+    val offsetDhuhr: Int = 0,
+    val offsetAsr: Int = 0,
+    val offsetMaghrib: Int = 0,
+    val offsetIsha: Int = 0
 ) {
+    fun offsetMinutesFor(prayer: PrayerName): Int = when (prayer) {
+        PrayerName.FAJR -> offsetFajr
+        PrayerName.SUNRISE -> offsetSunrise
+        PrayerName.DHUHR -> offsetDhuhr
+        PrayerName.ASR -> offsetAsr
+        PrayerName.MAGHRIB -> offsetMaghrib
+        PrayerName.ISHA -> offsetIsha
+    }
+
+    fun withOffset(prayer: PrayerName, deltaMinutes: Int): PrayerConfig {
+        val next = (offsetMinutesFor(prayer) + deltaMinutes).coerceIn(-30, 30)
+        return when (prayer) {
+            PrayerName.FAJR -> copy(offsetFajr = next)
+            PrayerName.SUNRISE -> copy(offsetSunrise = next)
+            PrayerName.DHUHR -> copy(offsetDhuhr = next)
+            PrayerName.ASR -> copy(offsetAsr = next)
+            PrayerName.MAGHRIB -> copy(offsetMaghrib = next)
+            PrayerName.ISHA -> copy(offsetIsha = next)
+        }
+    }
+
     fun isPrayerReminderEnabled(prayer: PrayerName): Boolean {
         if (!remindersEnabled || !prayer.isObligatory) return false
         return when (prayer) {
@@ -165,7 +212,15 @@ class PrayerRepository private constructor(context: Context) {
         prePrayerMinutes = prefs.getInt(KEY_PRE_PRAYER_MIN, 10).coerceIn(0, 30),
         hijriOffsetDays = prefs.getInt(KEY_HIJRI_OFFSET, 0).coerceIn(-2, 2),
         fastingRemindersEnabled = prefs.getBoolean(KEY_FASTING_REMINDERS, false),
-        livePrayerNotificationEnabled = prefs.getBoolean(KEY_LIVE_PRAYER_NOTIF, false)
+        livePrayerNotificationEnabled = prefs.getBoolean(KEY_LIVE_PRAYER_NOTIF, false),
+        highLatRule = HighLatRule.fromName(prefs.getString(KEY_HIGH_LAT_RULE, null)),
+        use24HourFormat = prefs.getBoolean(KEY_USE_24H, false),
+        offsetFajr = prefs.getInt(KEY_OFFSET_FAJR, 0).coerceIn(-30, 30),
+        offsetSunrise = prefs.getInt(KEY_OFFSET_SUNRISE, 0).coerceIn(-30, 30),
+        offsetDhuhr = prefs.getInt(KEY_OFFSET_DHUHR, 0).coerceIn(-30, 30),
+        offsetAsr = prefs.getInt(KEY_OFFSET_ASR, 0).coerceIn(-30, 30),
+        offsetMaghrib = prefs.getInt(KEY_OFFSET_MAGHRIB, 0).coerceIn(-30, 30),
+        offsetIsha = prefs.getInt(KEY_OFFSET_ISHA, 0).coerceIn(-30, 30)
     )
 
     fun saveConfig(config: PrayerConfig) {
@@ -185,7 +240,28 @@ class PrayerRepository private constructor(context: Context) {
             .putInt(KEY_HIJRI_OFFSET, config.hijriOffsetDays.coerceIn(-2, 2))
             .putBoolean(KEY_FASTING_REMINDERS, config.fastingRemindersEnabled)
             .putBoolean(KEY_LIVE_PRAYER_NOTIF, config.livePrayerNotificationEnabled)
+            .putString(KEY_HIGH_LAT_RULE, config.highLatRule.name)
+            .putBoolean(KEY_USE_24H, config.use24HourFormat)
+            .putInt(KEY_OFFSET_FAJR, config.offsetFajr.coerceIn(-30, 30))
+            .putInt(KEY_OFFSET_SUNRISE, config.offsetSunrise.coerceIn(-30, 30))
+            .putInt(KEY_OFFSET_DHUHR, config.offsetDhuhr.coerceIn(-30, 30))
+            .putInt(KEY_OFFSET_ASR, config.offsetAsr.coerceIn(-30, 30))
+            .putInt(KEY_OFFSET_MAGHRIB, config.offsetMaghrib.coerceIn(-30, 30))
+            .putInt(KEY_OFFSET_ISHA, config.offsetIsha.coerceIn(-30, 30))
             .apply()
+    }
+
+    fun readQadaCounts(): Map<PrayerName, Int> =
+        PrayerName.entries.filter { it.isObligatory }.associateWith { p ->
+            prefs.getInt("${KEY_QADA_PREFIX}${p.name}", 0).coerceAtLeast(0)
+        }
+
+    fun adjustQadaCount(prayer: PrayerName, delta: Int): Int {
+        if (!prayer.isObligatory) return 0
+        val key = "${KEY_QADA_PREFIX}${prayer.name}"
+        val next = (prefs.getInt(key, 0) + delta).coerceIn(0, 99999)
+        prefs.edit().putInt(key, next).apply()
+        return next
     }
 
     private fun todayDateKey(): String =
@@ -234,6 +310,15 @@ class PrayerRepository private constructor(context: Context) {
         private const val KEY_HIJRI_OFFSET = "hijri_offset_days"
         private const val KEY_FASTING_REMINDERS = "fasting_reminders_enabled"
         private const val KEY_LIVE_PRAYER_NOTIF = "live_prayer_notif_enabled"
+        private const val KEY_HIGH_LAT_RULE = "high_lat_rule"
+        private const val KEY_USE_24H = "use_24h_format"
+        private const val KEY_OFFSET_FAJR = "offset_fajr"
+        private const val KEY_OFFSET_SUNRISE = "offset_sunrise"
+        private const val KEY_OFFSET_DHUHR = "offset_dhuhr"
+        private const val KEY_OFFSET_ASR = "offset_asr"
+        private const val KEY_OFFSET_MAGHRIB = "offset_maghrib"
+        private const val KEY_OFFSET_ISHA = "offset_isha"
+        private const val KEY_QADA_PREFIX = "qada_count_"
         private const val KEY_PRAYER_CHECK_PREFIX = "prayed_mask_"
 
         @Volatile
@@ -447,17 +532,44 @@ object PrayerEngine {
         var tIsha = 19.0 / 24.0
         val asrFactor = if (config.hanafiAsr) 2.0 else 1.0
 
+        val isRamadan = HijriCalendarHelper.isRamadan(dateCal.timeInMillis, config.hijriOffsetDays)
+        val ishaOffsetMins = if (isRamadan && config.method.ramadanIshaMinutes > 0) {
+            config.method.ramadanIshaMinutes
+        } else {
+            config.method.ishaMinutesAfterMaghrib
+        }
+
         repeat(2) {
-            val f = sunAngleTime(config.method.fajrAngle, tFajr, ccw = true)
+            val fRaw = sunAngleTime(config.method.fajrAngle, tFajr, ccw = true)
             val sr = sunAngleTime(0.833, tSunrise, ccw = true)
             val dh = midDay(tDhuhr)
             val asr = asrTime(asrFactor, tAsr)
             val mg = sunAngleTime(0.833, tMaghrib, ccw = false)
-            val ish = if (config.method.ishaMinutesAfterMaghrib > 0) {
-                mg + config.method.ishaMinutesAfterMaghrib / 60.0
+            val ishRaw = if (ishaOffsetMins > 0) {
+                mg + ishaOffsetMins / 60.0
             } else {
                 sunAngleTime(config.method.ishaAngle, tIsha, ccw = false)
             }
+
+            // High-latitude safety: when Fajr/Isha sun angle never dips below horizon, apply chosen rule
+            val nightHours = fixHour(sr - mg)
+            val fajrPortion = when (config.highLatRule) {
+                HighLatRule.ANGLE_BASED -> (config.method.fajrAngle / 60.0) * nightHours
+                HighLatRule.ONE_SEVENTH -> nightHours / 7.0
+                HighLatRule.MIDDLE_OF_NIGHT -> nightHours / 2.0
+            }
+            val ishaPortion = when (config.highLatRule) {
+                HighLatRule.ANGLE_BASED -> ((if (config.method.ishaAngle > 0.0) config.method.ishaAngle else 15.0) / 60.0) * nightHours
+                HighLatRule.ONE_SEVENTH -> nightHours / 7.0
+                HighLatRule.MIDDLE_OF_NIGHT -> nightHours / 2.0
+            }
+            val f = if (fRaw.isNaN() || fixHour(sr - fRaw) > fajrPortion && abs(lat) >= 48.0) {
+                sr - fajrPortion
+            } else fRaw
+            val ish = if (ishaOffsetMins <= 0 && (ishRaw.isNaN() || fixHour(ishRaw - mg) > ishaPortion && abs(lat) >= 48.0)) {
+                mg + ishaPortion
+            } else ishRaw
+
             tFajr = f / 24.0
             tSunrise = sr / 24.0
             tDhuhr = dh / 24.0
@@ -473,20 +585,44 @@ object PrayerEngine {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
-        fun toMillis(dayFrac: Double): Long {
+        fun toMillis(dayFrac: Double, offsetMinutes: Int): Long {
             val localHours = fixHour(dayFrac * 24.0 + tzHours - lon / 15.0)
-            val totalMinutes = (localHours * 60.0).roundToInt()
+            val totalMinutes = (localHours * 60.0).roundToInt() + offsetMinutes
             return startOfDay + totalMinutes * 60_000L
         }
 
         return listOf(
-            PrayerEntry(PrayerName.FAJR, toMillis(tFajr)),
-            PrayerEntry(PrayerName.SUNRISE, toMillis(tSunrise)),
-            PrayerEntry(PrayerName.DHUHR, toMillis(tDhuhr)),
-            PrayerEntry(PrayerName.ASR, toMillis(tAsr)),
-            PrayerEntry(PrayerName.MAGHRIB, toMillis(tMaghrib)),
-            PrayerEntry(PrayerName.ISHA, toMillis(tIsha))
+            PrayerEntry(PrayerName.FAJR, toMillis(tFajr, config.offsetFajr)),
+            PrayerEntry(PrayerName.SUNRISE, toMillis(tSunrise, config.offsetSunrise)),
+            PrayerEntry(PrayerName.DHUHR, toMillis(tDhuhr, config.offsetDhuhr)),
+            PrayerEntry(PrayerName.ASR, toMillis(tAsr, config.offsetAsr)),
+            PrayerEntry(PrayerName.MAGHRIB, toMillis(tMaghrib, config.offsetMaghrib)),
+            PrayerEntry(PrayerName.ISHA, toMillis(tIsha, config.offsetIsha))
         )
+    }
+
+    fun computeEntriesForDate(
+        epochMillis: Long,
+        latitude: Double,
+        longitude: Double,
+        config: PrayerConfig,
+        utcOffsetSecondsOverride: Int? = null
+    ): List<PrayerEntry> {
+        val tzOffsetMillis = utcOffsetSecondsOverride?.times(1000) ?: TimeZone.getDefault().getOffset(epochMillis)
+        val tz = java.util.SimpleTimeZone(tzOffsetMillis, "CITY")
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = epochMillis }
+        return computeDayEntries(cal, latitude, longitude, config, tz)
+    }
+
+    fun distanceToKaabaKm(lat: Double, lon: Double): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(KAABA_LAT - lat)
+        val dLon = Math.toRadians(KAABA_LON - lon)
+        val a = sin(dLat / 2) * sin(dLat / 2) +
+            cos(Math.toRadians(lat)) * cos(Math.toRadians(KAABA_LAT)) *
+            sin(dLon / 2) * sin(dLon / 2)
+        val c = 2.0 * atan2(kotlin.math.sqrt(a), kotlin.math.sqrt((1.0 - a).coerceAtLeast(0.0)))
+        return r * c
     }
 
     private fun julianDate(year: Int, month: Int, day: Int): Double {
@@ -516,8 +652,9 @@ object PrayerEngine {
     private fun hourAngle(angleBelowHorizon: Double, lat: Double, decl: Double): Double {
         val num = -sin(Math.toRadians(angleBelowHorizon)) - sin(Math.toRadians(lat)) * sin(Math.toRadians(decl))
         val den = cos(Math.toRadians(lat)) * cos(Math.toRadians(decl))
-        val cosVal = (num / den).coerceIn(-1.0, 1.0)
-        return Math.toDegrees(acos(cosVal)) / 15.0
+        val ratio = num / den
+        if (ratio < -1.0 || ratio > 1.0) return Double.NaN
+        return Math.toDegrees(acos(ratio)) / 15.0
     }
 
     private fun fixAngle(a: Double): Double {

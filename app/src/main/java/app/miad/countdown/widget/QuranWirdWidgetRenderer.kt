@@ -68,14 +68,16 @@ object QuranWirdWidgetRenderer {
         }
         canvas.drawRect(rect, bgPaint)
         ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
-        ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, 0.5f, d)
-
         val (bold, semibold, regular) = getFonts(context)
         val qRepo = QuranRepository.getInstance(context)
         val bm = qRepo.readBookmark()
+        val wCfg = qRepo.readConfig()
+        val pagesToday = qRepo.readPagesReadToday()
         val doneToday = qRepo.isWirdCompletedToday()
         val pct = qRepo.khatmaProgress()
         val isAr = config.isArabic
+
+        ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, pct.coerceIn(0.05f, 1f), d)
 
         val padH = 16f * d
         val availW = (w - padH * 2).coerceAtLeast(100f)
@@ -96,7 +98,7 @@ object QuranWirdWidgetRenderer {
             }
         )
 
-        // Completion status + subtle 🔥 streak badge on opposite side
+        // Completion status + today's pages + subtle 🔥 streak badge on opposite side
         val quranStreak = app.miad.countdown.data.StreakStatsRepository.getInstance(context)
             .computeSnapshot(app.miad.countdown.data.HabitTrack.QURAN).currentStreak
         val streakSuffix = if (quranStreak >= 1) {
@@ -105,8 +107,8 @@ object QuranWirdWidgetRenderer {
         val statusText = if (doneToday) {
             (if (isAr) "تم اليوم ✓" else "Done ✓") + streakSuffix
         } else {
-            val pctStr = CountdownCalculator.applyNumeralStyle("${(pct * 100).toInt()}%", config.numeralStyle)
-            pctStr + streakSuffix
+            val todayStr = CountdownCalculator.applyNumeralStyle("$pagesToday/${wCfg.dailyPagesGoal}", config.numeralStyle)
+            (if (isAr) "$todayStr ص" else "$todayStr p") + streakSuffix
         }
         canvas.drawText(
             statusText,

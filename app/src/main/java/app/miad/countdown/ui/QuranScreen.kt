@@ -170,7 +170,7 @@ fun QuranScreen(
     // Debounced full-Quran offline Ayah search
     LaunchedEffect(searchQuery, surahs) {
         val q = searchQuery.trim()
-        if (q.length < 3 || surahs.isEmpty()) {
+        if (q.length < 2 || surahs.isEmpty()) {
             ayahSearchHits = emptyList()
             return@LaunchedEffect
         }
@@ -379,11 +379,14 @@ fun QuranScreen(
                                     color = primaryText
                                 )
                                 val ayStr = CountdownCalculator.applyNumeralStyle(bookmark.ayahNumber.toString(), config.numeralStyle)
+                                val wirdStartP = bookmark.page.coerceIn(1, QuranRepository.TOTAL_PAGES)
+                                val wirdEndP = (wirdStartP + wirdConfig.dailyPagesGoal - 1).coerceAtMost(QuranRepository.TOTAL_PAGES)
+                                val wirdRangeStr = CountdownCalculator.applyNumeralStyle("$wirdStartP–$wirdEndP", config.numeralStyle)
                                 Text(
                                     text = if (isArabic) {
-                                        "آية $ayStr · صفحة $pageStr من $totalPageStr · باقي ~$estDaysStr يوم للختمة"
+                                        "آية $ayStr · ورد اليوم: ص $wirdRangeStr · باقي ~$estDaysStr يوم للختمة"
                                     } else {
-                                        "Ayah $ayStr · Page $pageStr/$totalPageStr · ~$estDaysStr days to Khatma"
+                                        "Ayah $ayStr · Today: p.$wirdRangeStr · ~$estDaysStr days to Khatma"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = secondaryText
@@ -410,6 +413,65 @@ fun QuranScreen(
                                     .height(5.dp)
                                     .clip(RoundedCornerShape(100.dp))
                                     .background(accent)
+                            )
+                        }
+
+                        var showKhatmDua by remember { mutableStateOf(false) }
+                        if (showKhatmDua) {
+                            AlertDialog(
+                                onDismissRequest = { showKhatmDua = false },
+                                containerColor = Color(0xFF10141F),
+                                titleContentColor = Color(0xFFF8F1E3),
+                                textContentColor = Color(0xFFE2E8F0),
+                                title = {
+                                    Text(
+                                        text = if (isArabic) "دعاء ختم القرآن الكريم" else "Du'a for Completing the Quran",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                },
+                                text = {
+                                    Column(
+                                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = "اللَّهُمَّ ارْحَمْنِي بِالْقُرْآنِ وَاجْعَلْهُ لِي إِمَامًا وَنُورًا وَهُدًى وَرَحْمَةً، اللَّهُمَّ ذَكِّرْنِي مِنْهُ مَا نَسِيتُ وَعَلِّمْنِي مِنْهُ مَا جَهِلْتُ وَارْزُقْنِي تِلَاوَتَهُ آنَاءَ اللَّيْلِ وَأَطْرَافَ النَّهَارِ وَاجْعَلْهُ لِي حُجَّةً يَا رَبَّ الْعَالَمِينَ.",
+                                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 30.sp),
+                                            color = Color(0xFFF8F1E3)
+                                        )
+                                        Text(
+                                            text = "اللَّهُمَّ أَصْلِحْ لِي دِينِي الَّذِي هُوَ عِصْمَةُ أَمْرِي، وَأَصْلِحْ لِي دُنْيَايَ الَّتِي فِيهَا مَعَاشِي، وَأَصْلِحْ لِي آخِرَتِي الَّتِي فِيهَا مَعَادِي، وَاجْعَلِ الْحَيَاةَ زِيَادَةً لِي فِي كُلِّ خَيْرٍ، وَاجْعَلِ الْمَوْتَ رَاحَةً لِي مِنْ كُلِّ شَرٍّ.",
+                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 28.sp),
+                                            color = Color(0xFFCBD5E1)
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { showKhatmDua = false }) {
+                                        Text(if (isArabic) "آمين" else "Ameen", color = accent, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) "صفحة $pageStr من $totalPageStr" else "Page $pageStr / $totalPageStr",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = secondaryText
+                            )
+                            Text(
+                                text = if (isArabic) "دعاء ختم القرآن ›" else "Khatm Du'a ›",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .clickable { showKhatmDua = true }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
 
@@ -1001,6 +1063,77 @@ fun QuranScreen(
                     }
                 }
             )
+        }
+
+        // Persistent Floating Audio Mini-Player when reciting outside MushafReaderScreen
+        val miniAudio by app.miad.countdown.data.QuranAudioEngine.state.collectAsState()
+        if (miniAudio.isActive) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 18.dp, vertical = 96.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xEE101524))
+                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                    .clickable {
+                        activePageOverride = miniAudio.pageNumber.coerceIn(1, 604)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isArabic) "سورة ${miniAudio.surahNameAr} · آية ${CountdownCalculator.applyNumeralStyle(miniAudio.ayahNumber.toString(), config.numeralStyle)}"
+                        else "Surah ${miniAudio.surahNameEn} · Ayah ${miniAudio.ayahNumber}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFFF8F1E3),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (isArabic) miniAudio.reciter.nameAr else miniAudio.reciter.nameEn,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                            .clickable {
+                                app.miad.countdown.data.QuranAudioEngine.togglePlayPause(context)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (miniAudio.isPlaying) "❚❚" else "▶",
+                            color = Color(0xFF0E1117),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable {
+                                app.miad.countdown.data.QuranAudioEngine.stopAndClose(context)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("✕", color = Color(0xFFCBD5E1), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
     }
 }

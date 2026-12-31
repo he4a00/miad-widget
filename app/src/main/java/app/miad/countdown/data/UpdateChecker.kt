@@ -223,15 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• بطاقات مشاركة جديدة فائقة البساطة (أوبسيديان · عاجي · رملي) للآيات والأحاديث والأذكار بدون تداخل نصوص، مع فصل بطاقة الحديث بهويتها الخاصة.",
-            "• إصلاحات موثوقية شاملة: إصلاح تعطل مشاركة بطاقة السلسلة والنسخ الاحتياطي، وإشعار الصلاة المباشر بعدّاد حي حقيقي، وحماية الأذان أثناء المكالمات.",
-            "• تحسينات القرآن والطقس والميعاد والأذكار: حماية إحصائيات الورد من القفزات غير المتسلسلة، إظهار أخطاء الصوت بوضوح، توقيت المدن الأجنبية الدقيق، وإصلاح الذكر رقم ١٠٠ في المسبحة وتمرير قارئ الأذكار."
+            "• القرآن الكريم (متكامل): مشغّل تلاوة بشاشة القفل والبلوتوث (MediaSession)، ومشغّل مصغّر عائم، و٤ قرّاء جدد (الحصري المعلّم، ماهر المعيقلي، ياسر الدوسري، سعد الغامدي).",
+            "• أدوات المصحف: انتقال مباشر لرقم الصفحة (١-٦٠٤)، بحث فوري داخل المصحف، فهرس الأحزاب (٦٠)، تبويب «تدبّراتي» لملاحظاتك، نطاق ورد اليوم ودعاء ختم القرآن.",
+            "• الصلاة والقبلة (متكامل): ١٠ طرق حساب عالمية، قاعدة خطوط العرض العالية، تعديل الدقائق يدوياً (±٣٠ د)، جدول مواقيت الشهر داخل التقويم الهجري، المسافة للكعبة بالكم، وسجل قضاء الصلوات."
         )
     } else {
         listOf(
-            "• Ultra-Simple Share Card Studio v2 (Obsidian · Ivory · Sand) for Ayah, Hadith & Dhikr with dynamic text layout, async export, and proper Prophetic Hadith card identity.",
-            "• Reliability Sweep: fixed Streak & Backup share crashes, upgraded Live Prayer Notification to a real ticking countdown chronometer, removed battery-draining duplicate inline Qibla sensor, and added AudioFocus + in-call guard to Adhan.",
-            "• Quran, Weather, Countdown & Adhkar Fixes: protected Wird/Khatma stats from non-linear jumps, surfaced audio errors, applied local city timezones, fixed night Sun Arc & AQI fallback, fixed RAMADAN_GOLD persistence & 100th Tasbih phrase."
+            "• Quran Category-Complete: native MediaSession lock-screen & Bluetooth audio controls, headphone-disconnect auto-pause, floating Mini-Player, and 4 new reciters (Husary Muallim, Al-Muaiqly, Al-Dosari, Al-Ghamdi).",
+            "• Mushaf Study Tools: direct page jump (1-604), in-reader offline ayah search, 60-Hizb index, unified My Notes tab, daily Wird page range, Khatm Al-Quran Du'a, and fixed Wird widget progress.",
+            "• Prayer & Qibla Category-Complete: 10 global calculation methods, Umm al-Qura Ramadan 120m rule, High-Latitude adjustment, per-prayer manual minute offsets (±30m), Monthly Prayer Timetable inside Hijri Calendar, distance to Makkah (km), and Qada tracker."
         )
     }
 

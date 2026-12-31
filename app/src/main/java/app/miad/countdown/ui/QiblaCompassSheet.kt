@@ -272,13 +272,20 @@ fun QiblaCompassDialog(
                 ) {
                     Icon(Icons.Rounded.Explore, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
                     Column {
+                        val distKm = remember(latitude, longitude) {
+                            CountdownCalculator.applyNumeralStyle(
+                                app.miad.countdown.data.PrayerEngine.distanceToKaabaKm(latitude, longitude).roundToInt().toString(),
+                                config.numeralStyle
+                            )
+                        }
                         Text(
                             text = if (isArabic) "اتجاه القبلة" else "Qibla Compass",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = Color(0xFFF7EFE0)
                         )
                         Text(
-                            text = if (isArabic) "$cityName · $qiblaDegText من الشمال" else "$cityName · $qiblaDegText from North",
+                            text = if (isArabic) "$cityName · $qiblaDegText · $distKm كم عن الكعبة"
+                            else "$cityName · $qiblaDegText · $distKm km to Makkah",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color(0xFFA1A7B8)
                         )

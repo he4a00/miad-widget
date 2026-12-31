@@ -452,6 +452,87 @@ fun StreakStatsSheetDialog(
                     }
                 }
 
+                // Calm Qada (Missed Prayer) Tracker on Prayer Stats
+                if (track == HabitTrack.PRAYER) {
+                    val pRepo = remember { app.miad.countdown.data.PrayerRepository.getInstance(context) }
+                    var qadaMap by remember { mutableStateOf(pRepo.readQadaCounts()) }
+                    val totalQada = qadaMap.values.sum()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) "سجل قضاء الصلوات" else "Qada (Missed Prayers)",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFFF8F1E3)
+                            )
+                            Text(
+                                text = if (isArabic) "المتبقي: ${fmt(totalQada)}" else "Remaining: ${fmt(totalQada)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = accent
+                            )
+                        }
+                        app.miad.countdown.data.PrayerName.entries.filter { it.isObligatory }.forEach { prayer ->
+                            val cnt = qadaMap[prayer] ?: 0
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isArabic) prayer.labelAr else prayer.labelEn,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFCBD5E1)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                pRepo.adjustQadaCount(prayer, -1)
+                                                qadaMap = pRepo.readQadaCounts()
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) { Text("−", color = Color(0xFFF8F1E3), fontWeight = FontWeight.Bold) }
+                                    Text(
+                                        text = fmt(cnt),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = if (cnt > 0) accent else Color(0xFF64748B)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                pRepo.adjustQadaCount(prayer, +1)
+                                                qadaMap = pRepo.readQadaCounts()
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) { Text("+", color = Color(0xFFF8F1E3), fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Opt-in Late-Evening Streak-Saver Nudge
                 Row(
                     modifier = Modifier

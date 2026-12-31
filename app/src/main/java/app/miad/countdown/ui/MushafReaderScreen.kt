@@ -1417,6 +1417,10 @@ private fun MushafPageCanvas(
                 nc.drawCircle(fx2 - cOff, fy2 - cOff, r, dotPaint)
             }
 
+            val recitingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = recitingHighlightArgb
+                style = Paint.Style.FILL
+            }
             for (line in layoutLines) {
                 val slotIdx = (line.lineNumber - 1).coerceIn(0, numSlots - 1)
                 val slotTop = startY + slotIdx * slotH
@@ -1494,10 +1498,6 @@ private fun MushafPageCanvas(
                         }
 
                         // Pass 1: Compute word rects & draw continuous merged highlight for reciting or selected ayah
-                        val recitingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = recitingHighlightArgb
-                            style = Paint.Style.FILL
-                        }
                         val activeTarget = selectedAyah ?: recitingAyah
                         val activePaint = if (selectedAyah != null) highlightPaint else recitingPaint
                         val wordLefts = FloatArray(wordItems.size)
@@ -2296,109 +2296,208 @@ private fun MushafBookmarksDialog(
                 )
             }
 
-            // Quick toggle for current page
+            var bmTab by remember { mutableIntStateOf(0) } // 0 = Bookmarks, 1 = Notes
+            val ctxBm = LocalContext.current
+            val notesEntries = remember(bmTab) {
+                val r = QuranRepository.getInstance(ctxBm)
+                r.readAllAyahNotes().entries.mapNotNull { (k, noteText) ->
+                    val parts = k.split(":")
+                    val s = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+                    val a = parts.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
+                    val resolved = r.getAyah(s, a) ?: return@mapNotNull null
+                    Triple(resolved.first, resolved.second, noteText)
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        if (isCurrentPageBookmarked) Color(0xFFC62828).copy(alpha = 0.14f)
-                        else palette.gold.copy(alpha = 0.14f)
-                    )
-                    .border(
-                        1.dp,
-                        if (isCurrentPageBookmarked) Color(0xFFC62828).copy(alpha = 0.45f) else palette.gold.copy(alpha = 0.4f),
-                        RoundedCornerShape(14.dp)
-                    )
-                    .clickable(onClick = onToggleCurrentPage)
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.muted.copy(alpha = 0.12f))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
-                    imageVector = if (isCurrentPageBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = null,
-                    tint = if (isCurrentPageBookmarked) Color(0xFFC62828) else palette.gold,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = if (isCurrentPageBookmarked) {
-                        if (isArabic) "إزالة فاصل صفحة ${toArabicIndicDigits(currentPage)}"
-                        else "Remove bookmark on page $currentPage"
-                    } else {
-                        if (isArabic) "حفظ فاصل لصفحة ${toArabicIndicDigits(currentPage)}"
-                        else "Bookmark page $currentPage"
-                    },
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.chromeText
-                )
+                listOf(
+                    if (isArabic) "الفواصل (${toArabicIndicDigits(bookmarks.size)})" else "Bookmarks (${bookmarks.size})",
+                    if (isArabic) "تدبّراتي (${toArabicIndicDigits(notesEntries.size)})" else "My Notes (${notesEntries.size})"
+                ).forEachIndexed { idx, lbl ->
+                    val sel = bmTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (sel) palette.gold.copy(alpha = 0.24f) else Color.Transparent)
+                            .clickable { bmTab = idx }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = lbl,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium),
+                            color = if (sel) palette.chromeText else palette.muted
+                        )
+                    }
+                }
             }
 
-            if (bookmarks.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isArabic) "لا توجد فواصل محفوظة بعد.\nاضغط على أي آية أو زر الفاصل لحفظ موضعك."
-                        else "No bookmarks yet.\nTap any ayah or the bookmark icon to save.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.muted,
-                        textAlign = TextAlign.Center
-                    )
+            if (bmTab == 1) {
+                if (notesEntries.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isArabic) "لا توجد تدبّرات محفوظة بعد.\nافتح تفسير أي آية لإضافة ملاحظتك الشخصية."
+                            else "No personal notes yet.\nOpen Tafsir on any ayah to save a reflection.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.muted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 4.dp)
+                    ) {
+                        items(notesEntries, key = { "${it.first.number}:${it.second.numberInSurah}" }) { (surah, ayah, noteText) ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.bg)
+                                    .border(1.dp, palette.chromeBorder, RoundedCornerShape(14.dp))
+                                    .clickable { onJumpToPage(ayah.page) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (isArabic) "${surah.nameAr} · آية ${toArabicIndicDigits(ayah.numberInSurah)} · ص ${toArabicIndicDigits(ayah.page)}"
+                                    else "${surah.nameEn} · Ayah ${ayah.numberInSurah} · p.${ayah.page}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.gold
+                                )
+                                Text(
+                                    text = noteText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.ink,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 4.dp)
+                // Quick toggle for moving crimson Wird ribbon
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (isCurrentPageBookmarked) Color(0xFFC62828).copy(alpha = 0.14f)
+                            else palette.gold.copy(alpha = 0.14f)
+                        )
+                        .border(
+                            1.dp,
+                            if (isCurrentPageBookmarked) Color(0xFFC62828).copy(alpha = 0.45f) else palette.gold.copy(alpha = 0.4f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable(onClick = onToggleCurrentPage)
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(bookmarks, key = { it.id }) { bm ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(palette.bg)
-                                .border(1.dp, palette.chromeBorder, RoundedCornerShape(14.dp))
-                                .clickable { onJumpToPage(bm.page) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                    Icon(
+                        imageVector = if (isCurrentPageBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = null,
+                        tint = if (isCurrentPageBookmarked) Color(0xFFC62828) else palette.gold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (isCurrentPageBookmarked) {
+                            if (isArabic) "إزالة فاصل الورد من صفحة ${toArabicIndicDigits(currentPage)}"
+                            else "Remove Wird ribbon from page $currentPage"
+                        } else {
+                            if (isArabic) "نقل فاصل الورد إلى صفحة ${toArabicIndicDigits(currentPage)}"
+                            else "Move Wird ribbon to page $currentPage"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.chromeText
+                    )
+                }
+
+                if (bookmarks.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isArabic) "لا توجد فواصل آيات محفوظة بعد.\nاضغط على أي آية لحفظها في المفضلة."
+                            else "No saved ayah bookmarks yet.\nTap any ayah to bookmark it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.muted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 4.dp)
+                    ) {
+                        items(bookmarks, key = { it.id }) { bm ->
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Bookmark,
-                                    contentDescription = null,
-                                    tint = Color(0xFFC62828),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = "${bm.surahNameAr.removePrefix("سُورَةُ ").trim()} · آية ${toArabicIndicDigits(bm.ayahNumber)}",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = palette.ink
-                                    )
-                                    Text(
-                                        text = if (isArabic) "صفحة ${toArabicIndicDigits(bm.page)} · ${JUZ_NAMES_AR.getOrNull(bm.juz) ?: ""}"
-                                        else "Page ${bm.page} · Juz ${bm.juz}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.muted
-                                    )
-                                }
-                            }
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "Delete",
-                                tint = palette.muted,
                                 modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable { onDeleteBookmark(bm.id) }
-                            )
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.bg)
+                                    .border(1.dp, palette.chromeBorder, RoundedCornerShape(14.dp))
+                                    .clickable { onJumpToPage(bm.page) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Bookmark,
+                                        contentDescription = null,
+                                        tint = Color(0xFFC62828),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = if (isArabic) {
+                                                "${bm.surahNameAr.removePrefix("سُورَةُ ").trim()} · آية ${toArabicIndicDigits(bm.ayahNumber)}"
+                                            } else {
+                                                "${bm.surahNameEn} · Ayah ${bm.ayahNumber}"
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = palette.ink
+                                        )
+                                        Text(
+                                            text = if (isArabic) "صفحة ${toArabicIndicDigits(bm.page)} · ${JUZ_NAMES_AR.getOrNull(bm.juz) ?: ""}"
+                                            else "Page ${bm.page} · Juz ${bm.juz}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.muted
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete",
+                                    tint = palette.muted,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clickable { onDeleteBookmark(bm.id) }
+                                )
+                            }
                         }
                     }
                 }
@@ -2439,7 +2538,7 @@ private fun MushafQuickJumpDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isArabic) "فهرس المصحف" else "Mushaf Index",
+                    text = if (isArabic) "فهرس المصحف والبحث" else "Mushaf Index & Search",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = palette.chromeText
                 )
@@ -2453,108 +2552,240 @@ private fun MushafQuickJumpDialog(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(palette.muted.copy(alpha = 0.12f))
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf(
-                    if (isArabic) "السور (١١٤)" else "Surahs (114)",
-                    if (isArabic) "الأجزاء (٣٠)" else "Juz (30)"
-                ).forEachIndexed { idx, label ->
-                    val selected = tab == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) palette.gold.copy(alpha = 0.24f) else Color.Transparent)
-                            .clickable { tab = idx }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+            // Direct Page Jump (1..604) or In-Reader Offline Search
+            val ctx = LocalContext.current
+            val qRepo = remember { QuranRepository.getInstance(ctx) }
+            var jumpQuery by remember { mutableStateOf("") }
+            val parsedPage = remember(jumpQuery) {
+                val digits = jumpQuery.trim().map { ch ->
+                    when (ch) {
+                        in '٠'..'٩' -> ('0' + (ch - '٠'))
+                        else -> ch
+                    }
+                }.joinToString("").toIntOrNull()
+                digits?.takeIf { it in 1..604 }
+            }
+            val searchResults = remember(jumpQuery, surahs) {
+                val q = jumpQuery.trim()
+                if (q.length < 2 || parsedPage != null) emptyList()
+                else qRepo.searchOffline(q, limit = 25)
+            }
+            androidx.compose.material3.OutlinedTextField(
+                value = jumpQuery,
+                onValueChange = { jumpQuery = it },
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        text = if (isArabic) "رقم صفحة (١-٦٠٤) أو ابحث في الآيات..." else "Page (1-604) or search ayahs...",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.muted
+                    )
+                },
+                trailingIcon = {
+                    if (parsedPage != null) {
                         Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = if (selected) palette.chromeText else palette.muted
+                            text = if (isArabic) "انتقال ←" else "Go →",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.gold,
+                            modifier = Modifier
+                                .clickable { onJumpToPage(parsedPage) }
+                                .padding(horizontal = 10.dp)
+                        )
+                    } else if (jumpQuery.isNotEmpty()) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Clear",
+                            tint = palette.muted,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { jumpQuery = "" }
                         )
                     }
-                }
-            }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
 
-            if (tab == 0) {
+            if (jumpQuery.trim().length >= 2 && parsedPage == null) {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    items(surahs, key = { it.number }) { s ->
-                        val isCurrent = currentPage in s.startPage..(s.ayahs.lastOrNull()?.page ?: s.startPage)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isCurrent) palette.gold.copy(alpha = 0.16f) else palette.bg)
-                                .border(1.dp, if (isCurrent) palette.gold else palette.chromeBorder, RoundedCornerShape(12.dp))
-                                .clickable { onJumpToPage(s.startPage) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    if (searchResults.isEmpty()) {
+                        item {
+                            Text(
+                                text = if (isArabic) "لا توجد نتائج مطابقة." else "No matching ayahs.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.muted,
+                                modifier = Modifier.padding(vertical = 20.dp)
+                            )
+                        }
+                    } else {
+                        items(searchResults, key = { "${it.surahNumber}:${it.ayahNumber}" }) { hit ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.bg)
+                                    .border(1.dp, palette.chromeBorder, RoundedCornerShape(12.dp))
+                                    .clickable { onJumpToPage(hit.page) }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = toArabicIndicDigits(s.number),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = palette.gold
+                                    text = hit.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.ink,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = s.nameAr,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = palette.ink
+                                    text = if (isArabic) "${hit.surahNameAr} · آية ${toArabicIndicDigits(hit.ayahNumber)} · ص ${toArabicIndicDigits(hit.page)}"
+                                    else "${hit.surahNameEn} · Ayah ${hit.ayahNumber} · p.${hit.page}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.gold
                                 )
                             }
-                            Text(
-                                text = if (isArabic) "ص ${toArabicIndicDigits(s.startPage)}" else "P.${s.startPage}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.muted
-                            )
                         }
                     }
                 }
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.muted.copy(alpha = 0.12f))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items((1..30).toList()) { juz ->
-                        val page = JUZ_START_PAGES[juz]
-                        Row(
+                    listOf(
+                        if (isArabic) "السور" else "Surahs",
+                        if (isArabic) "الأجزاء" else "Juz",
+                        if (isArabic) "الأحزاب" else "Hizb"
+                    ).forEachIndexed { idx, label ->
+                        val selected = tab == idx
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.bg)
-                                .border(1.dp, palette.chromeBorder, RoundedCornerShape(12.dp))
-                                .clickable { onJumpToPage(page) }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (selected) palette.gold.copy(alpha = 0.24f) else Color.Transparent)
+                                .clickable { tab = idx }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = JUZ_NAMES_AR[juz],
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = palette.ink
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (selected) palette.chromeText else palette.muted
                             )
-                            Text(
-                                text = if (isArabic) "صفحة ${toArabicIndicDigits(page)}" else "Page $page",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.gold
-                            )
+                        }
+                    }
+                }
+
+                when (tab) {
+                    0 -> LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items(surahs, key = { it.number }) { s ->
+                            val isCurrent = currentPage in s.startPage..(s.ayahs.lastOrNull()?.page ?: s.startPage)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isCurrent) palette.gold.copy(alpha = 0.16f) else palette.bg)
+                                    .border(1.dp, if (isCurrent) palette.gold else palette.chromeBorder, RoundedCornerShape(12.dp))
+                                    .clickable { onJumpToPage(s.startPage) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) toArabicIndicDigits(s.number) else s.number.toString(),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.gold
+                                    )
+                                    Text(
+                                        text = if (isArabic) s.nameAr else s.nameEn,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.ink
+                                    )
+                                }
+                                Text(
+                                    text = if (isArabic) "ص ${toArabicIndicDigits(s.startPage)}" else "p.${s.startPage}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted
+                                )
+                            }
+                        }
+                    }
+                    1 -> LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items((1..30).toList()) { juz ->
+                            val page = JUZ_START_PAGES[juz]
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.bg)
+                                    .border(1.dp, palette.chromeBorder, RoundedCornerShape(12.dp))
+                                    .clickable { onJumpToPage(page) }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isArabic) JUZ_NAMES_AR[juz] else "Juz $juz",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.ink
+                                )
+                                Text(
+                                    text = if (isArabic) "صفحة ${toArabicIndicDigits(page)}" else "Page $page",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.gold
+                                )
+                            }
+                        }
+                    }
+                    else -> LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items((1..60).toList()) { hizb ->
+                            val juz = ((hizb - 1) / 2) + 1
+                            val juzStart = JUZ_START_PAGES[juz]
+                            val nextJuzStart = if (juz < 30) JUZ_START_PAGES[juz + 1] else 605
+                            val page = if (hizb % 2 == 1) juzStart else ((juzStart + nextJuzStart) / 2)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.bg)
+                                    .border(1.dp, palette.chromeBorder, RoundedCornerShape(12.dp))
+                                    .clickable { onJumpToPage(page) }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isArabic) "الحزب ${toArabicIndicDigits(hizb)} · الجزء ${toArabicIndicDigits(juz)}" else "Hizb $hizb · Juz $juz",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.ink
+                                )
+                                Text(
+                                    text = if (isArabic) "صفحة ${toArabicIndicDigits(page)}" else "Page $page",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.gold
+                                )
+                            }
                         }
                     }
                 }

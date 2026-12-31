@@ -2976,6 +2976,80 @@ private fun PrayerStudioPanel(
             )
         }
     }
+    HorizontalDivider(color = StudioBorder)
+    SectionLabel(if (isArabic) "قاعدة خطوط العرض العالية" else "High-Latitude Rule")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        app.miad.countdown.data.HighLatRule.entries.forEach { rule ->
+            PillOption(
+                label = if (isArabic) rule.labelAr else rule.labelEn,
+                selected = prayerConfig.highLatRule == rule,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onChange(prayerConfig.copy(highLatRule = rule))
+                }
+            )
+        }
+    }
+    HorizontalDivider(color = StudioBorder)
+    SectionLabel(if (isArabic) "تعديل الدقائق يدوياً (±٣٠ د)" else "Manual Minute Offsets (±30m)")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        app.miad.countdown.data.PrayerName.entries.filter { it.isObligatory }.forEach { prayer ->
+            val off = prayerConfig.offsetMinutesFor(prayer)
+            val offLabel = when {
+                off > 0 -> "+$off"
+                else -> "$off"
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(StudioSurface)
+                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) prayer.labelAr else prayer.labelEn,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = StudioInk
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onChange(prayerConfig.withOffset(prayer, -1))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) { Text("−", color = StudioInk, fontWeight = FontWeight.Bold) }
+                    Text(
+                        text = if (isArabic) "$offLabel د" else "${offLabel}m",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (off != 0) Color(0xFFE8C680) else StudioMuted
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onChange(prayerConfig.withOffset(prayer, +1))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) { Text("+", color = StudioInk, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
 }
 
 @Composable

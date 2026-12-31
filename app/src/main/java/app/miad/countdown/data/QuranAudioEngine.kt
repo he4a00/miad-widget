@@ -38,9 +38,13 @@ enum class QuranReciter(
 ) {
     ALAFASY("alafasy", "مشاري العفاسي", "Mishary Alafasy", "Alafasy_128kbps"),
     HUSARY("husary", "محمود خليل الحصري", "Mahmoud Al-Husary", "Husary_128kbps"),
+    HUSARY_MUALLIM("husary_muallim", "الحصري (المعلّم للحفظ)", "Al-Husary (Muallim)", "Husary_Muallim_128kbps"),
     MINSHAWI("minshawi", "محمد صديق المنشاوي", "Mohamed Al-Minshawi", "Minshawy_Murattal_128kbps"),
     ABDUL_BASIT("abdulbasit", "عبدالباسط عبدالصمد", "Abdul Basit", "Abdul_Basit_Murattal_192kbps"),
-    SUDAIS("sudais", "عبدالرحمن السديس", "Abdurrahman As-Sudais", "Abdurrahmaan_As-Sudais_192kbps");
+    SUDAIS("sudais", "عبدالرحمن السديس", "Abdurrahman As-Sudais", "Abdurrahmaan_As-Sudais_192kbps"),
+    MUAIQLY("muaiqly", "ماهر المعيقلي", "Maher Al-Muaiqly", "MaherAlMuaiqly128kbps"),
+    DOSARI("dosari", "ياسر الدوسري", "Yasser Al-Dosari", "Yasser_Ad-Dussary_128kbps"),
+    GHAMDI("ghamdi", "سعد الغامدي", "Saad Al-Ghamdi", "Ghamadi_40kbps");
 
     companion object {
         fun fromId(id: String?): QuranReciter =

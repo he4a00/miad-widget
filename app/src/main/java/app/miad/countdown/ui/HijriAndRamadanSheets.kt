@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +50,9 @@ import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.CountdownEventsRepository
 import app.miad.countdown.data.HijriCalendarHelper
 import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.data.PrayerEngine
 import app.miad.countdown.data.PrayerName
+import app.miad.countdown.data.PrayerRepository
 import app.miad.countdown.data.PrayerSchedule
 import app.miad.countdown.data.RamadanRepository
 import java.text.SimpleDateFormat
@@ -128,8 +131,13 @@ fun HijriCalendarDialog(
     }
 
     val gregFullFmt = remember(isArabic) {
-        SimpleDateFormat("EEEE، d MMMM yyyy", if (isArabic) Locale.forLanguageTag("ar") else Locale.US)
+        SimpleDateFormat(if (isArabic) "EEEE، d MMMM yyyy" else "EEEE, d MMMM yyyy", if (isArabic) Locale.forLanguageTag("ar") else Locale.US)
     }
+    var showMonthTimetable by remember { mutableStateOf(false) }
+    val prayerRepo = remember { PrayerRepository.getInstance(context) }
+    val prayerCfg = remember { prayerRepo.readConfig() }
+    val activeCity = remember { app.miad.countdown.data.WeatherRepository.getInstance(context).getActiveCity() }
+    val cityUtcOff = remember(activeCity.id) { app.miad.countdown.data.WeatherRepository.getInstance(context).readCityUtcOffsetSeconds(activeCity.id) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -149,17 +157,38 @@ fun HijriCalendarDialog(
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // ─── Top Utility Row (Today jump + Close) ────────────────────────
+            // ─── Top Utility Row (Mode Toggle + Today jump + Close) ──────────
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (isArabic) "التقويم الهجري" else "Hijri Calendar",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color(0xFF94A3B8)
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(false to (if (isArabic) "التقويم" else "Calendar"), true to (if (isArabic) "جدول المواقيت" else "Timetable")).forEach { (isTbl, lbl) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (showMonthTimetable == isTbl) accent.copy(alpha = 0.24f) else Color.Transparent)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showMonthTimetable = isTbl
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (showMonthTimetable == isTbl) accent else Color(0xFF94A3B8)
+                            )
+                        }
+                    }
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -518,6 +547,41 @@ fun HijriCalendarDialog(
                             }
                         }
 
+                        // Selected day's 5 prayer times strip
+                        val dayPrayers = remember(sel.epochMillis, activeCity.id, prayerCfg) {
+                            PrayerEngine.computeEntriesForDate(
+                                epochMillis = sel.epochMillis,
+                                latitude = activeCity.latitude,
+                                longitude = activeCity.longitude,
+                                config = prayerCfg,
+                                utcOffsetSecondsOverride = cityUtcOff
+                            ).filter { it.name.isObligatory }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            dayPrayers.forEach { entry ->
+                                val tStr = PrayerEngine.formatTime12h(
+                                    entry.epochMillis, isArabic, config.numeralStyle, cityUtcOff
+                                ).replace(" ص", "").replace(" م", "").replace(" AM", "").replace(" PM", "")
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = if (isArabic) entry.name.labelAr else entry.name.labelEn.take(3),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color(0xFF94A3B8)
+                                    )
+                                    Text(
+                                        text = tStr,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color(0xFFF8F1E3)
+                                    )
+                                }
+                            }
+                        }
+
                         if (!occasion.isNullOrBlank()) {
                             Text(
                                 text = "★ $occasion",
@@ -545,7 +609,53 @@ fun HijriCalendarDialog(
                         }
                     }
 
-                    if (monthHighlights.isNotEmpty()) {
+                    if (showMonthTimetable) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                        Text(
+                            text = if (isArabic) "جدول مواقيت الشهر · ${activeCity.name}" else "Monthly Prayer Timetable · ${activeCity.name}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = accent
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            grid.days.forEach { dCell ->
+                                val entries = remember(dCell.epochMillis, activeCity.id, prayerCfg) {
+                                    PrayerEngine.computeEntriesForDate(
+                                        epochMillis = dCell.epochMillis,
+                                        latitude = activeCity.latitude,
+                                        longitude = activeCity.longitude,
+                                        config = prayerCfg,
+                                        utcOffsetSecondsOverride = cityUtcOff
+                                    ).filter { it.name.isObligatory }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (dCell.isToday) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.03f))
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = fmtNum(dCell.hijriDay),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (dCell.isToday) accent else Color(0xFFF8F1E3),
+                                        modifier = Modifier.width(24.dp)
+                                    )
+                                    entries.forEach { e ->
+                                        val compact = PrayerEngine.formatTime12h(
+                                            e.epochMillis, isArabic, config.numeralStyle, cityUtcOff
+                                        ).replace(" ص", "").replace(" م", "").replace(" AM", "").replace(" PM", "")
+                                        Text(
+                                            text = compact,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = Color(0xFFCBD5E1)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else if (monthHighlights.isNotEmpty()) {
                         HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                         Text(
                             text = if (isArabic) "مناسبات ومواعيد هذا الشهر" else "Highlights This Month",
