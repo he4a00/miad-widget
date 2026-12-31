@@ -90,6 +90,42 @@ object ThemeArtworkRenderer {
         else -> null
     }
 
+    /**
+     * Intelligent Nano Banana Weather & Sky-Phase Painting Resolver:
+     * Selects bespoke atmospheric artwork for Rain, Storm, Snow, Fog, Cloudy,
+     * Fajr Dawn, Maghrib Sunset, Sunny Day, and Starlit Clear Night.
+     */
+    @DrawableRes
+    fun weatherPaintingResFor(
+        condition: WeatherCondition?,
+        phase: DayPhase,
+        isDay: Boolean
+    ): Int = when (condition) {
+        WeatherCondition.STORM -> R.drawable.art_weather_storm
+        WeatherCondition.RAIN -> R.drawable.art_weather_rain
+        WeatherCondition.SNOW -> R.drawable.art_weather_snow
+        WeatherCondition.FOG -> R.drawable.art_weather_fog
+        WeatherCondition.CLOUDY -> R.drawable.art_weather_cloudy
+        WeatherCondition.PARTLY_CLOUDY -> when {
+            phase == DayPhase.DAWN -> R.drawable.art_weather_dawn
+            phase == DayPhase.SUNSET -> R.drawable.art_weather_sunset
+            isDay -> R.drawable.art_weather_cloudy
+            else -> R.drawable.art_weather_clear_night
+        }
+        WeatherCondition.CLEAR, null -> when (phase) {
+            DayPhase.DAWN -> R.drawable.art_weather_dawn
+            DayPhase.SUNSET -> R.drawable.art_weather_sunset
+            DayPhase.DAY -> R.drawable.art_weather_sunny
+            DayPhase.NIGHT -> R.drawable.art_weather_clear_night
+        }
+    }
+
+    private fun isBrightWeatherPainting(@DrawableRes resId: Int): Boolean =
+        resId == R.drawable.art_weather_sunny ||
+            resId == R.drawable.art_weather_cloudy ||
+            resId == R.drawable.art_weather_fog ||
+            resId == R.drawable.art_weather_snow
+
     fun loadCachedBitmap(context: Context, @DrawableRes resId: Int): Bitmap? {
         bitmapCache[resId]?.let { if (!it.isRecycled) return it }
         return try {
@@ -122,16 +158,27 @@ object ThemeArtworkRenderer {
         baseColor: Int,
         isLight: Boolean,
         enabled: Boolean,
-        phase: DayPhase
+        phase: DayPhase,
+        weather: WeatherCondition? = null
     ): Int {
         if (!enabled) return baseColor
-        val tint = when (phase) {
-            DayPhase.DAWN -> Color.parseColor("#FFB07C")
-            DayPhase.DAY -> Color.parseColor("#7FC8FF")
-            DayPhase.SUNSET -> Color.parseColor("#FF7A59")
-            DayPhase.NIGHT -> Color.parseColor("#1D2E5E")
+        val tint = when (weather) {
+            WeatherCondition.RAIN -> Color.parseColor("#3B698F")
+            WeatherCondition.STORM -> Color.parseColor("#243054")
+            WeatherCondition.SNOW -> Color.parseColor("#93C5FD")
+            WeatherCondition.FOG -> Color.parseColor("#94A3B8")
+            WeatherCondition.CLOUDY -> Color.parseColor("#64748B")
+            else -> when (phase) {
+                DayPhase.DAWN -> Color.parseColor("#F59E84")
+                DayPhase.DAY -> Color.parseColor("#FBBF24")
+                DayPhase.SUNSET -> Color.parseColor("#F97316")
+                DayPhase.NIGHT -> Color.parseColor("#1D2E5E")
+            }
         }
-        val strength = if (isLight) 0.10f else 0.16f
+        val strength = when (weather) {
+            WeatherCondition.RAIN, WeatherCondition.STORM -> if (isLight) 0.14f else 0.22f
+            else -> if (isLight) 0.10f else 0.16f
+        }
         return blend(baseColor, tint, strength)
     }
 
@@ -192,8 +239,10 @@ object ThemeArtworkRenderer {
     }
 
     /**
-     * Renders bespoke Nano Banana Day/Night scenic paintings with a smart auto-scrim
-     * for razor-sharp typography, plus gentle animated atmospheric weather particles.
+     * Renders bespoke Nano Banana Day/Night/Weather scenic paintings with intelligent
+     * live-weather blending, smart auto-scrim for razor-sharp typography, and rich
+     * animated atmospheric weather effects (sunbeams, rain + glass droplets, storm lightning,
+     * volumetric clouds, fog, snow, and starlight).
      */
     fun drawLivingMotif(
         context: Context,
@@ -206,10 +255,15 @@ object ThemeArtworkRenderer {
         d: Float,
         animPhase: Float = 0f,
         nowMillis: Long = System.currentTimeMillis(),
-        weather: WeatherSnapshot? = null
+        weather: WeatherSnapshot? = null,
+        preferWeatherArtwork: Boolean = false
     ) {
+        val effectiveWeather = weather ?: runCatching {
+            app.miad.countdown.data.WeatherRepository.getInstance(context).readCachedWeather()
+        }.getOrNull()
+        val phase = currentDayPhase(nowMillis, context)
         val isDayNow = if (config.daylightAdaptive) {
-            isCurrentlyDay(nowMillis, weather)
+            isCurrentlyDay(nowMillis, effectiveWeather, context)
         } else {
             palette.isLight
         }
@@ -227,42 +281,79 @@ object ThemeArtworkRenderer {
             val scrimBase = if (palette.isLight) Color.parseColor("#F5F1E8") else Color.parseColor("#080A12")
             val scrimAlpha = (persConfig.customBackdropScrim.coerceIn(0.10f, 0.85f) * 255).toInt()
             canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(scrimBase, scrimAlpha) })
-        } else {
-            // 1b. Draw the bespoke Nano Banana cinematic painting (center-cropped cleanly)
-            val artRes = paintingResFor(config.theme, isDayNow)
-            if (artRes != null && config.artVisibility > 0.02f) {
-                val bmp = loadCachedBitmap(context, artRes)
-                if (bmp != null) {
-                    val artAlpha = (config.artVisibility.coerceIn(0f, 1f) * config.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
-                    drawCenterCrop(canvas, bmp, rect, artAlpha)
+        } else if (config.artVisibility > 0.02f) {
+            val opacityFactor = config.artVisibility.coerceIn(0f, 1f) * config.glassOpacity.coerceIn(0.45f, 1f)
+            val weatherRes = weatherPaintingResFor(effectiveWeather?.condition, phase, isDayNow)
+            val themeRes = paintingResFor(config.theme, isDayNow)
 
-                    // 2. Smart cinematic auto-scrim so typography stays crisp & effortless to read
-                    val scrimColor = if (palette.isLight && isDayNow) {
-                        Color.parseColor("#F5F1E8")
-                    } else {
-                        Color.parseColor("#0A0D16")
+            var drewBrightSky = false
+            if (preferWeatherArtwork) {
+                // Weather Tab & Weather Widgets showcase the live Nano Banana Weather/Sky painting directly!
+                val wBmp = loadCachedBitmap(context, weatherRes)
+                if (wBmp != null) {
+                    drawCenterCrop(canvas, wBmp, rect, (opacityFactor * 255).toInt())
+                    drewBrightSky = isBrightWeatherPainting(weatherRes)
+                }
+            } else {
+                // Theme World painting first
+                if (themeRes != null) {
+                    val tBmp = loadCachedBitmap(context, themeRes)
+                    if (tBmp != null) {
+                        drawCenterCrop(canvas, tBmp, rect, (opacityFactor * 255).toInt())
                     }
-                    val scrimTopAlpha = if (palette.isLight && isDayNow) 140 else 155
-                    val scrimMidAlpha = if (palette.isLight && isDayNow) 105 else 118
-                    val scrimBotAlpha = if (palette.isLight && isDayNow) 150 else 172
-
-                    canvas.drawRect(
-                        rect,
-                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            shader = LinearGradient(
-                                0f, rect.top, 0f, rect.bottom,
-                                intArrayOf(
-                                    withAlpha(scrimColor, scrimTopAlpha),
-                                    withAlpha(scrimColor, scrimMidAlpha),
-                                    withAlpha(scrimColor, scrimBotAlpha)
-                                ),
-                                floatArrayOf(0f, 0.5f, 1f),
-                                Shader.TileMode.CLAMP
-                            )
+                }
+                // Intelligent live weather & sky-phase atmospheric cross-blend
+                if (config.daylightAdaptive) {
+                    val blendWeight = when (effectiveWeather?.condition) {
+                        WeatherCondition.RAIN, WeatherCondition.STORM, WeatherCondition.SNOW -> if (themeRes != null) 0.48f else 0.34f
+                        WeatherCondition.FOG, WeatherCondition.CLOUDY -> if (themeRes != null) 0.32f else 0.26f
+                        WeatherCondition.CLEAR, WeatherCondition.PARTLY_CLOUDY -> when (phase) {
+                            DayPhase.DAWN, DayPhase.SUNSET -> if (themeRes != null) 0.36f else 0.28f
+                            DayPhase.DAY -> if (themeRes != null) 0.30f else 0.22f
+                            DayPhase.NIGHT -> if (themeRes != null) 0.22f else 0.24f
                         }
-                    )
+                        null -> if (phase == DayPhase.DAWN || phase == DayPhase.SUNSET) 0.26f else 0f
+                    }
+                    if (blendWeight > 0.01f) {
+                        val wBmp = loadCachedBitmap(context, weatherRes)
+                        if (wBmp != null) {
+                            drawCenterCrop(canvas, wBmp, rect, (opacityFactor * blendWeight * 255).toInt())
+                            if (blendWeight >= 0.30f && isBrightWeatherPainting(weatherRes)) {
+                                drewBrightSky = true
+                            }
+                        }
+                    }
                 }
             }
+
+            // 2. Smart cinematic auto-scrim so typography stays crisp & effortless to read
+            val useLightScrim = palette.isLight && isDayNow && effectiveWeather?.condition != WeatherCondition.STORM &&
+                effectiveWeather?.condition != WeatherCondition.RAIN
+            val scrimColor = if (useLightScrim) {
+                Color.parseColor("#F5F1E8")
+            } else {
+                Color.parseColor("#080B14")
+            }
+            val boostForBright = if (!useLightScrim && drewBrightSky) 28 else 0
+            val scrimTopAlpha = ((if (useLightScrim) 132 else 142) + boostForBright).coerceAtMost(215)
+            val scrimMidAlpha = ((if (useLightScrim) 96 else 104) + boostForBright).coerceAtMost(195)
+            val scrimBotAlpha = ((if (useLightScrim) 146 else 164) + boostForBright).coerceAtMost(225)
+
+            canvas.drawRect(
+                rect,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, rect.top, 0f, rect.bottom,
+                        intArrayOf(
+                            withAlpha(scrimColor, scrimTopAlpha),
+                            withAlpha(scrimColor, scrimMidAlpha),
+                            withAlpha(scrimColor, scrimBotAlpha)
+                        ),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
         }
 
         // 3. Subtle living ambient sparkles/fireflies for atmospheric depth
@@ -270,18 +361,19 @@ object ThemeArtworkRenderer {
             drawAmbientParticles(canvas, rect, accent, palette, d, animPhase)
         }
 
-        // 4. Real weather atmosphere particles (rain, storm, snow, clouds, fog)
-        if (config.showWeather && weather != null) {
-            drawWeatherAtmosphere(canvas, rect, weather, palette, d, animPhase)
+        // 4. Rich live weather atmosphere effects (sunbeams, rain + droplets, storm lightning, clouds, fog, snow, stars)
+        if ((config.showWeather || config.daylightAdaptive || preferWeatherArtwork) && effectiveWeather != null) {
+            drawWeatherAtmosphere(canvas, rect, effectiveWeather, phase, palette, d, animPhase)
         }
     }
 
     /**
-     * Signature v7.0 Gallery / Magazine Split surface for Home Screen widgets:
-     * - Clean matte base across the card
-     * - Nano Banana Day/Night painting occupies ~52% on one side completely unobstructed
+     * Signature Gallery / Magazine Split surface for Home Screen widgets:
+     * - Clean matte base across the card tinted by live sky/weather phase
+     * - Nano Banana Weather or Theme painting occupies ~56% on one side completely unobstructed
      * - Silky multi-stop horizontal gradient dissolve melts the painting seamlessly into
-     *   the pure matte editorial typography panel (zero text colliding with busy art!)
+     *   the pure matte editorial typography panel
+     * - Live procedural weather atmosphere overlay (raindrops, sunbeams, snow, lightning)
      */
     fun drawGallerySplitSurface(
         context: Context,
@@ -293,11 +385,21 @@ object ThemeArtworkRenderer {
         artOnLeft: Boolean,
         d: Float,
         weather: WeatherSnapshot? = null,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        preferWeatherArtwork: Boolean = false
     ) {
+        val effectiveWeather = weather ?: runCatching {
+            app.miad.countdown.data.WeatherRepository.getInstance(context).readCachedWeather()
+        }.getOrNull()
         val alphaInt = (config.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
-        val phase = currentDayPhase(nowMillis)
-        val topColor = applyDaylightTint(palette.bgTop, palette.isLight, config.daylightAdaptive, phase)
+        val phase = currentDayPhase(nowMillis, context)
+        val topColor = applyDaylightTint(
+            palette.bgTop,
+            palette.isLight,
+            config.daylightAdaptive,
+            phase,
+            effectiveWeather?.condition
+        )
         val matteBase = palette.bgBottom
 
         // 1. Clean matte editorial base
@@ -327,20 +429,37 @@ object ThemeArtworkRenderer {
             canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(scrimBase, scrimAlpha) })
         } else {
             // 2b. Unobstructed Nano Banana Painting on one side
-            val isDayNow = if (config.daylightAdaptive) isCurrentlyDay(nowMillis, weather) else palette.isLight
-            val artRes = paintingResFor(config.theme, isDayNow)
+            val isDayNow = if (config.daylightAdaptive) isCurrentlyDay(nowMillis, effectiveWeather, context) else palette.isLight
+            val weatherRes = weatherPaintingResFor(effectiveWeather?.condition, phase, isDayNow)
+            val themeRes = paintingResFor(config.theme, isDayNow)
+            val primaryArtRes = if (preferWeatherArtwork) weatherRes else (themeRes ?: if (config.daylightAdaptive) weatherRes else null)
 
-            if (artRes != null && config.artVisibility > 0.02f) {
-                val bmp = loadCachedBitmap(context, artRes)
+            if (primaryArtRes != null && config.artVisibility > 0.02f) {
+                val bmp = loadCachedBitmap(context, primaryArtRes)
                 if (bmp != null) {
                     val artAlpha = (config.artVisibility.coerceIn(0f, 1f) * (alphaInt / 255f) * 255).toInt()
-                    val artWidth = rect.width() * 0.56f
+                    val artWidth = rect.width() * 0.58f
                     val artRect = if (artOnLeft) {
                         RectF(rect.left, rect.top, rect.left + artWidth, rect.bottom)
                     } else {
                         RectF(rect.right - artWidth, rect.top, rect.right, rect.bottom)
                     }
                     drawCenterCrop(canvas, bmp, artRect, artAlpha)
+
+                    // Intelligent weather overlay blend on non-weather themes during dramatic weather
+                    if (!preferWeatherArtwork && themeRes != null && config.daylightAdaptive && effectiveWeather != null) {
+                        val blendW = when (effectiveWeather.condition) {
+                            WeatherCondition.RAIN, WeatherCondition.STORM, WeatherCondition.SNOW -> 0.50f
+                            WeatherCondition.FOG, WeatherCondition.CLOUDY -> 0.30f
+                            WeatherCondition.CLEAR -> if (phase == DayPhase.DAWN || phase == DayPhase.SUNSET) 0.35f else 0.25f
+                            else -> 0f
+                        }
+                        if (blendW > 0.01f) {
+                            loadCachedBitmap(context, weatherRes)?.let { wBmp ->
+                                drawCenterCrop(canvas, wBmp, artRect, (artAlpha * blendW).toInt())
+                            }
+                        }
+                    }
 
                     // 3. Soft-edge horizontal gradient dissolve into matte typography panel
                     val solidMatte = withAlpha(matteBase, alphaInt)
@@ -349,7 +468,7 @@ object ThemeArtworkRenderer {
                     val dissolveShader = if (artOnLeft) {
                         LinearGradient(
                             rect.left + rect.width() * 0.24f, 0f,
-                            rect.left + rect.width() * 0.57f, 0f,
+                            rect.left + rect.width() * 0.59f, 0f,
                             intArrayOf(clearMatte, midMatte, solidMatte),
                             floatArrayOf(0f, 0.58f, 1f),
                             Shader.TileMode.CLAMP
@@ -357,7 +476,7 @@ object ThemeArtworkRenderer {
                     } else {
                         LinearGradient(
                             rect.right - rect.width() * 0.24f, 0f,
-                            rect.right - rect.width() * 0.57f, 0f,
+                            rect.right - rect.width() * 0.59f, 0f,
                             intArrayOf(clearMatte, midMatte, solidMatte),
                             floatArrayOf(0f, 0.58f, 1f),
                             Shader.TileMode.CLAMP
@@ -382,7 +501,12 @@ object ThemeArtworkRenderer {
             }
         }
 
-        // 4. Optional subtle finish sheen (excluding noisy dots over art)
+        // 4. Live Weather Atmosphere FX on Gallery Split widgets too!
+        if ((config.showWeather || config.daylightAdaptive || preferWeatherArtwork) && effectiveWeather != null) {
+            drawWeatherAtmosphere(canvas, rect, effectiveWeather, phase, palette, d, animPhase = 0.25f)
+        }
+
+        // 5. Optional subtle finish sheen (excluding noisy dots over art)
         if (config.surfaceFinish == SurfaceFinish.FROSTED_GLASS) {
             drawSurfaceFinish(canvas, rect, SurfaceFinish.FROSTED_GLASS, palette, accent, d)
         }
@@ -442,6 +566,7 @@ object ThemeArtworkRenderer {
         canvas: Canvas,
         rect: RectF,
         weather: WeatherSnapshot,
+        phase: DayPhase,
         palette: ResolvedThemePalette,
         d: Float,
         animPhase: Float
@@ -449,54 +574,200 @@ object ThemeArtworkRenderer {
         val w = rect.width()
         val h = rect.height()
         when (weather.condition) {
+            WeatherCondition.CLEAR -> {
+                if (weather.isDay) {
+                    // Warm solar radial bloom + gentle diagonal golden sunbeams
+                    val sunX = w * 0.86f
+                    val sunY = h * 0.12f
+                    val bloomR = w.coerceAtLeast(h) * 0.58f
+                    val coreColor = when (phase) {
+                        DayPhase.DAWN -> Color.parseColor("#FDBA74")
+                        DayPhase.SUNSET -> Color.parseColor("#FB923C")
+                        else -> Color.parseColor("#FDE68A")
+                    }
+                    val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(
+                            sunX, sunY, bloomR,
+                            intArrayOf(
+                                withAlpha(coreColor, if (palette.isLight) 85 else 72),
+                                withAlpha(coreColor, if (palette.isLight) 28 else 22),
+                                withAlpha(coreColor, 0)
+                            ),
+                            floatArrayOf(0f, 0.42f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(rect, bloomPaint)
+
+                    // Subtle diagonal sunbeams
+                    val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                    for (rIdx in 0..3) {
+                        val pulse = 0.72f + 0.28f * sin(animPhase * 2f * PI + rIdx * 1.3).toFloat()
+                        val endX = w * (0.15f + rIdx * 0.20f)
+                        val endY = h * (0.72f + (rIdx % 2) * 0.18f)
+                        rayPaint.strokeWidth = (14f + rIdx * 4f) * d
+                        rayPaint.shader = LinearGradient(
+                            sunX, sunY, endX, endY,
+                            withAlpha(coreColor, (22 * pulse).toInt()),
+                            withAlpha(coreColor, 0),
+                            Shader.TileMode.CLAMP
+                        )
+                        canvas.drawLine(sunX, sunY, endX, endY, rayPaint)
+                    }
+                } else {
+                    // Clear Starlit Night: subtle moonlight halo + crisp twinkling stars
+                    val moonX = w * 0.84f
+                    val moonY = h * 0.18f
+                    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(
+                            moonX, moonY, w.coerceAtLeast(h) * 0.36f,
+                            intArrayOf(withAlpha(Color.parseColor("#CBD5E1"), 42), withAlpha(Color.WHITE, 0)),
+                            floatArrayOf(0f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(rect, haloPaint)
+                    val starPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    for (i in 0 until 14) {
+                        val sx = ((i * 0.237f + 0.08f) % 0.92f) * w + w * 0.04f
+                        val sy = ((i * 0.163f + 0.05f) % 0.62f) * h + h * 0.04f
+                        val twinkle = 0.35f + 0.65f * sin(animPhase * 2f * PI + i * 1.7).toFloat()
+                        starPaint.color = withAlpha(Color.WHITE, (twinkle * 155).toInt())
+                        canvas.drawCircle(sx, sy, (0.75f + (i % 3) * 0.35f) * d, starPaint)
+                    }
+                }
+            }
             WeatherCondition.RAIN, WeatherCondition.STORM -> {
-                val dropPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val isStorm = weather.condition == WeatherCondition.STORM
+                // Storm cloud electric lightning glow
+                if (isStorm) {
+                    val flashPulse = (0.45f + 0.55f * sin(animPhase * 4f * PI).toFloat()).coerceIn(0f, 1f)
+                    val boltX = w * 0.32f
+                    val boltY = h * 0.18f
+                    val flashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(
+                            boltX, boltY, w.coerceAtLeast(h) * 0.48f,
+                            intArrayOf(
+                                withAlpha(Color.parseColor("#DBEAFE"), (78 * flashPulse).toInt()),
+                                withAlpha(Color.parseColor("#93C5FD"), (24 * flashPulse).toInt()),
+                                withAlpha(Color.WHITE, 0)
+                            ),
+                            floatArrayOf(0f, 0.45f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(rect, flashPaint)
+                }
+
+                // Back layer: soft misty rain streaks
+                val backDropPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = withAlpha(
-                        if (palette.isLight) Color.parseColor("#3B5B82") else Color.parseColor("#CFE2FF"),
-                        if (weather.condition == WeatherCondition.STORM) 95 else 68
+                        if (palette.isLight) Color.parseColor("#47698F") else Color.parseColor("#B8D4F8"),
+                        if (isStorm) 75 else 54
                     )
-                    strokeWidth = 1.15f * d
+                    strokeWidth = 0.9f * d
                     strokeCap = Paint.Cap.ROUND
                 }
-                val count = if (weather.condition == WeatherCondition.STORM) 22 else 14
+                // Front layer: crisp bright rain streaks
+                val frontDropPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(
+                        if (palette.isLight) Color.parseColor("#2B4C73") else Color.parseColor("#E0EEFF"),
+                        if (isStorm) 130 else 96
+                    )
+                    strokeWidth = 1.35f * d
+                    strokeCap = Paint.Cap.ROUND
+                }
+                val count = if (isStorm) 32 else 22
                 for (i in 0 until count) {
-                    val baseX = ((i * 0.173f) % 1f) * w
-                    val fallOffset = ((animPhase * 2.1f + i * 0.21f) % 1f)
-                    val y1 = fallOffset * (h + 24f * d) - 12f * d
-                    val x1 = baseX - fallOffset * 16f * d
-                    canvas.drawLine(x1, y1, x1 - 4f * d, y1 + 12f * d, dropPaint)
+                    val isFront = i % 3 == 0
+                    val baseX = ((i * 0.173f + 0.04f) % 1.05f) * w
+                    val speed = if (isFront) 2.4f else 1.7f
+                    val fallOffset = ((animPhase * speed + i * 0.19f) % 1f)
+                    val y1 = fallOffset * (h + 26f * d) - 14f * d
+                    val x1 = baseX - fallOffset * (if (isStorm) 24f else 15f) * d
+                    val dx = (if (isStorm) 6.5f else 4.2f) * d
+                    val dy = (if (isFront) 16f else 11f) * d
+                    canvas.drawLine(x1, y1, x1 - dx, y1 + dy, if (isFront) frontDropPaint else backDropPaint)
+                }
+
+                // Subtle translucent glass raindrops with specular highlight
+                val beadFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(Color.WHITE, if (palette.isLight) 42 else 30)
+                }
+                val beadSpec = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(Color.WHITE, if (palette.isLight) 115 else 95)
+                }
+                val dropletCoords = listOf(
+                    0.12f to 0.24f, 0.26f to 0.72f, 0.44f to 0.18f,
+                    0.68f to 0.82f, 0.82f to 0.34f, 0.91f to 0.66f,
+                    0.18f to 0.56f, 0.74f to 0.20f
+                )
+                dropletCoords.forEachIndexed { idx, (px, py) ->
+                    val r = (2.1f + (idx % 3) * 0.9f) * d
+                    val cx = w * px
+                    val cy = h * py
+                    canvas.drawCircle(cx, cy, r, beadFill)
+                    canvas.drawCircle(cx - r * 0.28f, cy - r * 0.28f, r * 0.32f, beadSpec)
                 }
             }
             WeatherCondition.SNOW -> {
-                val flakePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = withAlpha(Color.WHITE, 140)
-                }
-                for (i in 0 until 16) {
-                    val fall = ((animPhase + i * 0.137f) % 1f)
-                    val x = ((i * 0.193f) % 1f) * w + sin(fall * 2f * PI + i).toFloat() * 7f * d
+                val flakePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                for (i in 0 until 24) {
+                    val fall = ((animPhase * 0.85f + i * 0.127f) % 1f)
+                    val x = ((i * 0.193f) % 1f) * w + sin(fall * 2f * PI + i).toFloat() * 8f * d
                     val y = fall * h
-                    canvas.drawCircle(x, y, (1.1f + (i % 3) * 0.5f) * d, flakePaint)
+                    val r = (1.1f + (i % 3) * 0.65f) * d
+                    flakePaint.color = withAlpha(Color.WHITE, if (i % 3 == 0) 190 else 125)
+                    canvas.drawCircle(x, y, r, flakePaint)
                 }
             }
             WeatherCondition.FOG -> {
                 val fogPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                for (i in 0..1) {
-                    val y = h * (0.42f + i * 0.28f)
+                for (i in 0..2) {
+                    val y = h * (0.28f + i * 0.26f)
+                    val bandH = 22f * d
                     fogPaint.shader = LinearGradient(
-                        0f, y - 16f * d, 0f, y + 16f * d,
+                        0f, y - bandH, 0f, y + bandH,
                         intArrayOf(
                             withAlpha(Color.WHITE, 0),
-                            withAlpha(Color.WHITE, 20),
+                            withAlpha(Color.WHITE, if (palette.isLight) 42 else 28),
                             withAlpha(Color.WHITE, 0)
                         ),
                         floatArrayOf(0f, 0.5f, 1f),
                         Shader.TileMode.CLAMP
                     )
-                    canvas.drawRect(0f, y - 16f * d, w, y + 16f * d, fogPaint)
+                    canvas.drawRect(0f, y - bandH, w, y + bandH, fogPaint)
                 }
             }
-            // Never draw flat cloud ovals over the Nano Banana paintings!
-            WeatherCondition.PARTLY_CLOUDY, WeatherCondition.CLOUDY, WeatherCondition.CLEAR -> Unit
+            WeatherCondition.PARTLY_CLOUDY, WeatherCondition.CLOUDY -> {
+                // Soft top atmospheric cloud haze + gentle sun-peek for partly cloudy daytime
+                val cloudVeil = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, 0f, h * 0.45f,
+                        intArrayOf(
+                            withAlpha(Color.parseColor("#CBD5E1"), if (palette.isLight) 44 else 30),
+                            withAlpha(Color.parseColor("#CBD5E1"), 0)
+                        ),
+                        floatArrayOf(0f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(0f, 0f, w, h * 0.45f, cloudVeil)
+
+                if (weather.condition == WeatherCondition.PARTLY_CLOUDY && weather.isDay) {
+                    val peekPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(
+                            w * 0.85f, h * 0.14f, w.coerceAtLeast(h) * 0.42f,
+                            intArrayOf(withAlpha(Color.parseColor("#FDE68A"), 52), withAlpha(Color.WHITE, 0)),
+                            floatArrayOf(0f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(rect, peekPaint)
+                }
+            }
         }
     }
 

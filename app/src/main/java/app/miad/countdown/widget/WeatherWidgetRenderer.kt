@@ -111,13 +111,15 @@ object WeatherWidgetRenderer {
                 accent = accent,
                 artOnLeft = true,
                 d = d,
-                weather = report?.toSnapshot()
+                weather = report?.toSnapshot(),
+                preferWeatherArtwork = true
             )
         } else {
             val alphaInt = (effective.glassOpacity.coerceIn(0.45f, 1f) * 255).toInt()
             val topColor = ThemeArtworkRenderer.applyDaylightTint(
                 palette.bgTop, palette.isLight, effective.daylightAdaptive,
-                ThemeArtworkRenderer.currentDayPhase()
+                ThemeArtworkRenderer.currentDayPhase(context = context),
+                weather = report?.condition
             )
             canvas.drawRect(
                 rect,
@@ -132,7 +134,9 @@ object WeatherWidgetRenderer {
             )
             ThemeArtworkRenderer.drawLivingMotif(
                 context, canvas, rect, effective.copy(showWeather = true), palette, accent,
-                report?.sunProgress() ?: 0.5f, d, weather = report?.toSnapshot()
+                report?.sunProgress() ?: 0.5f, d,
+                weather = report?.toSnapshot(),
+                preferWeatherArtwork = true
             )
         }
         canvas.restore()

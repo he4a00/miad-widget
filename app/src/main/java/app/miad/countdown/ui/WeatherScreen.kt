@@ -204,7 +204,8 @@ fun WeatherScreen(
                     context, canvas.nativeCanvas, rect, effective.copy(showWeather = true), palette,
                     effective.customAccentArgb ?: palette.defaultAccent,
                     currentReport?.sunProgress() ?: 0.5f, density, animPhase,
-                    weather = currentReport?.toSnapshot()
+                    weather = currentReport?.toSnapshot(),
+                    preferWeatherArtwork = true
                 )
             }
         }
