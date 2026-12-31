@@ -1,7 +1,7 @@
 {
-  "versionCode": 46,
-  "versionName": "28.0.0",
-  "apkUrl": "https://raw.githubusercontent.com/he4a00/miad-widget/apk/Miad-v28.0.0.apk",
-  "notesAr": "• الأذكار والحديث (متكامل): ٧ باقات من حصن المسلم (الصباح، المساء، بعد الصلاة، النوم، الاستيقاظ، السفر، الكرب) مع تأكيد قبل التصفير، وأزرار السابق/التالي وشارات التخريج (متفق عليه / البخاري / مسلم) داخل قارئ الحديث.\n• العدّاد (متكامل): تعديل كامل لأي موعد مع اختيار الساعة والدقيقة والتكرار، شارة الأيام المتبقية والأيقونة على كل شريحة، وإظهار اسم الموعد على ويدجت النقاط.\n• الطقس والسلاسل (متكامل): توقعات ٧ أيام قابلة للضغط بالتفصيل الكامل مع نسبة المطر ووقت آخر تحديث، رادار حي أسرع ٤ أضعاف، ومفاتيح تبديل تفاعلية بين السلاسل مع دليل يوم السماح.",
-  "notesEn": "• Adhkar & Hadith Category-Complete: 7 Hisn Al-Muslim packs (Morning, Evening, After Prayer, Before Sleep, Waking Up, Travel, Distress) with safe reset confirmation, plus Next/Prev reader navigation and Grading/Source badges in Hadith.\n• Countdown Category-Complete: full Edit Event sheet with Time-of-Day picker & recurrence, icon + days-left badges on event chips, and event title + location-aware daylight tint on Dot Grid widgets.\n• Weather & Streaks Category-Complete: tappable 7-Day forecast breakdown with rain % pills & freshness timestamp, 4× faster parallel-loaded Live Radar, and interactive cross-category Streaks Hub with Grace Day legend."
+  "versionCode": 47,
+  "versionName": "28.1.0",
+  "apkUrl": "https://raw.githubusercontent.com/he4a00/miad-widget/apk/Miad-v28.1.0.apk",
+  "notesAr": "• تحديث بطاقات المشاركة: إضافة شعار تطبيق ميعاد بأناقة أسفل بطاقات الآية والحديث والذكر وتعديل عنوان بطاقة الآية إلى «آيَةُ الْيَوْمِ».\n• يتضمن جميع تحسينات v28.0 (باقات حصن المسلم السبع، تعديل المواعيد، توقعات ٧ أيام التفاعلية والرادار السريع).",
+  "notesEn": "• Share Card Polish: added the Miad app logo cleanly above the brand mark on Ayah, Hadith & Dhikr cards, and updated the Ayah card header to «Ayah of the Day» (آيَةُ الْيَوْمِ).\n• Includes all v28.0 upgrades (7 Hisn Al-Muslim packs, Countdown Edit Sheet, tappable 7-Day weather & parallel Radar)."
 }
