@@ -526,14 +526,45 @@ object PosterCardExporter {
             canvas.restore()
         }
 
-        // Quiet editorial brand mark at bottom
+        // Quiet editorial app logo + brand mark at bottom
+        val logoSize = 54
+        val logoTop = (h - 190f).toInt()
+        val logoLeft = (cx - logoSize / 2f).toInt()
+        runCatching {
+            val drawable = androidx.core.content.ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)
+                ?: androidx.core.content.ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
+            if (drawable != null) {
+                val logoRect = RectF(
+                    logoLeft.toFloat(),
+                    logoTop.toFloat(),
+                    (logoLeft + logoSize).toFloat(),
+                    (logoTop + logoSize).toFloat()
+                )
+                val clipPath = android.graphics.Path().apply {
+                    addOval(logoRect, android.graphics.Path.Direction.CW)
+                }
+                canvas.save()
+                canvas.clipPath(clipPath)
+                drawable.setBounds(logoLeft, logoTop, logoLeft + logoSize, logoTop + logoSize)
+                drawable.draw(canvas)
+                canvas.restore()
+                canvas.drawOval(
+                    logoRect,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        this.style = Paint.Style.STROKE
+                        strokeWidth = 1.8f
+                        color = style.ruleColor
+                    }
+                )
+            }
+        }
         canvas.drawText(
             footerBrand,
-            cx, h - 104f,
+            cx, h - 98f,
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = medium
                 textSize = 24f
-                color = ThemeArtworkRenderer.withAlpha(style.secondaryColor, 175)
+                color = ThemeArtworkRenderer.withAlpha(style.secondaryColor, 185)
                 letterSpacing = 0.14f
                 textAlign = Paint.Align.CENTER
             }
@@ -574,7 +605,7 @@ object PosterCardExporter {
             renderMinimalEditorialCard(
                 context = ctx,
                 style = style,
-                eyebrow = if (config.isArabic) "آيَةٌ كَرِيمَةٌ" else "QURAN VERSE",
+                eyebrow = if (config.isArabic) "آيَةُ الْيَوْمِ" else "AYAH OF THE DAY",
                 bodyText = "﴿ ${ayah.textAr} ﴾",
                 reference = ayah.reference(config.isArabic),
                 footnote = ayah.tafsir(config.isArabic).takeIf { it.isNotBlank() },
