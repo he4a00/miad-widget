@@ -1,7 +1,7 @@
 {
-  "versionCode": 47,
-  "versionName": "28.1.0",
-  "apkUrl": "https://raw.githubusercontent.com/he4a00/miad-widget/apk/Miad-v28.1.0.apk",
-  "notesAr": "• تحديث بطاقات المشاركة: إضافة شعار تطبيق ميعاد بأناقة أسفل بطاقات الآية والحديث والذكر وتعديل عنوان بطاقة الآية إلى «آيَةُ الْيَوْمِ».\n• يتضمن جميع تحسينات v28.0 (باقات حصن المسلم السبع، تعديل المواعيد، توقعات ٧ أيام التفاعلية والرادار السريع).",
-  "notesEn": "• Share Card Polish: added the Miad app logo cleanly above the brand mark on Ayah, Hadith & Dhikr cards, and updated the Ayah card header to «Ayah of the Day» (آيَةُ الْيَوْمِ).\n• Includes all v28.0 upgrades (7 Hisn Al-Muslim packs, Countdown Edit Sheet, tappable 7-Day weather & parallel Radar)."
+  "versionCode": 48,
+  "versionName": "29.0.0",
+  "apkUrl": "https://raw.githubusercontent.com/he4a00/miad-widget/apk/Miad-v29.0.0.apk",
+  "notesAr": "• استوديو بطاقات المشاركة الحيّ (معاينة فورية مع اختيار النمط والمقاس 4:5 · 9:16 · 1:1 وإظهار/إخفاء التفسير).\n• استوديو الحفظ في المصحف: اختبار الحفظ بإخفاء ناعم والضغط للكشف، حلقة تكرار نطاق آيات مع وقفة ترديد، والتبديل بين الميسّر والسعدي والترجمة الإنجليزية.\n• المسبحة الهادئة بالعدّ عبر أزرار الصوت (+١) وأهداف (33/99/100/∞) وتراجع (-١)، وقارئ أذكار قابل للسحب مع A−/A+.\n• طقس برو: سحب للتحديث، تبديل منحنى الساعات (حرارة · مطر · رياح · أشعة)، رادار أمطار متحرك بـ ٦ إطارات، وتنبيهات دورية كل ٣ ساعات.",
+  "notesEn": "• Live Share Card Preview (Style, 4:5 / 9:16 / 1:1 Aspect Ratio, Show/Hide Tafsir toggle).\n• Quran Hifz Studio: soft-veil Memorize Mode + tap-to-reveal, Ayah-Range Loop with recitation pause gap, and switchable Tafsir (Al-Muyassar, Al-Sa'di AR & Sahih EN).\n• Pro Calm Tasbih & Swipeable Adhkar Focus Reader with Volume Up/Down (+1), presets (33/99/100/∞), Undo (-1) & A−/A+ sizing.\n• Weather Pro: Pull-to-Refresh, 4-metric Hourly switcher (Temp · Rain · Wind · UV), 6-frame animated RainViewer Radar & 3-hour quiet-hours alert checks."
 }
