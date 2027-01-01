@@ -223,15 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• محرّك الحركة والزجاج الفاخر (الموجة ١): فيزياء لمس ناعمة نابضية لكل الأزرار والبطاقات، أرقام متحركة بسلاسة للعدّاد والحرارة، وهالة تنفّس هادئة خلف الأرقام الرئيسية.",
-            "• شريط التنقّل الزجاجي المطوّر (Floating Glass Dock): مساحات لمس أوسع وأكثر راحة، حركة نابضية للأيقونة النشطة، وانتقالات سلسة بالتلاشي والتكبير الخفيف بين الأقسام الخمسة.",
-            "• ترقية شاشتَي «ميعاد» و«الطقس»: شريط علوي زجاجي متفاعل مع التمرير في الطقس يعرض «المدينة · الحرارة» عند النزول، إزالة التكرار في شرائط المدن، وبطاقات زجاجية بحواف لامعة موحّدة."
+            "• ترقية شاشة الصلاة (الموجة ٢): شريط علوي زجاجي متفاعل مع التمرير يعرض الصلاة القادمة والوقت المتبقي، عدّاد نابض بهالة تنفّس هادئة وأرقام متحركة، فيزياء لمس ناعمة لجدول الصلوات وتسجيل الحالات الأربع، وإزالة بطاقة القبلة المكرّرة.",
+            "• ترقية شاشة القرآن والورد: شريط علوي متفاعل يعرض نسبة الختمة، إخفاء شريط تحميل المصحف تلقائياً بعد اكتمال التحميل، دمج سور الجمعة والإشارات والسور السريعة في شريط أفقي واحد لظهور السور أعلى الشاشة، وانتقال سلس بين السور والأجزاء.",
+            "• ترقية مركز الأذكار والحديث: توحيد الشريط العلوي مع السلسلة والتنبيهات والتخصيص لتوفير المساحة، تقسيم الأذكار إلى ٣ تبويبات منظّمة (اليوم والمسبحة · أذكار اليوم والصلاة · المكتبة)، نقل تردد إشعارات آية اليوم إلى نافذة تنبيهات أنيقة، وتوسيع مساحات لمس الأزرار."
         )
     } else {
         listOf(
-            "• Quiet Editorial Luxury Engine (Wave 1): tactile spring press physics across interactive controls, rolling animated number tickers for Countdown & Weather, and calm ambient breathing auras.",
-            "• Elevated Floating Glass Dock & Transitions: roomier touch targets, spring-animated active icon scale, specular top border, and fluid scale+fade transitions between all 5 tabs.",
-            "• Home & Weather Overhaul: Apple-Weather-style scroll-reactive frosted header showing City · Temp on scroll, eliminated duplicate city chip strips, and unified 22dp specular glass cards."
+            "• Prayer Overhaul (Wave 2): scroll-reactive frosted header collapsing to next prayer + countdown, breathing aura & animated ticker hero, tactile spring physics across rows & 4-state logging, and removed duplicate bottom Qibla card.",
+            "• Quran & Wird Overhaul: scroll-reactive header with Khatma %, auto-hiding offline Mushaf strip once fully cached, unified horizontal quick-bar (Friday Al-Kahf, bookmarks & quick Surahs) bringing Surahs higher above the fold, and smooth Surahs | Juz transitions.",
+            "• Adhkar & Hadith Hub Overhaul: single unified scroll-aware hub header (saving ~70dp), 3 focused Adhkar tabs (Today & Tasbih · Daily & Prayer · Library), clean 🔔 Ayah Alert dialog, and roomy 40–44dp specular glass tap targets."
         )
     }
 

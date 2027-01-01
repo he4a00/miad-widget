@@ -1,11 +1,18 @@
 package app.miad.countdown.ui
 
 import android.graphics.RectF
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,35 +21,33 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Icon
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,8 +68,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import app.miad.countdown.data.AdhkarRepository
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.DhikrCategory
@@ -80,12 +88,19 @@ fun AdhkarScreen(
     focusReaderRequestId: Int = 0,
     postPrayerAdhkarRequestId: Int = 0,
     embeddedInHub: Boolean = false,
+    externalOpenAlerts: Boolean = false,
+    onExternalAlertsHandled: () -> Unit = {},
+    onAyahNotifCountChanged: (Int) -> Unit = {},
+    onActivityUpdated: () -> Unit = {},
+    onScrollStateChanged: (Boolean) -> Unit = {},
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     val repo = remember { AdhkarRepository.getInstance(context) }
+    val ayahRepo = remember { app.miad.countdown.data.QuranAyahRepository.getInstance(context) }
+    val structuredRepo = remember { app.miad.countdown.data.StructuredAdhkarRepository.getInstance(context) }
 
     var selectedCategory by remember { mutableStateOf(repo.readCategory()) }
     var shuffleTick by remember { mutableIntStateOf(repo.readShuffleOffset()) }
@@ -93,6 +108,22 @@ fun AdhkarScreen(
     var customListVersion by remember { mutableIntStateOf(0) }
     var newDhikrText by remember { mutableStateOf("") }
     var newDhikrSource by remember { mutableStateOf("") }
+    var ayahTick by remember { mutableIntStateOf(0) }
+    var ayahNotifCount by remember { mutableIntStateOf(ayahRepo.readDailyNotificationCount()) }
+    var showAyahAlertDialog by remember { mutableStateOf(false) }
+    var confirmResetTasbih by remember { mutableStateOf(false) }
+    var tasbihFocusOpen by remember { mutableStateOf(false) }
+    var pendingDeleteItem by remember { mutableStateOf<DhikrItem?>(null) }
+    var heatmapVersion by remember { mutableIntStateOf(0) }
+    var selectedHeatmapIdx by remember { mutableStateOf<Int?>(null) }
+    var headerScrolled by remember { mutableStateOf(false) }
+
+    LaunchedEffect(externalOpenAlerts) {
+        if (externalOpenAlerts) {
+            showAyahAlertDialog = true
+            onExternalAlertsHandled()
+        }
+    }
 
     val currentDhikr = remember(selectedCategory, shuffleTick, customListVersion) {
         repo.currentDhikr()
@@ -100,6 +131,7 @@ fun AdhkarScreen(
     val listItems = remember(selectedCategory, customListVersion) {
         repo.itemsForCategory(selectedCategory)
     }
+    val currentAyah = remember(ayahTick) { ayahRepo.currentAyah() }
 
     val isArabic = config.isArabic
     val palette = remember(config.theme) { config.theme.resolvePalette(context) }
@@ -113,1059 +145,1155 @@ fun AdhkarScreen(
         )
     )
     val bottomBg = Color(palette.bgBottom)
-    val cardBg = if (palette.isLight) Color.Black.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.075f)
-    val cardBorder = if (palette.isLight) Color.Black.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.13f)
+    val cardBg = if (palette.isLight) Color.White.copy(alpha = 0.62f) else Color(0xFF0E131F).copy(alpha = 0.54f)
+    val cardBorder = if (palette.isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.15f)
+    val specularTop = if (palette.isLight) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f)
+    val specularBottom = if (palette.isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.06f)
 
-    var adhkarTab by remember { mutableIntStateOf(0) } // 0 = Daily & Tasbih, 1 = Morning & Evening Checklist
+    // 0 = Today & Tasbih, 1 = Daily & Prayer, 2 = Library
+    var adhkarTab by remember { mutableIntStateOf(0) }
+    var localAfterPrayerReq by remember { mutableIntStateOf(0) }
+    val effectiveAfterPrayerReq = postPrayerAdhkarRequestId + localAfterPrayerReq
+
+    LaunchedEffect(focusReaderRequestId, effectiveAfterPrayerReq) {
+        if (focusReaderRequestId > 0 || effectiveAfterPrayerReq > 0) {
+            adhkarTab = 1
+        }
+    }
+
+    val notifPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            app.miad.countdown.widget.CompanionAlertScheduler.rescheduleAll(context)
+            android.widget.Toast.makeText(
+                context,
+                if (isArabic) "تم تفعيل إشعارات آية اليوم ✓" else "Daily Ayah notifications enabled ✓",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                if (isArabic) "اسمح بالإشعارات من إعدادات التطبيق" else "Please allow notifications in App Settings",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(topBg, bottomBg)))
+            .then(
+                if (embeddedInHub) Modifier
+                else Modifier.background(Brush.verticalGradient(listOf(topBg, bottomBg)))
+            )
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawIntoCanvas { canvas ->
-                val rect = RectF(0f, 0f, size.width, size.height)
-                ThemeArtworkRenderer.drawSurfaceFinish(
-                    canvas.nativeCanvas, rect, config.surfaceFinish, palette,
-                    config.customAccentArgb ?: palette.defaultAccent, density
-                )
-                ThemeArtworkRenderer.drawLivingMotif(
-                    context, canvas.nativeCanvas, rect, config, palette,
-                    config.customAccentArgb ?: palette.defaultAccent,
-                    0.5f, density,
-                    categoryWorld = ThemeArtworkRenderer.CategoryWorld.ADHKAR
-                )
+        if (!embeddedInHub) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawIntoCanvas { canvas ->
+                    val rect = RectF(0f, 0f, size.width, size.height)
+                    ThemeArtworkRenderer.drawSurfaceFinish(
+                        canvas.nativeCanvas, rect, config.surfaceFinish, palette,
+                        config.customAccentArgb ?: palette.defaultAccent, density
+                    )
+                    ThemeArtworkRenderer.drawLivingMotif(
+                        context, canvas.nativeCanvas, rect, config, palette,
+                        config.customAccentArgb ?: palette.defaultAccent,
+                        0.5f, density,
+                        categoryWorld = ThemeArtworkRenderer.CategoryWorld.ADHKAR
+                    )
+                }
             }
         }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (embeddedInHub) Modifier else Modifier.statusBarsPadding())
                 .navigationBarsPadding()
         ) {
-            var showAdhkarStats by remember { mutableStateOf(false) }
-            val adhkarStreak = remember(tasbihCount, showAdhkarStats) {
-                app.miad.countdown.data.StreakStatsRepository.getInstance(context)
-                    .computeSnapshot(app.miad.countdown.data.HabitTrack.ADHKAR).currentStreak
-            }
-            if (showAdhkarStats) {
-                StreakStatsSheetDialog(
-                    track = app.miad.countdown.data.HabitTrack.ADHKAR,
-                    config = config,
-                    accent = accent,
-                    onDismiss = { showAdhkarStats = false }
-                )
-            }
-
-            // Calm top bar: Title badge + Streak + Edit
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = if (embeddedInHub) 6.dp else 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                        .padding(horizontal = 13.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isArabic) "أذكار ومسبحة ميعاد" else "Miad Adhkar & Tasbih",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = primaryText
-                    )
+            if (!embeddedInHub) {
+                var showAdhkarStats by remember { mutableStateOf(false) }
+                val adhkarStreak = remember(tasbihCount, showAdhkarStats) {
+                    app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+                        .computeSnapshot(app.miad.countdown.data.HabitTrack.ADHKAR).currentStreak
                 }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    StreakBadgePill(
-                        streakCount = adhkarStreak,
+                if (showAdhkarStats) {
+                    StreakStatsSheetDialog(
+                        track = app.miad.countdown.data.HabitTrack.ADHKAR,
                         config = config,
                         accent = accent,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        primaryText = primaryText,
-                        onClick = { showAdhkarStats = true }
+                        onDismiss = { showAdhkarStats = false }
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(cardBg)
-                            .border(1.dp, cardBorder, CircleShape)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenStudio()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = primaryText, modifier = Modifier.size(16.dp))
-                    }
                 }
-            }
 
-            // 2-Mode Segmented Pill: الذكر والمسبحة | أذكار الصباح والمساء
-            var localAfterPrayerReq by remember { mutableIntStateOf(0) }
-            val effectiveAfterPrayerReq = postPrayerAdhkarRequestId + localAfterPrayerReq
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = app.miad.countdown.ui.theme.MiadDesignTokens.ScreenPaddingH, vertical = 4.dp)
-                    .clip(RoundedCornerShape(100.dp))
-                    .background(cardBg)
-                    .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf(
-                    0 to (if (isArabic) "الذكر والمسبحة" else "Dhikr & Tasbih"),
-                    1 to (if (isArabic) "أذكار اليوم والصلاة" else "Daily & Prayer")
-                ).forEach { (idx, label) ->
-                    val selected = adhkarTab == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                adhkarTab = idx
-                            }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                            ),
-                            color = if (selected) primaryText else secondaryText,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            androidx.compose.runtime.LaunchedEffect(focusReaderRequestId, effectiveAfterPrayerReq) {
-                if (focusReaderRequestId > 0 || effectiveAfterPrayerReq > 0) {
-                    adhkarTab = 1
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        start = app.miad.countdown.ui.theme.MiadDesignTokens.ScreenPaddingH,
-                        end = app.miad.countdown.ui.theme.MiadDesignTokens.ScreenPaddingH,
-                        top = 8.dp,
-                        bottom = app.miad.countdown.ui.theme.MiadDesignTokens.DockBottomClearance
-                    ),
-                verticalArrangement = Arrangement.spacedBy(app.miad.countdown.ui.theme.MiadDesignTokens.SectionSpacing)
-            ) {
-                if (adhkarTab == 1) {
-                    StructuredAdhkarView(
-                        config = config,
-                        primaryText = primaryText,
-                        secondaryText = secondaryText,
-                        accent = accent,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        autoOpenFocusReader = focusReaderRequestId > 0,
-                        requestedPeriod = if (effectiveAfterPrayerReq > 0) app.miad.countdown.data.AdhkarPeriod.AFTER_PRAYER else null,
-                        periodRequestId = effectiveAfterPrayerReq
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    return@Column
-                }
-                // Quick 1-tap shortcut to Post-Prayer Adhkar pack
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(accent.copy(alpha = 0.14f))
-                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            localAfterPrayerReq++
-                            adhkarTab = 1
-                        }
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                MiadScrollAwareHeader(
+                    isScrolled = headerScrolled,
+                    isLight = palette.isLight
                 ) {
-                    Text(
-                        text = if (isArabic) "أذكار ما بعد الصلاة 🕌" else "Post-Prayer Adhkar 🕌",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = primaryText
-                    )
-                    Text(
-                        text = if (isArabic) "ابدأ الآن ←" else "Open →",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = accent
-                    )
-                }
-
-                // 1. Featured Daily Dhikr Card (synced live with Countdown Widget!)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = if (isArabic) "ذِكْرُ الْيَوْمِ عَلَى الْوِيدْجِتْ" else "TODAY'S DHIKR ON WIDGET",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = secondaryText
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = currentDhikr.text(isArabic),
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontSize = 21.sp,
-                            lineHeight = 36.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = primaryText,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = currentDhikr.source(isArabic),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accent,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NavPill(
-                            icon = Icons.Rounded.Shuffle,
-                            label = if (isArabic) "ذكر جديد" else "Shuffle",
-                            bg = accent.copy(alpha = 0.22f),
-                            border = accent.copy(alpha = 0.55f),
-                            tint = primaryText,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                shuffleTick = repo.shuffleNext()
-                                MiadWidgetProvider.updateAllWidgets(context)
-                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                            }
-                        )
-                        NavPill(
-                            icon = Icons.Rounded.Share,
-                            label = if (isArabic) "مشاركة بطاقة" else "Share Card",
-                            bg = cardBg,
-                            border = cardBorder,
-                            tint = primaryText,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                PosterCardExporter.shareDhikrPosterCard(context, config, currentDhikr)
-                            }
-                        )
-                    }
-                }
-
-                // 1b. Offline Daily Quran Ayah + Tafsir & Adjustable Notification Frequency (آية اليوم)
-                val ayahRepo = remember { app.miad.countdown.data.QuranAyahRepository.getInstance(context) }
-                var ayahTick by remember { mutableIntStateOf(0) }
-                val currentAyah = remember(ayahTick) { ayahRepo.currentAyah() }
-                var ayahNotifCount by remember { mutableIntStateOf(ayahRepo.readDailyNotificationCount()) }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = if (isArabic) "آيَةُ الْيَوْمِ وَتَدَبُّرُهَا" else "AYAH OF THE DAY & TAFSIR",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = secondaryText
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "﴿ ${currentAyah.textAr} ﴾",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontSize = 20.sp,
-                            lineHeight = 35.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = primaryText,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = currentAyah.reference(isArabic),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accent,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = currentAyah.tafsir(isArabic),
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                        color = secondaryText,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NavPill(
-                            icon = Icons.Rounded.Shuffle,
-                            label = if (isArabic) "آية أخرى" else "Another Ayah",
-                            bg = accent.copy(alpha = 0.22f),
-                            border = accent.copy(alpha = 0.55f),
-                            tint = primaryText,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                ayahRepo.shuffleNext()
-                                ayahTick++
-                            }
-                        )
-                        NavPill(
-                            icon = Icons.Rounded.Share,
-                            label = if (isArabic) "مشاركة آية" else "Share Ayah",
-                            bg = cardBg,
-                            border = cardBorder,
-                            tint = primaryText,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                PosterCardExporter.shareAyahPosterCard(context, config, currentAyah)
-                            }
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    val notifPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-                    ) { granted ->
-                        if (granted) {
-                            app.miad.countdown.widget.CompanionAlertScheduler.rescheduleAll(context)
-                            android.widget.Toast.makeText(
-                                context,
-                                if (isArabic) "تم تفعيل إشعارات آية اليوم ✓" else "Daily Ayah notifications enabled ✓",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            android.widget.Toast.makeText(
-                                context,
-                                if (isArabic) "اسمح بالإشعارات من إعدادات التطبيق" else "Please allow notifications in App Settings",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (isArabic) "إشعارات آية عشوائية يومياً" else "Daily Random Ayah Notifications",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = secondaryText
-                        )
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(100.dp))
-                                .background(accent.copy(alpha = 0.16f))
-                                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(100.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val hasPerm = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
-                                        androidx.core.content.ContextCompat.checkSelfPermission(
-                                            context,
-                                            android.Manifest.permission.POST_NOTIFICATIONS
-                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                    if (!hasPerm && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                        notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        val sent = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestAyahNotification(context)
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            if (sent) {
-                                                if (isArabic) "تم إرسال إشعار تجريبي ✓" else "Test notification sent ✓"
-                                            } else {
-                                                if (isArabic) "الإشعارات معطّلة من إعدادات الهاتف" else "Notifications blocked in Settings"
-                                            },
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .background(cardBg)
+                                .border(
+                                    1.dp,
+                                    Brush.verticalGradient(listOf(specularTop, specularBottom)),
+                                    RoundedCornerShape(100.dp)
+                                )
+                                .padding(horizontal = 13.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isArabic) "تجربة الآن" else "Test Now",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = accent
+                                text = if (isArabic) "أذكار ومسبحة ميعاد" else "Miad Adhkar & Tasbih",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = primaryText
                             )
                         }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(0, 1, 2, 3, 5).forEach { freq ->
-                            val selected = ayahNotifCount == freq
-                            val label = if (freq == 0) {
-                                if (isArabic) "إيقاف" else "Off"
-                            } else {
-                                val fStr = CountdownCalculator.applyNumeralStyle(freq.toString(), config.numeralStyle)
-                                if (isArabic) "$fStr×" else "${fStr}x"
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
-                                    .border(
-                                        1.dp,
-                                        if (selected) accent else cardBorder,
-                                        RoundedCornerShape(100.dp)
-                                    )
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        ayahNotifCount = freq
-                                        ayahRepo.saveDailyNotificationCount(freq)
-                                        if (freq > 0 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
-                                                context,
-                                                android.Manifest.permission.POST_NOTIFICATIONS
-                                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                            if (!granted) {
-                                                notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                            }
-                                        }
-                                        app.miad.countdown.widget.CompanionAlertScheduler.rescheduleAll(context)
-                                    }
-                                    .padding(vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = if (selected) primaryText else secondaryText
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = app.miad.countdown.widget.CompanionAlertScheduler.formatAyahScheduleLabel(
-                            ayahNotifCount, isArabic, config.numeralStyle
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = secondaryText.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center
-                    )
-                }
 
-                // 2. Calm Digital Tasbih Counter (المسبحة الهادئة)
-                var confirmResetTasbih by remember { mutableStateOf(false) }
-                var tasbihFocusOpen by remember { mutableStateOf(false) }
-                var pendingDeleteItem by remember { mutableStateOf<DhikrItem?>(null) }
-                val structuredRepo = remember { app.miad.countdown.data.StructuredAdhkarRepository.getInstance(context) }
-                var heatmapVersion by remember { mutableIntStateOf(0) }
-
-                val targetSweep = if (tasbihCount > 0 && tasbihCount % 33 == 0) 360f else 360f * ((tasbihCount % 33) / 33f)
-                val animatedSweep by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = targetSweep,
-                    label = "tasbih_sweep"
-                )
-                val is100thPrompt = tasbihCount % 100 == 99
-                val isCycleComplete = tasbihCount > 0 && !is100thPrompt && (tasbihCount % 100 == 0 || tasbihCount % 33 == 0)
-
-                if (tasbihFocusOpen) {
-                    TasbihFocusDialog(
-                        count = tasbihCount,
-                        config = config,
-                        accent = accent,
-                        onIncrement = { targetGoal ->
-                            val nextCount = tasbihCount + 1
-                            tasbihCount = nextCount
-                            repo.saveTasbihCount(nextCount)
-                            structuredRepo.recordTasbihActivity()
-                            heatmapVersion++
-                            val cycleDone = if (targetGoal > 0) (nextCount % targetGoal == 0) else (nextCount % 33 == 0 || nextCount % 100 == 0)
-                            app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, cycleDone)
-                            if (cycleDone) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            } else {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                        },
-                        onUndo = {
-                            if (tasbihCount > 0) {
-                                val nextCount = (tasbihCount - 1).coerceAtLeast(0)
-                                tasbihCount = nextCount
-                                repo.saveTasbihCount(nextCount)
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                            }
-                        },
-                        onReset = {
-                            if (tasbihCount > 33) {
-                                confirmResetTasbih = true
-                            } else {
-                                tasbihCount = 0
-                                repo.saveTasbihCount(0)
-                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                            }
-                        },
-                        onDismiss = { tasbihFocusOpen = false }
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(cardBg)
-                        .border(1.dp, if (isCycleComplete || is100thPrompt) accent else cardBorder, RoundedCornerShape(22.dp))
-                        .clickable {
-                            val nextCount = tasbihCount + 1
-                            tasbihCount = nextCount
-                            repo.saveTasbihCount(nextCount)
-                            structuredRepo.recordTasbihActivity()
-                            heatmapVersion++
-                            val cycleDone = nextCount % 33 == 0 || nextCount % 100 == 0
-                            app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, cycleDone)
-                            if (cycleDone) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            } else {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                        }
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        val tasbihPhase = when (tasbihCount % 100) {
-                            in 0..32 -> if (isArabic) "سُبْحَانَ اللَّهِ" else "SubhanAllah"
-                            in 33..65 -> if (isArabic) "الْحَمْدُ لِلَّهِ" else "Alhamdulillah"
-                            in 66..98 -> if (isArabic) "اللَّهُ أَكْبَرُ" else "Allahu Akbar"
-                            else -> if (isArabic) "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ" else "La ilaha illallah (100th)"
-                        }
-                        Text(
-                            text = when {
-                                is100thPrompt -> tasbihPhase
-                                tasbihCount > 0 && tasbihCount % 100 == 0 ->
-                                    if (isArabic) "تقبّل الله · أتممت المئة ✓" else "100 Complete ✓"
-                                isCycleComplete ->
-                                    if (isArabic) "تقبّل الله · اكتملت الدورة ✓" else "Cycle Complete ✓"
-                                else -> tasbihPhase
-                            },
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = accent
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = if (isArabic) "المسبحة الهادئة · اضغط في أي مكان للتسبيح" else "Calm Tasbih · Tap anywhere to count",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = secondaryText
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(cardBg)
-                                    .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        if (tasbihCount > 33) {
-                                            confirmResetTasbih = true
-                                        } else {
-                                            tasbihCount = 0
-                                            repo.saveTasbihCount(0)
-                                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                                        }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = secondaryText, modifier = Modifier.size(13.dp))
-                                Text(
-                                    text = if (isArabic) "تصفير" else "Reset",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = secondaryText
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(accent.copy(alpha = 0.16f))
-                                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(100.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        tasbihFocusOpen = true
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Rounded.OpenInFull, contentDescription = "Focus Tasbih", tint = accent, modifier = Modifier.size(13.dp))
-                                Text(
-                                    text = if (isArabic) "تركيز" else "Focus",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = accent
-                                )
-                            }
-                        }
-                    }
-
-                    // Animated circular 33-cycle progress ring
-                    Box(
-                        modifier = Modifier.size(78.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawArc(
-                                color = cardBorder,
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                            drawArc(
-                                color = accent,
-                                startAngle = -90f,
-                                sweepAngle = animatedSweep,
-                                useCenter = false,
-                                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-                        Text(
-                            text = CountdownCalculator.applyNumeralStyle(tasbihCount.toString(), config.numeralStyle),
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = primaryText
-                        )
-                    }
-                }
-
-                // 2b. Modern Dark-Glass 30-Day Consistency Heatmap (سجل الاستمرارية)
-                val heatmapDays = remember(heatmapVersion) { structuredRepo.readLast30DaysDetailed() }
-                val activeDaysCount = heatmapDays.count { it.level > 0 }
-                val activeDaysStr = CountdownCalculator.applyNumeralStyle(activeDaysCount.toString(), config.numeralStyle)
-                val thirtyStr = CountdownCalculator.applyNumeralStyle("30", config.numeralStyle)
-                var selectedHeatmapIdx by remember { mutableStateOf<Int?>(null) }
-
-                val emptyCellBg = if (palette.isLight) Color.Black.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.055f)
-                val emptyCellBorder = if (palette.isLight) Color.Black.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.09f)
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (isArabic) "سجل الاستمرارية · آخر $thirtyStr يوماً" else "30-Day Consistency",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = primaryText
-                        )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            StreakBadgePill(
+                                streakCount = adhkarStreak,
+                                config = config,
+                                accent = accent,
+                                cardBg = cardBg,
+                                cardBorder = cardBorder,
+                                primaryText = primaryText,
+                                onClick = { showAdhkarStats = true }
+                            )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(100.dp))
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(cardBg)
+                                    .border(
+                                        1.dp,
+                                        Brush.verticalGradient(listOf(specularTop, specularBottom)),
+                                        CircleShape
+                                    )
+                                    .miadPressable { showAyahAlertDialog = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Notifications,
+                                    contentDescription = if (isArabic) "إشعارات آية اليوم" else "Ayah Alerts",
+                                    tint = if (ayahNotifCount > 0) accent else primaryText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(cardBg)
+                                    .border(
+                                        1.dp,
+                                        Brush.verticalGradient(listOf(specularTop, specularBottom)),
+                                        CircleShape
+                                    )
+                                    .miadPressable { onOpenStudio() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = if (isArabic) "تخصيص" else "Edit",
+                                    tint = primaryText,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3-Tab Focused Segmented Switcher: اليوم والمسبحة | أذكار اليوم والصلاة | المكتبة
+            val tabItems = remember(isArabic) {
+                listOf(
+                    Triple(0, if (isArabic) "اليوم والمسبحة" else "Today & Tasbih", if (isArabic) 1.06f else 1.12f),
+                    Triple(1, if (isArabic) "أذكار اليوم والصلاة" else "Daily & Prayer", if (isArabic) 1.24f else 1.10f),
+                    Triple(2, if (isArabic) "المكتبة" else "Library", if (isArabic) 0.70f else 0.78f)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(cardBg)
+                    .border(
+                        1.dp,
+                        Brush.verticalGradient(listOf(specularTop, specularBottom)),
+                        RoundedCornerShape(100.dp)
+                    )
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                tabItems.forEach { (idx, label, weight) ->
+                    val selected = adhkarTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(weight)
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(if (selected) accent.copy(alpha = 0.24f) else Color.Transparent)
+                            .border(
+                                width = if (selected) 1.dp else 0.dp,
+                                color = if (selected) accent.copy(alpha = 0.55f) else Color.Transparent,
+                                shape = RoundedCornerShape(100.dp)
+                            )
+                            .miadPressable { adhkarTab = idx }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) primaryText else secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            AnimatedContent(
+                targetState = adhkarTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(220))
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                label = "adhkar_tab_transition"
+            ) { activeTab ->
+                val scrollState = rememberScrollState()
+                val isTabScrolled by remember { derivedStateOf { scrollState.value > 12 } }
+                LaunchedEffect(isTabScrolled) {
+                    headerScrolled = isTabScrolled
+                    onScrollStateChanged(isTabScrolled)
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 8.dp,
+                            bottom = app.miad.countdown.ui.theme.MiadDesignTokens.DockBottomClearance
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(app.miad.countdown.ui.theme.MiadDesignTokens.SectionSpacing)
+                ) {
+                    when (activeTab) {
+                        0 -> {
+                            // Quick 1-tap shortcut to Post-Prayer Adhkar pack
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .miadPressable {
+                                        localAfterPrayerReq++
+                                        adhkarTab = 1
+                                    }
+                                    .clip(RoundedCornerShape(22.dp))
                                     .background(accent.copy(alpha = 0.14f))
-                                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(100.dp))
-                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    .border(
+                                        1.dp,
+                                        Brush.verticalGradient(
+                                            listOf(accent.copy(alpha = 0.58f), accent.copy(alpha = 0.22f))
+                                        ),
+                                        RoundedCornerShape(22.dp)
+                                    )
+                                    .padding(horizontal = 18.dp, vertical = 13.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (isArabic) "$activeDaysStr / $thirtyStr" else "$activeDaysStr/$thirtyStr",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    text = if (isArabic) "أذكار ما بعد الصلاة 🕌" else "Post-Prayer Adhkar 🕌",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = primaryText
+                                )
+                                Text(
+                                    text = if (isArabic) "ابدأ الآن ←" else "Open →",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = accent
                                 )
                             }
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(cardBg)
-                                    .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        PosterCardExporter.shareMonthlyReflectionCard(
-                                            context = context,
-                                            config = config,
-                                            activeDays30 = activeDaysCount,
-                                            streakDays = structuredRepo.readStreak(),
-                                            tasbihTotal = tasbihCount
+
+                            // 1. Featured Daily Dhikr Card (synced live with Countdown Widget)
+                            MiadGlassCard(
+                                isLight = palette.isLight,
+                                cornerRadius = 22.dp,
+                                contentPaddingHorizontal = 20.dp,
+                                contentPaddingVertical = 20.dp
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "ذِكْرُ الْيَوْمِ عَلَى الْوِيدْجِتْ" else "TODAY'S DHIKR ON WIDGET",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = secondaryText
+                                    )
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Text(
+                                        text = currentDhikr.text(isArabic),
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontSize = 21.sp,
+                                            lineHeight = 36.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = primaryText,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = currentDhikr.source(isArabic),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = accent,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        NavPill(
+                                            icon = Icons.Rounded.Shuffle,
+                                            label = if (isArabic) "ذكر جديد" else "Shuffle",
+                                            bg = accent.copy(alpha = 0.22f),
+                                            border = accent.copy(alpha = 0.55f),
+                                            tint = primaryText,
+                                            onClick = {
+                                                shuffleTick = repo.shuffleNext()
+                                                MiadWidgetProvider.updateAllWidgets(context)
+                                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                            }
+                                        )
+                                        NavPill(
+                                            icon = Icons.Rounded.Share,
+                                            label = if (isArabic) "مشاركة بطاقة" else "Share Card",
+                                            bg = cardBg,
+                                            border = cardBorder,
+                                            tint = primaryText,
+                                            onClick = {
+                                                PosterCardExporter.shareDhikrPosterCard(context, config, currentDhikr)
+                                            }
                                         )
                                     }
-                                    .padding(horizontal = 9.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Rounded.Share, contentDescription = null, tint = primaryText, modifier = Modifier.size(12.dp))
-                                Text(
-                                    text = if (isArabic) "ملخّص" else "Card",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = primaryText
-                                )
+                                }
                             }
-                        }
-                    }
 
-                    // 3 rows x 10 columns recessed dark-glass intensity squares
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        for (rowIdx in 0 until 3) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            // 2. Offline Daily Quran Ayah + Tafsir (clean card; alerts live in 🔔 dialog)
+                            MiadGlassCard(
+                                isLight = palette.isLight,
+                                cornerRadius = 22.dp,
+                                contentPaddingHorizontal = 20.dp,
+                                contentPaddingVertical = 18.dp
                             ) {
-                                for (colIdx in 0 until 10) {
-                                    val idx = rowIdx * 10 + colIdx
-                                    val day = heatmapDays.getOrNull(idx)
-                                    val level = day?.level ?: 0
-                                    val isToday = idx == 29
-                                    val isSelected = selectedHeatmapIdx == idx
-                                    val cellColor = when (level) {
-                                        0 -> emptyCellBg
-                                        1 -> accent.copy(alpha = 0.34f)
-                                        2 -> accent.copy(alpha = 0.68f)
-                                        else -> accent
-                                    }
-                                    val cellBorder = when {
-                                        isSelected -> primaryText
-                                        isToday -> accent.copy(alpha = 0.85f)
-                                        level > 0 -> accent.copy(alpha = 0.45f)
-                                        else -> emptyCellBorder
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(22.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(cellColor)
-                                            .border(
-                                                width = if (isSelected || isToday) 1.4.dp else 0.75.dp,
-                                                color = cellBorder,
-                                                shape = RoundedCornerShape(6.dp)
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Spacer(modifier = Modifier.size(40.dp))
+                                        Text(
+                                            text = if (isArabic) "آيَةُ الْيَوْمِ وَتَدَبُّرُهَا" else "AYAH OF THE DAY & TAFSIR",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = secondaryText,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (ayahNotifCount > 0) accent.copy(alpha = 0.18f)
+                                                    else cardBg
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (ayahNotifCount > 0) accent.copy(alpha = 0.50f) else cardBorder,
+                                                    CircleShape
+                                                )
+                                                .miadPressable { showAyahAlertDialog = true },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Notifications,
+                                                contentDescription = if (isArabic) "إشعارات آية اليوم" else "Ayah Notification Alerts",
+                                                tint = if (ayahNotifCount > 0) accent else primaryText,
+                                                modifier = Modifier.size(18.dp)
                                             )
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                selectedHeatmapIdx = if (isSelected) null else idx
-                                            }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Bottom row: Tap-a-day tooltip OR compact intensity legend
-                    val pickedDay = selectedHeatmapIdx?.let { heatmapDays.getOrNull(it) }
-                    if (pickedDay != null) {
-                        val dayLabel = when (pickedDay.daysAgo) {
-                            0 -> if (isArabic) "اليوم" else "Today"
-                            1 -> if (isArabic) "أمس" else "Yesterday"
-                            else -> {
-                                val n = CountdownCalculator.applyNumeralStyle(pickedDay.daysAgo.toString(), config.numeralStyle)
-                                if (isArabic) "منذ $n أيام" else "$n days ago"
-                            }
-                        }
-                        val tags = buildList {
-                            if (pickedDay.morningDone) add(if (isArabic) "الصباح ✓" else "Morning ✓")
-                            if (pickedDay.eveningDone) add(if (isArabic) "المساء ✓" else "Evening ✓")
-                            if (pickedDay.tasbihDone) add(if (isArabic) "تسبيح ✓" else "Tasbih ✓")
-                        }
-                        val detail = if (tags.isEmpty()) {
-                            if (isArabic) "لا يوجد نشاط مسجّل" else "No activity recorded"
-                        } else {
-                            tags.joinToString(" · ")
-                        }
-                        Text(
-                            text = "$dayLabel — $detail",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accent
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isArabic) "اضغط على أي يوم للتفاصيل" else "Tap any day for details",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = secondaryText
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = if (isArabic) "أقل" else "Less",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = secondaryText
-                                )
-                                listOf(emptyCellBg, accent.copy(alpha = 0.34f), accent.copy(alpha = 0.68f), accent).forEach { c ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(c)
-                                            .border(0.5.dp, emptyCellBorder, RoundedCornerShape(3.dp))
-                                    )
-                                }
-                                Text(
-                                    text = if (isArabic) "أكثر" else "More",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = secondaryText
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 3. Category Filter Pills (syncs all 3 Dhikr widgets!)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DhikrCategory.entries.forEach { cat ->
-                        val selected = cat == selectedCategory
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(if (selected) accent.copy(alpha = 0.25f) else cardBg)
-                                .border(1.dp, if (selected) accent else cardBorder, RoundedCornerShape(100.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedCategory = cat
-                                    repo.saveCategory(cat)
-                                    MiadWidgetProvider.updateAllWidgets(context)
-                                    app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                                    app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = if (isArabic) cat.labelAr else cat.labelEn,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) primaryText else secondaryText
-                            )
-                        }
-                    }
-                }
-
-                // 4. Add Personal Dhikr / Du'aa Form
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = if (isArabic) "أضف ذكراً أو دعاءً خاصاً بك (يندمج مع التدوير)" else "Add your own Du'aa / Dhikr",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = secondaryText
-                    )
-                    OutlinedTextField(
-                        value = newDhikrText,
-                        onValueChange = { newDhikrText = it },
-                        label = { Text(if (isArabic) "اكتب الذكر أو الدعاء..." else "Write Du'aa or Dhikr...") },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accent,
-                            unfocusedBorderColor = cardBorder,
-                            focusedLabelColor = accent,
-                            unfocusedLabelColor = secondaryText,
-                            focusedTextColor = primaryText,
-                            unfocusedTextColor = primaryText,
-                            cursorColor = accent
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = newDhikrSource,
-                            onValueChange = { newDhikrSource = it },
-                            label = { Text(if (isArabic) "المصدر (اختياري)" else "Source (optional)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = accent,
-                                unfocusedBorderColor = cardBorder,
-                                focusedLabelColor = accent,
-                                unfocusedLabelColor = secondaryText,
-                                focusedTextColor = primaryText,
-                                unfocusedTextColor = primaryText,
-                                cursorColor = accent
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(accent)
-                                .clickable {
-                                    if (newDhikrText.isNotBlank()) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        repo.addCustomDhikr(newDhikrText, newDhikrSource)
-                                        newDhikrText = ""
-                                        newDhikrSource = ""
-                                        customListVersion += 1
-                                        MiadWidgetProvider.updateAllWidgets(context)
-                                        app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                                        app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                        }
                                     }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Add", tint = Color(0xFF09090B), modifier = Modifier.size(22.dp))
-                        }
-                    }
-                }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = "﴿ ${currentAyah.textAr} ﴾",
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontSize = 20.sp,
+                                            lineHeight = 35.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = primaryText,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = currentAyah.reference(isArabic),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = accent,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = currentAyah.tafsir(isArabic),
+                                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                                        color = secondaryText,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        NavPill(
+                                            icon = Icons.Rounded.Shuffle,
+                                            label = if (isArabic) "آية أخرى" else "Another Ayah",
+                                            bg = accent.copy(alpha = 0.22f),
+                                            border = accent.copy(alpha = 0.55f),
+                                            tint = primaryText,
+                                            onClick = {
+                                                ayahRepo.shuffleNext()
+                                                ayahTick++
+                                            }
+                                        )
+                                        NavPill(
+                                            icon = Icons.Rounded.Share,
+                                            label = if (isArabic) "مشاركة آية" else "Share Ayah",
+                                            bg = cardBg,
+                                            border = cardBorder,
+                                            tint = primaryText,
+                                            onClick = {
+                                                PosterCardExporter.shareAyahPosterCard(context, config, currentAyah)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
 
-                // 5. Curated & Personal Adhkar List (with helpful empty state for Personal)
-                if (listItems.isEmpty() && selectedCategory == DhikrCategory.CUSTOM) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(cardBg)
-                            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
-                            .padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = if (isArabic) "لا توجد أذكار خاصة بعد" else "No personal Adhkar yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = primaryText
-                        )
-                        Text(
-                            text = if (isArabic) "اكتب دعاءك أو ذكرك المفضل في الحقل أعلاه ليظهر هنا وعلى الويدجت" else "Write your favorite Du'aa above to see it here and on your widgets",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = secondaryText,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listItems.forEach { item ->
-                            DhikrListRow(
-                                item = item,
-                                isArabic = isArabic,
+                            // 3. Calm Digital Tasbih Counter (with AnimatedNumberText & AmbientBreathingAura)
+                            val targetSweep = if (tasbihCount > 0 && tasbihCount % 33 == 0) 360f else 360f * ((tasbihCount % 33) / 33f)
+                            val animatedSweep by animateFloatAsState(
+                                targetValue = targetSweep,
+                                label = "tasbih_sweep"
+                            )
+                            val is100thPrompt = tasbihCount % 100 == 99
+                            val isCycleComplete = tasbihCount > 0 && !is100thPrompt && (tasbihCount % 100 == 0 || tasbihCount % 33 == 0)
+                            val tasbihTopEdge = if (isCycleComplete || is100thPrompt) accent.copy(alpha = 0.65f) else specularTop
+                            val tasbihBottomEdge = if (isCycleComplete || is100thPrompt) accent.copy(alpha = 0.25f) else specularBottom
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .miadPressable(
+                                        scaleDown = 0.985f,
+                                        hapticType = null
+                                    ) {
+                                        val nextCount = tasbihCount + 1
+                                        tasbihCount = nextCount
+                                        repo.saveTasbihCount(nextCount)
+                                        structuredRepo.recordTasbihActivity()
+                                        heatmapVersion++
+                                        onActivityUpdated()
+                                        val cycleDone = nextCount % 33 == 0 || nextCount % 100 == 0
+                                        app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, cycleDone)
+                                        if (cycleDone) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        } else {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                    }
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(cardBg)
+                                    .border(
+                                        1.dp,
+                                        Brush.verticalGradient(listOf(tasbihTopEdge, tasbihBottomEdge)),
+                                        RoundedCornerShape(22.dp)
+                                    )
+                                    .padding(18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    val tasbihPhase = when (tasbihCount % 100) {
+                                        in 0..32 -> if (isArabic) "سُبْحَانَ اللَّهِ" else "SubhanAllah"
+                                        in 33..65 -> if (isArabic) "الْحَمْدُ لِلَّهِ" else "Alhamdulillah"
+                                        in 66..98 -> if (isArabic) "اللَّهُ أَكْبَرُ" else "Allahu Akbar"
+                                        else -> if (isArabic) "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ" else "La ilaha illallah (100th)"
+                                    }
+                                    Text(
+                                        text = when {
+                                            is100thPrompt -> tasbihPhase
+                                            tasbihCount > 0 && tasbihCount % 100 == 0 ->
+                                                if (isArabic) "تقبّل الله · أتممت المئة ✓" else "100 Complete ✓"
+                                            isCycleComplete ->
+                                                if (isArabic) "تقبّل الله · اكتملت الدورة ✓" else "Cycle Complete ✓"
+                                            else -> tasbihPhase
+                                        },
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = accent
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = if (isArabic) "المسبحة الهادئة · اضغط في أي مكان للتسبيح" else "Calm Tasbih · Tap anywhere to count",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = secondaryText
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .heightIn(min = 38.dp)
+                                                .clip(RoundedCornerShape(100.dp))
+                                                .background(cardBg)
+                                                .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                                                .miadPressable {
+                                                    if (tasbihCount > 33) {
+                                                        confirmResetTasbih = true
+                                                    } else {
+                                                        tasbihCount = 0
+                                                        repo.saveTasbihCount(0)
+                                                        app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                                    }
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = secondaryText, modifier = Modifier.size(14.dp))
+                                            Text(
+                                                text = if (isArabic) "تصفير" else "Reset",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = secondaryText
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .heightIn(min = 38.dp)
+                                                .clip(RoundedCornerShape(100.dp))
+                                                .background(accent.copy(alpha = 0.16f))
+                                                .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(100.dp))
+                                                .miadPressable { tasbihFocusOpen = true }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.OpenInFull, contentDescription = "Focus Tasbih", tint = accent, modifier = Modifier.size(14.dp))
+                                            Text(
+                                                text = if (isArabic) "تركيز" else "Focus",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = accent
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Animated circular 33-cycle progress ring with AmbientBreathingAura & AnimatedNumberText
+                                Box(
+                                    modifier = Modifier.size(88.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AmbientBreathingAura(
+                                        color = accent,
+                                        modifier = Modifier.size(88.dp),
+                                        minAlpha = if (isCycleComplete || is100thPrompt) 0.16f else 0.08f,
+                                        maxAlpha = if (isCycleComplete || is100thPrompt) 0.34f else 0.22f
+                                    )
+                                    Canvas(modifier = Modifier.size(76.dp)) {
+                                        drawArc(
+                                            color = cardBorder,
+                                            startAngle = 0f,
+                                            sweepAngle = 360f,
+                                            useCenter = false,
+                                            style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                        drawArc(
+                                            color = accent,
+                                            startAngle = -90f,
+                                            sweepAngle = animatedSweep,
+                                            useCenter = false,
+                                            style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                    }
+                                    AnimatedNumberText(
+                                        text = CountdownCalculator.applyNumeralStyle(tasbihCount.toString(), config.numeralStyle),
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontSize = 23.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = primaryText,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+
+                            // 4. Modern Dark-Glass 30-Day Consistency Heatmap (سجل الاستمرارية)
+                            val heatmapDays = remember(heatmapVersion) { structuredRepo.readLast30DaysDetailed() }
+                            val activeDaysCount = heatmapDays.count { it.level > 0 }
+                            val activeDaysStr = CountdownCalculator.applyNumeralStyle(activeDaysCount.toString(), config.numeralStyle)
+                            val thirtyStr = CountdownCalculator.applyNumeralStyle("30", config.numeralStyle)
+                            val emptyCellBg = if (palette.isLight) Color.Black.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.055f)
+                            val emptyCellBorder = if (palette.isLight) Color.Black.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.09f)
+
+                            MiadGlassCard(
+                                isLight = palette.isLight,
+                                cornerRadius = 22.dp,
+                                contentPaddingHorizontal = 18.dp,
+                                contentPaddingVertical = 18.dp
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "سجل الاستمرارية · آخر $thirtyStr يوماً" else "30-Day Consistency",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = primaryText,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(100.dp))
+                                                    .background(accent.copy(alpha = 0.14f))
+                                                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(100.dp))
+                                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isArabic) "$activeDaysStr / $thirtyStr" else "$activeDaysStr/$thirtyStr",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = accent
+                                                )
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .heightIn(min = 36.dp)
+                                                    .clip(RoundedCornerShape(100.dp))
+                                                    .background(cardBg)
+                                                    .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                                                    .miadPressable {
+                                                        PosterCardExporter.shareMonthlyReflectionCard(
+                                                            context = context,
+                                                            config = config,
+                                                            activeDays30 = activeDaysCount,
+                                                            streakDays = structuredRepo.readStreak(),
+                                                            tasbihTotal = tasbihCount
+                                                        )
+                                                    }
+                                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.Share, contentDescription = null, tint = primaryText, modifier = Modifier.size(13.dp))
+                                                Text(
+                                                    text = if (isArabic) "ملخّص" else "Card",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = primaryText
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // 3 rows x 10 columns recessed dark-glass intensity squares
+                                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        for (rowIdx in 0 until 3) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                            ) {
+                                                for (colIdx in 0 until 10) {
+                                                    val idx = rowIdx * 10 + colIdx
+                                                    val day = heatmapDays.getOrNull(idx)
+                                                    val level = day?.level ?: 0
+                                                    val isToday = idx == 29
+                                                    val isSelected = selectedHeatmapIdx == idx
+                                                    val cellColor = when (level) {
+                                                        0 -> emptyCellBg
+                                                        1 -> accent.copy(alpha = 0.34f)
+                                                        2 -> accent.copy(alpha = 0.68f)
+                                                        else -> accent
+                                                    }
+                                                    val cellBorder = when {
+                                                        isSelected -> primaryText
+                                                        isToday -> accent.copy(alpha = 0.85f)
+                                                        level > 0 -> accent.copy(alpha = 0.45f)
+                                                        else -> emptyCellBorder
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(22.dp)
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .background(cellColor)
+                                                            .border(
+                                                                width = if (isSelected || isToday) 1.4.dp else 0.75.dp,
+                                                                color = cellBorder,
+                                                                shape = RoundedCornerShape(6.dp)
+                                                            )
+                                                            .miadPressable(scaleDown = 0.92f) {
+                                                                selectedHeatmapIdx = if (isSelected) null else idx
+                                                            }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Bottom row: Tap-a-day tooltip OR compact intensity legend
+                                    val pickedDay = selectedHeatmapIdx?.let { heatmapDays.getOrNull(it) }
+                                    if (pickedDay != null) {
+                                        val dayLabel = when (pickedDay.daysAgo) {
+                                            0 -> if (isArabic) "اليوم" else "Today"
+                                            1 -> if (isArabic) "أمس" else "Yesterday"
+                                            else -> {
+                                                val n = CountdownCalculator.applyNumeralStyle(pickedDay.daysAgo.toString(), config.numeralStyle)
+                                                if (isArabic) "منذ $n أيام" else "$n days ago"
+                                            }
+                                        }
+                                        val tags = buildList {
+                                            if (pickedDay.morningDone) add(if (isArabic) "الصباح ✓" else "Morning ✓")
+                                            if (pickedDay.eveningDone) add(if (isArabic) "المساء ✓" else "Evening ✓")
+                                            if (pickedDay.tasbihDone) add(if (isArabic) "تسبيح ✓" else "Tasbih ✓")
+                                        }
+                                        val detail = if (tags.isEmpty()) {
+                                            if (isArabic) "لا يوجد نشاط مسجّل" else "No activity recorded"
+                                        } else {
+                                            tags.joinToString(" · ")
+                                        }
+                                        Text(
+                                            text = "$dayLabel — $detail",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = accent
+                                        )
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (isArabic) "اضغط على أي يوم للتفاصيل" else "Tap any day for details",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = secondaryText
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isArabic) "أقل" else "Less",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = secondaryText
+                                                )
+                                                listOf(emptyCellBg, accent.copy(alpha = 0.34f), accent.copy(alpha = 0.68f), accent).forEach { c ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(10.dp)
+                                                            .clip(RoundedCornerShape(3.dp))
+                                                            .background(c)
+                                                            .border(0.5.dp, emptyCellBorder, RoundedCornerShape(3.dp))
+                                                    )
+                                                }
+                                                Text(
+                                                    text = if (isArabic) "أكثر" else "More",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = secondaryText
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        1 -> {
+                            StructuredAdhkarView(
+                                config = config,
                                 primaryText = primaryText,
                                 secondaryText = secondaryText,
                                 accent = accent,
                                 cardBg = cardBg,
                                 cardBorder = cardBorder,
-                                onShare = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    PosterCardExporter.shareDhikrPosterCard(context, config, item)
-                                },
-                                onDelete = if (item.isCustom) {
-                                    {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        pendingDeleteItem = item
-                                    }
-                                } else null
+                                autoOpenFocusReader = focusReaderRequestId > 0,
+                                requestedPeriod = if (effectiveAfterPrayerReq > 0) app.miad.countdown.data.AdhkarPeriod.AFTER_PRAYER else null,
+                                periodRequestId = effectiveAfterPrayerReq
                             )
                         }
+
+                        else -> {
+                            // Tab 2: Library — Category Filter Pills + Add Custom Dhikr + Curated & Personal List
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DhikrCategory.entries.forEach { cat ->
+                                    val selected = cat == selectedCategory
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 38.dp)
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(if (selected) accent.copy(alpha = 0.25f) else cardBg)
+                                            .border(1.dp, if (selected) accent else cardBorder, RoundedCornerShape(100.dp))
+                                            .miadPressable {
+                                                selectedCategory = cat
+                                                repo.saveCategory(cat)
+                                                MiadWidgetProvider.updateAllWidgets(context)
+                                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) cat.labelAr else cat.labelEn,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) primaryText else secondaryText
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Add Personal Dhikr / Du'aa Form
+                            MiadGlassCard(
+                                isLight = palette.isLight,
+                                cornerRadius = 22.dp,
+                                contentPaddingHorizontal = 16.dp,
+                                contentPaddingVertical = 16.dp
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = if (isArabic) "أضف ذكراً أو دعاءً خاصاً بك (يندمج مع التدوير)" else "Add your own Du'aa / Dhikr",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = secondaryText
+                                    )
+                                    OutlinedTextField(
+                                        value = newDhikrText,
+                                        onValueChange = { newDhikrText = it },
+                                        label = { Text(if (isArabic) "اكتب الذكر أو الدعاء..." else "Write Du'aa or Dhikr...") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = accent,
+                                            unfocusedBorderColor = cardBorder,
+                                            focusedLabelColor = accent,
+                                            unfocusedLabelColor = secondaryText,
+                                            focusedTextColor = primaryText,
+                                            unfocusedTextColor = primaryText,
+                                            cursorColor = accent
+                                        ),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = newDhikrSource,
+                                            onValueChange = { newDhikrSource = it },
+                                            label = { Text(if (isArabic) "المصدر (اختياري)" else "Source (optional)") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = accent,
+                                                unfocusedBorderColor = cardBorder,
+                                                focusedLabelColor = accent,
+                                                unfocusedLabelColor = secondaryText,
+                                                focusedTextColor = primaryText,
+                                                unfocusedTextColor = primaryText,
+                                                cursorColor = accent
+                                            ),
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(50.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(accent)
+                                                .miadPressable {
+                                                    if (newDhikrText.isNotBlank()) {
+                                                        repo.addCustomDhikr(newDhikrText, newDhikrSource)
+                                                        newDhikrText = ""
+                                                        newDhikrSource = ""
+                                                        customListVersion += 1
+                                                        MiadWidgetProvider.updateAllWidgets(context)
+                                                        app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                                                        app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                                    }
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = "Add", tint = Color(0xFF09090B), modifier = Modifier.size(22.dp))
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Curated & Personal Adhkar List
+                            if (listItems.isEmpty() && selectedCategory == DhikrCategory.CUSTOM) {
+                                MiadGlassCard(
+                                    isLight = palette.isLight,
+                                    cornerRadius = 22.dp,
+                                    contentPaddingHorizontal = 22.dp,
+                                    contentPaddingVertical = 22.dp
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "لا توجد أذكار خاصة بعد" else "No personal Adhkar yet",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = primaryText
+                                        )
+                                        Text(
+                                            text = if (isArabic) "اكتب دعاءك أو ذكرك المفضل في الحقل أعلاه ليظهر هنا وعلى الويدجت" else "Write your favorite Du'aa above to see it here and on your widgets",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = secondaryText,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    listItems.forEach { item ->
+                                        DhikrListRow(
+                                            item = item,
+                                            isLight = palette.isLight,
+                                            isArabic = isArabic,
+                                            primaryText = primaryText,
+                                            secondaryText = secondaryText,
+                                            accent = accent,
+                                            cardBg = cardBg,
+                                            cardBorder = cardBorder,
+                                            onShare = {
+                                                PosterCardExporter.shareDhikrPosterCard(context, config, item)
+                                            },
+                                            onDelete = if (item.isCustom) {
+                                                { pendingDeleteItem = item }
+                                            } else null
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                }
 
-                if (confirmResetTasbih) {
-                    MiadConfirmDialog(
-                        title = if (isArabic) "تصفير المسبحة؟" else "Reset Tasbih?",
-                        message = if (isArabic) "سيتم تصفير العداد الحالي ($tasbihCount)."
-                        else "This will reset your current count ($tasbihCount) to zero.",
-                        confirmLabel = if (isArabic) "تصفير" else "Reset",
-                        cancelLabel = if (isArabic) "إلغاء" else "Cancel",
-                        isArabic = isArabic,
-                        isDestructive = true,
-                        onConfirm = {
-                            confirmResetTasbih = false
-                            tasbihCount = 0
-                            repo.saveTasbihCount(0)
-                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                        },
-                        onDismiss = { confirmResetTasbih = false }
-                    )
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
-
-                val toDelete = pendingDeleteItem
-                if (toDelete != null) {
-                    MiadConfirmDialog(
-                        title = if (isArabic) "حذف الذكر؟" else "Delete Dhikr?",
-                        message = toDelete.text(isArabic),
-                        confirmLabel = if (isArabic) "حذف" else "Delete",
-                        cancelLabel = if (isArabic) "إلغاء" else "Cancel",
-                        isArabic = isArabic,
-                        isDestructive = true,
-                        onConfirm = {
-                            pendingDeleteItem = null
-                            repo.removeCustomDhikr(toDelete.id)
-                            customListVersion += 1
-                            MiadWidgetProvider.updateAllWidgets(context)
-                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                            app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                        },
-                        onDismiss = { pendingDeleteItem = null }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+
+    // Ayah Notification Frequency Alert Dialog (MiadStudioDialog)
+    if (showAyahAlertDialog) {
+        val scheduleSubtitle = app.miad.countdown.widget.CompanionAlertScheduler.formatAyahScheduleLabel(
+            ayahNotifCount, isArabic, config.numeralStyle
+        )
+        MiadStudioDialog(
+            title = if (isArabic) "إشعارات آية اليوم" else "Daily Ayah Alerts",
+            subtitle = scheduleSubtitle,
+            isArabic = isArabic,
+            accent = accent,
+            onDismiss = { showAyahAlertDialog = false },
+            footer = {
+                MiadStudioPrimaryButton(
+                    label = if (isArabic) "تم" else "Done",
+                    onClick = { showAyahAlertDialog = false },
+                    accent = accent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        ) {
+            MiadStudioSectionLabel(
+                text = if (isArabic) "عدد الإشعارات العشوائية يومياً" else "Daily Random Ayah Frequency"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(0, 1, 2, 3, 5).forEach { freq ->
+                    val label = if (freq == 0) {
+                        if (isArabic) "إيقاف" else "Off"
+                    } else {
+                        val fStr = CountdownCalculator.applyNumeralStyle(freq.toString(), config.numeralStyle)
+                        if (isArabic) "$fStr×" else "${fStr}x"
+                    }
+                    MiadStudioPill(
+                        label = label,
+                        selected = ayahNotifCount == freq,
+                        accent = accent,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            ayahNotifCount = freq
+                            ayahRepo.saveDailyNotificationCount(freq)
+                            onAyahNotifCountChanged(freq)
+                            if (freq > 0 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context,
+                                    android.Manifest.permission.POST_NOTIFICATIONS
+                                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                if (!granted) {
+                                    notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
+                            app.miad.countdown.widget.CompanionAlertScheduler.rescheduleAll(context)
+                        }
+                    )
+                }
+            }
+
+            MiadStudioSecondaryButton(
+                label = if (isArabic) "تجربة إشعار الآية ▶" else "Test Ayah Notification ▶",
+                accent = accent,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    val hasPerm = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+                        androidx.core.content.ContextCompat.checkSelfPermission(
+                            context,
+                            android.Manifest.permission.POST_NOTIFICATIONS
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (!hasPerm && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        val sent = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestAyahNotification(context)
+                        android.widget.Toast.makeText(
+                            context,
+                            if (sent) {
+                                if (isArabic) "تم إرسال إشعار تجريبي ✓" else "Test notification sent ✓"
+                            } else {
+                                if (isArabic) "الإشعارات معطّلة من إعدادات الهاتف" else "Notifications blocked in Settings"
+                            },
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            )
+        }
+    }
+
+    if (tasbihFocusOpen) {
+        TasbihFocusDialog(
+            count = tasbihCount,
+            config = config,
+            accent = accent,
+            onIncrement = { targetGoal ->
+                val nextCount = tasbihCount + 1
+                tasbihCount = nextCount
+                repo.saveTasbihCount(nextCount)
+                structuredRepo.recordTasbihActivity()
+                heatmapVersion++
+                onActivityUpdated()
+                val cycleDone = if (targetGoal > 0) (nextCount % targetGoal == 0) else (nextCount % 33 == 0 || nextCount % 100 == 0)
+                app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, cycleDone)
+                if (cycleDone) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                } else {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+            },
+            onUndo = {
+                if (tasbihCount > 0) {
+                    val nextCount = (tasbihCount - 1).coerceAtLeast(0)
+                    tasbihCount = nextCount
+                    repo.saveTasbihCount(nextCount)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                }
+            },
+            onReset = {
+                if (tasbihCount > 33) {
+                    confirmResetTasbih = true
+                } else {
+                    tasbihCount = 0
+                    repo.saveTasbihCount(0)
+                    app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                }
+            },
+            onDismiss = { tasbihFocusOpen = false }
+        )
+    }
+
+    if (confirmResetTasbih) {
+        MiadConfirmDialog(
+            title = if (isArabic) "تصفير المسبحة؟" else "Reset Tasbih?",
+            message = if (isArabic) "سيتم تصفير العداد الحالي ($tasbihCount)."
+            else "This will reset your current count ($tasbihCount) to zero.",
+            confirmLabel = if (isArabic) "تصفير" else "Reset",
+            cancelLabel = if (isArabic) "إلغاء" else "Cancel",
+            isArabic = isArabic,
+            isDestructive = true,
+            onConfirm = {
+                confirmResetTasbih = false
+                tasbihCount = 0
+                repo.saveTasbihCount(0)
+                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+            },
+            onDismiss = { confirmResetTasbih = false }
+        )
+    }
+
+    val toDelete = pendingDeleteItem
+    if (toDelete != null) {
+        MiadConfirmDialog(
+            title = if (isArabic) "حذف الذكر؟" else "Delete Dhikr?",
+            message = toDelete.text(isArabic),
+            confirmLabel = if (isArabic) "حذف" else "Delete",
+            cancelLabel = if (isArabic) "إلغاء" else "Cancel",
+            isArabic = isArabic,
+            isDestructive = true,
+            onConfirm = {
+                pendingDeleteItem = null
+                repo.removeCustomDhikr(toDelete.id)
+                customListVersion += 1
+                MiadWidgetProvider.updateAllWidgets(context)
+                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+            },
+            onDismiss = { pendingDeleteItem = null }
+        )
     }
 }
 
 @Composable
 private fun DhikrListRow(
     item: DhikrItem,
+    isLight: Boolean,
     isArabic: Boolean,
     primaryText: Color,
     secondaryText: Color,
@@ -1175,53 +1303,71 @@ private fun DhikrListRow(
     onShare: () -> Unit,
     onDelete: (() -> Unit)?
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(cardBg)
-            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    MiadGlassCard(
+        isLight = isLight,
+        cornerRadius = 22.dp,
+        contentPaddingHorizontal = 18.dp,
+        contentPaddingVertical = 16.dp
     ) {
-        Text(
-            text = item.text(isArabic),
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 16.sp,
-                lineHeight = 28.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            color = primaryText
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = item.source(isArabic),
-                style = MaterialTheme.typography.labelMedium,
-                color = accent,
-                modifier = Modifier.weight(1f)
+                text = item.text(isArabic),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 16.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = primaryText
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.Share,
-                    contentDescription = "Share",
-                    tint = secondaryText,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clickable(onClick = onShare)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = item.source(isArabic),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
+                    modifier = Modifier.weight(1f)
                 )
-                if (onDelete != null) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Delete",
-                        tint = secondaryText,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         modifier = Modifier
-                            .size(18.dp)
-                            .clickable(onClick = onDelete)
-                    )
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, CircleShape)
+                            .miadPressable(onClick = onShare),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = if (isArabic) "مشاركة" else "Share",
+                            tint = primaryText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (onDelete != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MiadStudioDanger.copy(alpha = 0.14f))
+                                .border(1.dp, MiadStudioDanger.copy(alpha = 0.35f), CircleShape)
+                                .miadPressable(onClick = onDelete),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = if (isArabic) "حذف" else "Delete",
+                                tint = MiadStudioDanger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1239,15 +1385,16 @@ private fun NavPill(
 ) {
     Row(
         modifier = Modifier
+            .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(100.dp))
             .background(bg)
             .border(1.dp, border, RoundedCornerShape(100.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .miadPressable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
         Text(text = label, style = MaterialTheme.typography.labelLarge, color = tint)
     }
 }
@@ -1282,7 +1429,7 @@ private fun TasbihFocusDialog(
     } else {
         if (count > 0 && count % targetGoal == 0) 360f else 360f * ((count % targetGoal).toFloat() / targetGoal.toFloat())
     }
-    val animatedSweep by androidx.compose.animation.core.animateFloatAsState(
+    val animatedSweep by animateFloatAsState(
         targetValue = progressSweep,
         label = "tasbih_focus_sweep"
     )
@@ -1336,17 +1483,18 @@ private fun TasbihFocusDialog(
                 }
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.10f))
-                        .clickable(onClick = onDismiss),
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .miadPressable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
 
-            // Center: Phrase + Giant Calm Progress Ring
+            // Center: Phrase + Giant Calm Progress Ring with AmbientBreathingAura & AnimatedNumberText
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1365,10 +1513,16 @@ private fun TasbihFocusDialog(
                 )
 
                 Box(
-                    modifier = Modifier.size(224.dp),
+                    modifier = Modifier.size(248.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
+                    AmbientBreathingAura(
+                        color = accent,
+                        modifier = Modifier.size(248.dp),
+                        minAlpha = 0.10f,
+                        maxAlpha = 0.26f
+                    )
+                    Canvas(modifier = Modifier.size(224.dp)) {
                         drawArc(
                             color = Color.White.copy(alpha = 0.10f),
                             startAngle = 0f,
@@ -1385,13 +1539,14 @@ private fun TasbihFocusDialog(
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
+                        AnimatedNumberText(
                             text = CountdownCalculator.applyNumeralStyle(count.toString(), config.numeralStyle),
                             style = MaterialTheme.typography.displayMedium.copy(
                                 fontSize = 54.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = Color.White
+                            color = Color.White,
+                            textAlign = TextAlign.Center
                         )
                         if (targetGoal > 0) {
                             val inCycle = if (count > 0 && count % targetGoal == 0) targetGoal else (count % targetGoal)
@@ -1421,11 +1576,13 @@ private fun TasbihFocusDialog(
                         val label = if (preset == 0) "∞" else CountdownCalculator.applyNumeralStyle(preset.toString(), config.numeralStyle)
                         Box(
                             modifier = Modifier
+                                .heightIn(min = 40.dp)
                                 .clip(RoundedCornerShape(100.dp))
                                 .background(if (active) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.06f))
                                 .border(1.dp, if (active) accent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(100.dp))
-                                .clickable { targetGoal = preset }
-                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                                .miadPressable { targetGoal = preset }
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = label,
@@ -1455,11 +1612,13 @@ private fun TasbihFocusDialog(
                         val active = idx == selectedPhraseIdx
                         Box(
                             modifier = Modifier
+                                .heightIn(min = 40.dp)
                                 .clip(RoundedCornerShape(100.dp))
                                 .background(if (active) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
                                 .border(1.dp, if (active) accent else Color.White.copy(alpha = 0.12f), RoundedCornerShape(100.dp))
-                                .clickable { selectedPhraseIdx = idx }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .miadPressable { selectedPhraseIdx = idx }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = phrase,
@@ -1479,11 +1638,12 @@ private fun TasbihFocusDialog(
                 ) {
                     Row(
                         modifier = Modifier
+                            .heightIn(min = 42.dp)
                             .clip(RoundedCornerShape(100.dp))
                             .background(Color.White.copy(alpha = 0.08f))
                             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(100.dp))
-                            .clickable(enabled = count > 0, onClick = onUndo)
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                            .miadPressable(enabled = count > 0, onClick = onUndo)
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -1502,11 +1662,12 @@ private fun TasbihFocusDialog(
 
                     Row(
                         modifier = Modifier
+                            .heightIn(min = 42.dp)
                             .clip(RoundedCornerShape(100.dp))
                             .background(Color.White.copy(alpha = 0.08f))
                             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(100.dp))
-                            .clickable(onClick = onReset)
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                            .miadPressable(onClick = onReset)
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
