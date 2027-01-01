@@ -223,17 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• استوديو بطاقات المشاركة الكامل: توحيد خط IBM Plex Sans Arabic مع واجهة بـ ٤ تبويبات (الخلفية · النص · الإطار · العناصر) وحفظ تلقائي لآخر إعداداتك مع زر إعادة الضبط.",
-            "• خلفيات غنية ومتنوعة: ٧ ألوان تحريرية هادئة، ٤ تدرّجات فاخرة، ٨ لوحات فنية من ميعاد، أو اختيار صورة من معرض هاتفك مع تحكّم بالتعتيم والضبابية.",
-            "• تحكّم متقدّم بالخط والإطار: التبديل بين IBM Plex وخط أميري الكلاسيكي، الحجم والسماكة وتباعد الأسطر والمحاذاة، ٤ أنماط إطارات (بلا إطار · ناعم · قوس مزدوج · زخرفة فنية) واختيار لون الزخرفة.",
-            "• تحكّم بالعناصر وتصدير فوري: إظهار/إخفاء الشعار والعنوان والمصدر والتفسير والتاريخ الهجري، مع أزرار مشاركة وحفظ مباشر في المعرض (PNG) ونسخ النص."
+            "• تصميم موحّد لكل النوافذ والمفاتيح: ترقية جميع النوافذ المنبثقة (١٦ نافذة) وكل مفاتيح التبديل في التطبيق إلى لغة التصميم الذهبي والأوبسيديان بخط IBM Plex Sans Arabic.",
+            "• استوديو الإعدادات بـ ٣ تبويبات (المظهر · التنبيهات · التطبيق): تصفّح منظّم دون تمرير طويل، مع لوحة موحّدة لمراجعة وتجربة التذكيرات اليومية من مكان واحد.",
+            "• استوديو قارئ المصحف الموحّد: شريط سفلي أنيق بـ ٤ أزرار واضحة (التلاوة · الاستوديو · الحفظ · العلامات) مع نافذة استوديو بـ ٣ تبويبات (العرض · التلاوة · الحفظ) لاختيار الورق والقارئ والسرعة وحلقة الحفظ بضغطة واحدة."
         )
     } else {
         listOf(
-            "• Complete Share Card Studio: unified IBM Plex Sans Arabic UI with a clean 4-tab bar (Background · Text · Frame · Elements), auto-saved preferences, and 1-tap Reset.",
-            "• Rich Backdrops: 7 curated editorial palettes, 4 soft gradients, 8 bundled Miad scenic paintings, or pick a custom photo from your Gallery with live Dim & Blur sliders.",
-            "• Advanced Typography & Frames: switch between IBM Plex Sans Arabic and Classic Amiri font, customize size, weight, line spacing & alignment, 4 frame styles (None · Hairline · Double Arch · Artistic), and custom accent colors.",
-            "• Element Toggles & Actions: toggle Miad Logo, Eyebrow, Source Reference, Tafsir, and Hijri Date Stamp, plus direct Save to Gallery (PNG), Copy Text, and Share."
+            "• Unified Obsidian + Gold Design System: upgraded all 16 dialogs and every Switch/Slider across Miad to a cohesive IBM Plex Sans Arabic Studio look.",
+            "• 3-Tab Settings Studio (Appearance · Alerts · App): clean tabbed settings replacing long scrolling lists, including a unified Reminders & Instant Test panel.",
+            "• Mushaf Reader Studio: streamlined bottom bar with 4 labeled pills (Recite · Studio · Hifz · Marks) and a unified 3-tab Reader Studio sheet (Display · Recitation · Hifz)."
         )
     }
 

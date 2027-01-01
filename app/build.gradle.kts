@@ -12,8 +12,8 @@ android {
         applicationId = "app.miad.countdown"
         minSdk = 26
         targetSdk = 35
-        versionCode = 52
-        versionName = "33.0.0"
+        versionCode = 53
+        versionName = "34.0.0"
 
         vectorDrawables {
             useSupportLibrary = true

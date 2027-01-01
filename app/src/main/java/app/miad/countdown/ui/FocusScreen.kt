@@ -319,185 +319,165 @@ fun FocusScreen(
                 var eTargetMillis by remember(editTarget.id) { mutableLongStateOf(editTarget.targetEpochMillis) }
                 var eRecurrence by remember(editTarget.id) { mutableStateOf(editTarget.recurrence) }
                 val iconChoices = listOf("", "🌙", "✈️", "🎓", "💍", "💼", "🎯", "🎂", "🏆")
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { editingEvent = null },
-                    title = { Text(if (effectiveConfig.isArabic) "تعديل الموعد" else "Edit Event") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            androidx.compose.material3.OutlinedTextField(
-                                value = eTitle,
-                                onValueChange = { eTitle = it },
-                                label = { Text(if (effectiveConfig.isArabic) "اسم الموعد" else "Event title") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                MiadStudioDialog(
+                    title = if (effectiveConfig.isArabic) "تعديل الموعد" else "Edit Event",
+                    isArabic = effectiveConfig.isArabic,
+                    onDismiss = { editingEvent = null },
+                    footer = {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MiadStudioSecondaryButton(
+                                label = if (effectiveConfig.isArabic) "إلغاء" else "Cancel",
+                                onClick = { editingEvent = null },
+                                modifier = Modifier.weight(1f)
                             )
-                            androidx.compose.material3.OutlinedTextField(
-                                value = eNote,
-                                onValueChange = { eNote = it },
-                                label = { Text(if (effectiveConfig.isArabic) "ملاحظة (اختياري)" else "Note (optional)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                            MiadStudioPrimaryButton(
+                                label = if (effectiveConfig.isArabic) "حفظ" else "Save",
+                                enabled = eTitle.isNotBlank(),
+                                onClick = {
+                                    if (eTitle.isNotBlank()) {
+                                        eventsRepo.updateEvent(
+                                            editTarget.copy(
+                                                title = eTitle.trim(),
+                                                note = eNote.trim(),
+                                                icon = eIcon,
+                                                targetEpochMillis = eTargetMillis,
+                                                recurrence = eRecurrence
+                                            )
+                                        )
+                                        eventsVersion++
+                                        editingEvent = null
+                                        MiadWidgetProvider.updateAllWidgets(context)
+                                        app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                    }
+                                },
+                                modifier = Modifier.weight(1.25f)
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                iconChoices.forEach { ic ->
-                                    val sel = eIcon == ic
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(if (sel) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.07f))
-                                            .border(1.dp, if (sel) accent else Color.Transparent, CircleShape)
-                                            .clickable { eIcon = ic }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = if (ic.isEmpty()) (if (effectiveConfig.isArabic) "بلا" else "None") else ic,
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                    }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1.3f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.White.copy(alpha = 0.08f))
-                                        .clickable {
-                                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = eTargetMillis }
-                                            android.app.DatePickerDialog(
-                                                context,
-                                                { _, y, m, d ->
-                                                    cal.set(y, m, d)
-                                                    eTargetMillis = cal.timeInMillis
-                                                },
-                                                cal.get(java.util.Calendar.YEAR),
-                                                cal.get(java.util.Calendar.MONTH),
-                                                cal.get(java.util.Calendar.DAY_OF_MONTH)
-                                            ).show()
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        CountdownCalculator.formatDate(eTargetMillis, effectiveConfig.language, effectiveConfig.numeralStyle),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .weight(0.9f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.White.copy(alpha = 0.08f))
-                                        .clickable {
-                                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = eTargetMillis }
-                                            android.app.TimePickerDialog(
-                                                context,
-                                                { _, hh, mm ->
-                                                    cal.set(java.util.Calendar.HOUR_OF_DAY, hh)
-                                                    cal.set(java.util.Calendar.MINUTE, mm)
-                                                    cal.set(java.util.Calendar.SECOND, 0)
-                                                    eTargetMillis = cal.timeInMillis
-                                                },
-                                                cal.get(java.util.Calendar.HOUR_OF_DAY),
-                                                cal.get(java.util.Calendar.MINUTE),
-                                                false
-                                            ).show()
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = eTargetMillis }
-                                    val tLabel = String.format(java.util.Locale.US, "%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
-                                    Text(
-                                        CountdownCalculator.applyNumeralStyle(tLabel, effectiveConfig.numeralStyle),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                app.miad.countdown.data.EventRecurrence.entries.forEach { rec ->
-                                    val sel = eRecurrence == rec
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (sel) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.07f))
-                                            .border(1.dp, if (sel) accent else Color.Transparent, RoundedCornerShape(10.dp))
-                                            .clickable { eRecurrence = rec }
-                                            .padding(vertical = 7.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = if (effectiveConfig.isArabic) rec.labelAr else rec.labelEn,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium),
-                                            color = if (sel) accent else Color.Unspecified
-                                        )
-                                    }
-                                }
-                            }
-                            if (!editTarget.isPrimary) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0x22EF4444))
-                                        .clickable {
-                                            editingEvent = null
-                                            pendingDeleteEvent = editTarget
-                                        }
-                                        .padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        text = if (effectiveConfig.isArabic) "حذف هذا الموعد" else "Delete This Event",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color(0xFFF87171)
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        androidx.compose.material3.TextButton(onClick = {
-                            if (eTitle.isNotBlank()) {
-                                eventsRepo.updateEvent(
-                                    editTarget.copy(
-                                        title = eTitle.trim(),
-                                        note = eNote.trim(),
-                                        icon = eIcon,
-                                        targetEpochMillis = eTargetMillis,
-                                        recurrence = eRecurrence
-                                    )
-                                )
-                                eventsVersion++
-                                editingEvent = null
-                                MiadWidgetProvider.updateAllWidgets(context)
-                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                            }
-                        }) {
-                            Text(if (effectiveConfig.isArabic) "حفظ" else "Save")
-                        }
-                    },
-                    dismissButton = {
-                        androidx.compose.material3.TextButton(onClick = { editingEvent = null }) {
-                            Text(if (effectiveConfig.isArabic) "إلغاء" else "Cancel")
                         }
                     }
-                )
+                ) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = eTitle,
+                            onValueChange = { eTitle = it },
+                            label = { Text(if (effectiveConfig.isArabic) "اسم الموعد" else "Event title") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = eNote,
+                            onValueChange = { eNote = it },
+                            label = { Text(if (effectiveConfig.isArabic) "ملاحظة (اختياري)" else "Note (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            iconChoices.forEach { ic ->
+                                MiadStudioPill(
+                                    label = if (ic.isEmpty()) (if (effectiveConfig.isArabic) "بلا" else "None") else ic,
+                                    selected = eIcon == ic,
+                                    onClick = { eIcon = ic }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val cal = java.util.Calendar.getInstance().apply { timeInMillis = eTargetMillis }
+                                        android.app.DatePickerDialog(
+                                            context,
+                                            { _, y, m, d ->
+                                                cal.set(y, m, d)
+                                                eTargetMillis = cal.timeInMillis
+                                            },
+                                            cal.get(java.util.Calendar.YEAR),
+                                            cal.get(java.util.Calendar.MONTH),
+                                            cal.get(java.util.Calendar.DAY_OF_MONTH)
+                                        ).show()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    CountdownCalculator.formatDate(eTargetMillis, effectiveConfig.language, effectiveConfig.numeralStyle),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MiadStudioInk
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .weight(0.9f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val cal = java.util.Calendar.getInstance().apply { timeInMillis = eTargetMillis }
+                                        android.app.TimePickerDialog(
+                                            context,
+                                            { _, hh, mm ->
+                                                cal.set(java.util.Calendar.HOUR_OF_DAY, hh)
+                                                cal.set(java.util.Calendar.MINUTE, mm)
+                                                cal.set(java.util.Calendar.SECOND, 0)
+                                                eTargetMillis = cal.timeInMillis
+                                            },
+                                            cal.get(java.util.Calendar.HOUR_OF_DAY),
+                                            cal.get(java.util.Calendar.MINUTE),
+                                            false
+                                        ).show()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                val cal = java.util.Calendar.getInstance().apply { timeInMillis = eTargetMillis }
+                                val tLabel = String.format(java.util.Locale.US, "%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
+                                Text(
+                                    CountdownCalculator.applyNumeralStyle(tLabel, effectiveConfig.numeralStyle),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MiadStudioInk
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            app.miad.countdown.data.EventRecurrence.entries.forEach { rec ->
+                                MiadStudioPill(
+                                    label = if (effectiveConfig.isArabic) rec.labelAr else rec.labelEn,
+                                    selected = eRecurrence == rec,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { eRecurrence = rec }
+                                )
+                            }
+                        }
+                        if (!editTarget.isPrimary) {
+                            MiadStudioPrimaryButton(
+                                label = if (effectiveConfig.isArabic) "حذف هذا الموعد" else "Delete This Event",
+                                isDestructive = true,
+                                onClick = {
+                                    editingEvent = null
+                                    pendingDeleteEvent = editTarget
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
             }
 
             Row(
@@ -641,47 +621,47 @@ fun FocusScreen(
 
             if (showIntentionDialog) {
                 var draftIntention by remember { mutableStateOf(todayIntention) }
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showIntentionDialog = false },
-                    title = { Text(if (effectiveConfig.isArabic) "نية / تركيز اليوم" else "Today's Intention") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            androidx.compose.material3.OutlinedTextField(
-                                value = draftIntention,
-                                onValueChange = { draftIntention = it.take(72) },
-                                label = { Text(if (effectiveConfig.isArabic) "سطر واحد ليومك (يتجدد تلقائياً غداً)" else "One calm focus for today (resets at midnight)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        androidx.compose.material3.TextButton(onClick = {
-                            intentionRepo.saveTodayIntention(draftIntention)
-                            todayIntention = intentionRepo.readTodayIntention()
-                            showIntentionDialog = false
-                        }) {
-                            Text(if (effectiveConfig.isArabic) "حفظ" else "Save")
-                        }
-                    },
-                    dismissButton = {
-                        androidx.compose.material3.TextButton(onClick = {
-                            if (todayIntention.isNotBlank()) {
-                                intentionRepo.saveTodayIntention("")
-                                todayIntention = ""
-                            }
-                            showIntentionDialog = false
-                        }) {
-                            Text(
-                                if (todayIntention.isNotBlank()) {
+                MiadStudioDialog(
+                    title = if (effectiveConfig.isArabic) "نية / تركيز اليوم" else "Today's Intention",
+                    isArabic = effectiveConfig.isArabic,
+                    onDismiss = { showIntentionDialog = false },
+                    footer = {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MiadStudioSecondaryButton(
+                                label = if (todayIntention.isNotBlank()) {
                                     if (effectiveConfig.isArabic) "مسح" else "Clear"
                                 } else {
                                     if (effectiveConfig.isArabic) "إلغاء" else "Cancel"
-                                }
+                                },
+                                onClick = {
+                                    if (todayIntention.isNotBlank()) {
+                                        intentionRepo.saveTodayIntention("")
+                                        todayIntention = ""
+                                    }
+                                    showIntentionDialog = false
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            MiadStudioPrimaryButton(
+                                label = if (effectiveConfig.isArabic) "حفظ" else "Save",
+                                onClick = {
+                                    intentionRepo.saveTodayIntention(draftIntention)
+                                    todayIntention = intentionRepo.readTodayIntention()
+                                    showIntentionDialog = false
+                                },
+                                modifier = Modifier.weight(1.25f)
                             )
                         }
                     }
-                )
+                ) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = draftIntention,
+                        onValueChange = { draftIntention = it.take(72) },
+                        label = { Text(if (effectiveConfig.isArabic) "سطر واحد ليومك (يتجدد تلقائياً غداً)" else "One calm focus for today (resets at midnight)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             // 3-page Horizontal Pager
@@ -709,27 +689,121 @@ fun FocusScreen(
                 var newRecurrence by remember { mutableStateOf(app.miad.countdown.data.EventRecurrence.NONE) }
                 val occasions = remember { app.miad.countdown.data.IslamicOccasions.upcomingOccasions() }
                 val iconChoices = listOf("", "🌙", "✈️", "🎓", "💍", "🏡", "⭐", "🎯")
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showAddEventDialog = false },
-                    title = { Text(if (effectiveConfig.isArabic) "إضافة موعد جديد" else "Add New Countdown") },
-                    text = {
-                        Column(
-                            modifier = Modifier.verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            androidx.compose.material3.OutlinedTextField(
-                                value = newTitle,
-                                onValueChange = { newTitle = it },
-                                label = { Text(if (effectiveConfig.isArabic) "اسم الموعد" else "Event Title") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                MiadStudioDialog(
+                    title = if (effectiveConfig.isArabic) "إضافة موعد جديد" else "Add New Countdown",
+                    isArabic = effectiveConfig.isArabic,
+                    onDismiss = { showAddEventDialog = false },
+                    footer = {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MiadStudioSecondaryButton(
+                                label = if (effectiveConfig.isArabic) "إلغاء" else "Cancel",
+                                onClick = { showAddEventDialog = false },
+                                modifier = Modifier.weight(1f)
                             )
-                            androidx.compose.material3.OutlinedTextField(
-                                value = newNote,
-                                onValueChange = { newNote = it.take(80) },
-                                label = { Text(if (effectiveConfig.isArabic) "ملاحظة قصيرة (اختياري)" else "Short Note (Optional)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                            MiadStudioPrimaryButton(
+                                label = if (effectiveConfig.isArabic) "إضافة" else "Add",
+                                enabled = newTitle.isNotBlank(),
+                                onClick = {
+                                    if (newTitle.isNotBlank()) {
+                                        val added = eventsRepo.addEvent(
+                                            title = newTitle.trim(),
+                                            targetEpochMillis = newTargetMillis,
+                                            icon = newIcon,
+                                            note = newNote.trim(),
+                                            recurrence = newRecurrence
+                                        )
+                                        activeEventId = added.id
+                                        eventsVersion++
+                                        showAddEventDialog = false
+                                        MiadWidgetProvider.updateAllWidgets(context)
+                                        app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                    }
+                                },
+                                modifier = Modifier.weight(1.25f)
+                            )
+                        }
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = newTitle,
+                            onValueChange = { newTitle = it },
+                            label = { Text(if (effectiveConfig.isArabic) "اسم الموعد" else "Event Title") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = newNote,
+                            onValueChange = { newNote = it.take(80) },
+                            label = { Text(if (effectiveConfig.isArabic) "ملاحظة قصيرة (اختياري)" else "Short Note (Optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            iconChoices.forEach { ic ->
+                                MiadStudioPill(
+                                    label = if (ic.isEmpty()) (if (effectiveConfig.isArabic) "بلا" else "None") else ic,
+                                    selected = newIcon == ic,
+                                    onClick = { newIcon = ic }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = newTargetMillis }
+                                    android.app.DatePickerDialog(
+                                        context,
+                                        { _, y, m, d ->
+                                            val picked = java.util.Calendar.getInstance().apply {
+                                                set(y, m, d, 0, 0, 0)
+                                                set(java.util.Calendar.MILLISECOND, 0)
+                                            }.timeInMillis
+                                            newTargetMillis = picked
+                                        },
+                                        cal.get(java.util.Calendar.YEAR),
+                                        cal.get(java.util.Calendar.MONTH),
+                                        cal.get(java.util.Calendar.DAY_OF_MONTH)
+                                    ).show()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(if (effectiveConfig.isArabic) "التاريخ:" else "Date:", color = MiadStudioMuted)
+                            Text(
+                                CountdownCalculator.formatDate(newTargetMillis, effectiveConfig.language, effectiveConfig.numeralStyle),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiadStudioInk
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            app.miad.countdown.data.EventRecurrence.entries.forEach { rec ->
+                                MiadStudioPill(
+                                    label = if (effectiveConfig.isArabic) rec.labelAr else rec.labelEn,
+                                    selected = newRecurrence == rec,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { newRecurrence = rec }
+                                )
+                            }
+                        }
+                        if (occasions.isNotEmpty()) {
+                            MiadStudioSectionLabel(
+                                if (effectiveConfig.isArabic) "أو أضف مناسبة إسلامية بضغطة واحدة:" else "Or quick-add an Islamic occasion:"
                             )
                             Row(
                                 modifier = Modifier
@@ -737,175 +811,50 @@ fun FocusScreen(
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                iconChoices.forEach { ic ->
-                                    val sel = newIcon == ic
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(if (sel) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f))
-                                            .border(1.dp, if (sel) accent else Color.Transparent, CircleShape)
-                                            .clickable { newIcon = ic }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = if (ic.isEmpty()) (if (effectiveConfig.isArabic) "بلا" else "None") else ic,
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                    }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .clickable {
-                                        val cal = java.util.Calendar.getInstance().apply { timeInMillis = newTargetMillis }
-                                        android.app.DatePickerDialog(
-                                            context,
-                                            { _, y, m, d ->
-                                                val picked = java.util.Calendar.getInstance().apply {
-                                                    set(y, m, d, 0, 0, 0)
-                                                    set(java.util.Calendar.MILLISECOND, 0)
-                                                }.timeInMillis
-                                                newTargetMillis = picked
-                                            },
-                                            cal.get(java.util.Calendar.YEAR),
-                                            cal.get(java.util.Calendar.MONTH),
-                                            cal.get(java.util.Calendar.DAY_OF_MONTH)
-                                        ).show()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(if (effectiveConfig.isArabic) "التاريخ:" else "Date:")
-                                Text(
-                                    CountdownCalculator.formatDate(newTargetMillis, effectiveConfig.language, effectiveConfig.numeralStyle),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            // Recurrence selector: Once | Monthly | Yearly
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                app.miad.countdown.data.EventRecurrence.entries.forEach { rec ->
-                                    val sel = newRecurrence == rec
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (sel) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.07f))
-                                            .border(1.dp, if (sel) accent else Color.Transparent, RoundedCornerShape(10.dp))
-                                            .clickable { newRecurrence = rec }
-                                            .padding(vertical = 7.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = if (effectiveConfig.isArabic) rec.labelAr else rec.labelEn,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                            ),
-                                            color = if (sel) accent else Color.Unspecified
-                                        )
-                                    }
-                                }
-                            }
-                            if (occasions.isNotEmpty()) {
-                                Text(
-                                    text = if (effectiveConfig.isArabic) "أو أضف مناسبة إسلامية بضغطة واحدة:" else "Or quick-add an Islamic occasion:",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    occasions.take(4).forEach { occ ->
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(100.dp))
-                                                .background(accent.copy(alpha = 0.18f))
-                                                .clickable {
-                                                    val added = eventsRepo.addEvent(
-                                                        title = if (effectiveConfig.isArabic) occ.titleAr else occ.titleEn,
-                                                        targetEpochMillis = occ.targetEpochMillis,
-                                                        celebrationMessage = if (effectiveConfig.isArabic) occ.celebrationAr else occ.celebrationEn,
-                                                        explicitId = occ.id,
-                                                        icon = "🌙"
-                                                    )
-                                                    activeEventId = added.id
-                                                    eventsVersion++
-                                                    showAddEventDialog = false
-                                                    MiadWidgetProvider.updateAllWidgets(context)
-                                                    app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                                                }
-                                                .padding(horizontal = 11.dp, vertical = 6.dp)
-                                        ) {
-                                            Text(
-                                                text = if (effectiveConfig.isArabic) occ.titleAr else occ.titleEn,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = accent
+                                occasions.take(4).forEach { occ ->
+                                    MiadStudioPill(
+                                        label = if (effectiveConfig.isArabic) occ.titleAr else occ.titleEn,
+                                        selected = true,
+                                        onClick = {
+                                            val added = eventsRepo.addEvent(
+                                                title = if (effectiveConfig.isArabic) occ.titleAr else occ.titleEn,
+                                                targetEpochMillis = occ.targetEpochMillis,
+                                                celebrationMessage = if (effectiveConfig.isArabic) occ.celebrationAr else occ.celebrationEn,
+                                                explicitId = occ.id,
+                                                icon = "🌙"
                                             )
+                                            activeEventId = added.id
+                                            eventsVersion++
+                                            showAddEventDialog = false
+                                            MiadWidgetProvider.updateAllWidgets(context)
+                                            app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                                         }
-                                    }
+                                    )
                                 }
                             }
-                        }
-                    },
-                    confirmButton = {
-                        androidx.compose.material3.TextButton(onClick = {
-                            if (newTitle.isNotBlank()) {
-                                val added = eventsRepo.addEvent(
-                                    title = newTitle.trim(),
-                                    targetEpochMillis = newTargetMillis,
-                                    icon = newIcon,
-                                    note = newNote.trim(),
-                                    recurrence = newRecurrence
-                                )
-                                activeEventId = added.id
-                                eventsVersion++
-                                showAddEventDialog = false
-                                MiadWidgetProvider.updateAllWidgets(context)
-                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                            }
-                        }) {
-                            Text(if (effectiveConfig.isArabic) "إضافة" else "Add")
-                        }
-                    },
-                    dismissButton = {
-                        androidx.compose.material3.TextButton(onClick = { showAddEventDialog = false }) {
-                            Text(if (effectiveConfig.isArabic) "إلغاء" else "Cancel")
                         }
                     }
-                )
+                }
             }
 
             val toDel = pendingDeleteEvent
             if (toDel != null) {
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { pendingDeleteEvent = null },
-                    title = { Text(if (effectiveConfig.isArabic) "حذف الموعد؟" else "Delete Countdown?") },
-                    text = { Text(toDel.title) },
-                    confirmButton = {
-                        androidx.compose.material3.TextButton(onClick = {
-                            eventsRepo.deleteEvent(toDel.id)
-                            activeEventId = eventsRepo.readActiveEventId()
-                            eventsVersion++
-                            pendingDeleteEvent = null
-                            MiadWidgetProvider.updateAllWidgets(context)
-                            app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                        }) {
-                            Text(if (effectiveConfig.isArabic) "حذف" else "Delete")
-                        }
+                MiadConfirmDialog(
+                    title = if (effectiveConfig.isArabic) "حذف الموعد؟" else "Delete Countdown?",
+                    message = toDel.title,
+                    confirmLabel = if (effectiveConfig.isArabic) "حذف" else "Delete",
+                    cancelLabel = if (effectiveConfig.isArabic) "إلغاء" else "Cancel",
+                    isArabic = effectiveConfig.isArabic,
+                    isDestructive = true,
+                    onConfirm = {
+                        eventsRepo.deleteEvent(toDel.id)
+                        activeEventId = eventsRepo.readActiveEventId()
+                        eventsVersion++
+                        pendingDeleteEvent = null
+                        MiadWidgetProvider.updateAllWidgets(context)
+                        app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                     },
-                    dismissButton = {
-                        androidx.compose.material3.TextButton(onClick = { pendingDeleteEvent = null }) {
-                            Text(if (effectiveConfig.isArabic) "إلغاء" else "Cancel")
-                        }
-                    }
+                    onDismiss = { pendingDeleteEvent = null }
                 )
             }
 

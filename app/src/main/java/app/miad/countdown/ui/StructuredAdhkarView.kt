@@ -97,36 +97,20 @@ fun StructuredAdhkarView(
         // 1. Scrollable Hisn Al-Muslim Period Switcher (7 Packs) + Safe Reset
         var confirmReset by remember { mutableStateOf(false) }
         if (confirmReset) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { confirmReset = false },
-                containerColor = Color(0xFF10141F),
-                titleContentColor = Color(0xFFF8F1E3),
-                textContentColor = Color(0xFFCBD5E1),
-                title = {
-                    Text(if (isArabic) "إعادة ضبط العدّادات؟" else "Reset Counters?")
+            MiadConfirmDialog(
+                title = if (isArabic) "إعادة ضبط العدّادات؟" else "Reset Counters?",
+                message = if (isArabic) "سيتم تصفير تقدّم «${period.labelAr}» لليوم فقط."
+                else "This will reset today's progress for ${period.labelEn}.",
+                confirmLabel = if (isArabic) "إعادة ضبط" else "Reset",
+                cancelLabel = if (isArabic) "إلغاء" else "Cancel",
+                isArabic = isArabic,
+                isDestructive = true,
+                onConfirm = {
+                    confirmReset = false
+                    repo.resetPeriod(period)
+                    stateVersion++
                 },
-                text = {
-                    Text(
-                        if (isArabic) "سيتم تصفير تقدّم «${period.labelAr}» لليوم فقط."
-                        else "This will reset today's progress for ${period.labelEn}."
-                    )
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(
-                        onClick = {
-                            confirmReset = false
-                            repo.resetPeriod(period)
-                            stateVersion++
-                        }
-                    ) {
-                        Text(if (isArabic) "إعادة ضبط" else "Reset", color = accent, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { confirmReset = false }) {
-                        Text(if (isArabic) "إلغاء" else "Cancel", color = Color(0xFF94A3B8))
-                    }
-                }
+                onDismiss = { confirmReset = false }
             )
         }
 

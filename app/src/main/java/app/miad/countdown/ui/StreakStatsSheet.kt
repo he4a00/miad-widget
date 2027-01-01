@@ -592,7 +592,7 @@ fun StreakStatsSheetDialog(
                             color = Color(0xFF94A3B8)
                         )
                     }
-                    Switch(
+                    MiadGoldSwitch(
                         checked = streakSaverOn,
                         onCheckedChange = { checked ->
                             streakSaverOn = checked

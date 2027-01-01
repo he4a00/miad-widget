@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -433,49 +434,44 @@ private fun MiadReleaseNotesDialog(
     onDismiss: () -> Unit
 ) {
     val notes = remember(isArabic) { app.miad.countdown.data.UpdateChecker.currentReleaseNotes(isArabic) }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF121622),
-        titleContentColor = Color(0xFFF8F1E3),
-        textContentColor = Color(0xFFD6DCE5),
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = if (isArabic) "ما الجديد في ميعاد ✨" else "What's New in Miad ✨",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFFF8F1E3)
-                )
-                Text(
-                    text = "v$versionName",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFE8C680)
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                notes.forEach { line ->
+    MiadStudioDialog(
+        title = if (isArabic) "ما الجديد في ميعاد ✨" else "What's New in Miad ✨",
+        subtitle = "v$versionName",
+        isArabic = isArabic,
+        onDismiss = onDismiss,
+        footer = {
+            MiadStudioPrimaryButton(
+                label = if (isArabic) "رائع، ابدأ" else "Awesome, Let's Go",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            notes.forEach { line ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
                     Text(
                         text = line,
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
                         color = Color(0xFFE2E8F0)
                     )
                 }
             }
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) {
-                Text(
-                    text = if (isArabic) "رائع، ابدأ" else "Awesome, Let's Go",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFFE8C680)
-                )
-            }
         }
-    )
+    }
 }
 
 @Composable
@@ -532,152 +528,134 @@ private fun MiadUpdateAvailableDialog(
         }
     }
 
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = {
-            if (!downloading) onDismiss()
-        },
-        containerColor = Color(0xFF121622),
-        titleContentColor = Color(0xFFF8F1E3),
-        textContentColor = Color(0xFFD6DCE5),
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = if (isArabic) "تحديث جديد متاح ✨" else "Update Available ✨",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFFF8F1E3)
-                )
-                Text(
-                    text = if (isArabic) "الإصدار v${info.latestVersionName}" else "Version v${info.latestVersionName}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF6EE7B7)
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+    MiadStudioDialog(
+        title = if (isArabic) "تحديث جديد متاح ✨" else "Update Available ✨",
+        subtitle = if (isArabic) "الإصدار v${info.latestVersionName}" else "Version v${info.latestVersionName}",
+        isArabic = isArabic,
+        onDismiss = { if (!downloading) onDismiss() },
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = if (remoteNotes.isNotBlank()) {
-                        remoteNotes
-                    } else if (isArabic) {
-                        "يتوفر إصدار جديد من تطبيق ميعاد يتضمن تحسينات ومزايا جديدة."
-                    } else {
-                        "A new version of Miad is available with improvements and new features."
-                    },
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                    color = Color(0xFFE2E8F0)
-                )
-
-                if (downloading) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { progress.progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(100.dp)),
-                            color = Color(0xFF6EE7B7),
-                            trackColor = Color.White.copy(alpha = 0.14f)
-                        )
-                        Text(
-                            text = if (isArabic) {
-                                "جاري التحميل... ${progress.percent}% (${progress.downloadedMb} / ${progress.totalMb} MB)"
-                            } else {
-                                "Downloading... ${progress.percent}% (${progress.downloadedMb} / ${progress.totalMb} MB)"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF6EE7B7)
-                        )
-                    }
-                }
-
-                if (needsInstallPerm) {
-                    Text(
-                        text = if (isArabic) {
-                            "فعّل خيار «السماح من هذا المصدر» ثم ارجع واضغط «تثبيت الآن»."
-                        } else {
-                            "Enable 'Allow from this source' in Settings, then return and tap 'Install Now'."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFFDE68A)
-                    )
-                }
-
-                if (errorMsg != null) {
-                    Text(
-                        text = errorMsg!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFFCA5A5)
-                    )
-                }
-
-                if (!downloading) {
-                    Text(
-                        text = if (isArabic) "أو افتح رابط التحميل في المتصفح ↗" else "Or open download link in browser ↗",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF94A3B8),
-                        modifier = Modifier.clickable {
-                            try {
-                                context.startActivity(
-                                    android.content.Intent(
-                                        android.content.Intent.ACTION_VIEW,
-                                        android.net.Uri.parse(info.apkUrl)
-                                    )
-                                )
-                            } catch (_: Exception) {}
-                        }
-                    )
-                }
-            }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(
-                onClick = {
-                    if (downloading) {
-                        downloadJob?.cancel()
-                        downloading = false
-                    } else {
-                        onDismiss()
-                    }
-                }
-            ) {
-                Text(
-                    text = if (downloading) {
+                MiadStudioSecondaryButton(
+                    label = if (downloading) {
                         if (isArabic) "إلغاء" else "Cancel"
                     } else {
                         if (isArabic) "لاحقاً" else "Later"
                     },
-                    color = Color(0xFF94A3B8)
-                )
-            }
-        },
-        confirmButton = {
-            if (!downloading) {
-                androidx.compose.material3.TextButton(
                     onClick = {
-                        val ready = downloadedFile
-                        if (ready != null && ready.exists()) {
-                            triggerInstall(ready)
+                        if (downloading) {
+                            downloadJob?.cancel()
+                            downloading = false
                         } else {
-                            startInAppDownload()
+                            onDismiss()
                         }
-                    }
-                ) {
-                    Text(
-                        text = if (downloadedFile != null) {
+                    },
+                    modifier = Modifier.weight(0.9f)
+                )
+                if (!downloading) {
+                    MiadStudioPrimaryButton(
+                        label = if (downloadedFile != null) {
                             if (isArabic) "تثبيت الآن" else "Install Now"
                         } else {
                             if (isArabic) "تحميل وتثبيت" else "Download & Install"
                         },
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFF6EE7B7)
+                        onClick = {
+                            val ready = downloadedFile
+                            if (ready != null && ready.exists()) {
+                                triggerInstall(ready)
+                            } else {
+                                startInAppDownload()
+                            }
+                        },
+                        modifier = Modifier.weight(1.35f)
                     )
                 }
             }
         }
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 300.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = if (remoteNotes.isNotBlank()) {
+                    remoteNotes
+                } else if (isArabic) {
+                    "يتوفر إصدار جديد من تطبيق ميعاد يتضمن تحسينات ومزايا جديدة."
+                } else {
+                    "A new version of Miad is available with improvements and new features."
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                color = Color(0xFFE2E8F0)
+            )
+
+            if (downloading) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress.progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(100.dp)),
+                        color = MiadStudioGold,
+                        trackColor = Color.White.copy(alpha = 0.14f)
+                    )
+                    Text(
+                        text = if (isArabic) {
+                            "جاري التحميل... ${progress.percent}% (${progress.downloadedMb} / ${progress.totalMb} MB)"
+                        } else {
+                            "Downloading... ${progress.percent}% (${progress.downloadedMb} / ${progress.totalMb} MB)"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MiadStudioGold
+                    )
+                }
+            }
+
+            if (needsInstallPerm) {
+                Text(
+                    text = if (isArabic) {
+                        "فعّل خيار «السماح من هذا المصدر» ثم ارجع واضغط «تثبيت الآن»."
+                    } else {
+                        "Enable 'Allow from this source' in Settings, then return and tap 'Install Now'."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFDE68A)
+                )
+            }
+
+            if (errorMsg != null) {
+                Text(
+                    text = errorMsg!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MiadStudioDanger
+                )
+            }
+
+            if (!downloading) {
+                Text(
+                    text = if (isArabic) "أو افتح رابط التحميل في المتصفح ↗" else "Or open download link in browser ↗",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MiadStudioMuted,
+                    modifier = Modifier.clickable {
+                        try {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(info.apkUrl)
+                                )
+                            )
+                        } catch (_: Exception) {}
+                    }
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -973,117 +951,266 @@ private fun StudioScreen(
         }
 
         if (showGlobalSettings) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { showGlobalSettings = false },
-                title = { Text(if (isArabic) "الإعدادات العامة" else "Global Settings") },
-                text = {
-                    Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        SectionLabel(if (isArabic) "اللغة" else "Language")
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PillOption(
-                                label = "العربية",
-                                selected = config.language == AppLanguage.ARABIC,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    val newTitle = if (config.title == MiadConfig.DEFAULT_TITLE_EN) MiadConfig.DEFAULT_TITLE_AR else config.title
-                                    val newMsg = if (config.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_EN) MiadConfig.DEFAULT_CELEBRATION_AR else config.celebrationMessage
-                                    onConfigChange(config.copy(language = AppLanguage.ARABIC, title = newTitle, celebrationMessage = newMsg))
-                                }
-                            )
-                            PillOption(
-                                label = "English",
-                                selected = config.language == AppLanguage.ENGLISH,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    val newTitle = if (config.title == MiadConfig.DEFAULT_TITLE_AR) MiadConfig.DEFAULT_TITLE_EN else config.title
-                                    val newMsg = if (config.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_AR) MiadConfig.DEFAULT_CELEBRATION_EN else config.celebrationMessage
-                                    onConfigChange(config.copy(language = AppLanguage.ENGLISH, title = newTitle, celebrationMessage = newMsg))
-                                }
-                            )
-                        }
+            var settingsTab by remember { mutableStateOf(0) }
+            val installedVer = remember { app.miad.countdown.data.UpdateChecker.currentVersionName(context) }
+            val updateScope = rememberCoroutineScope()
+            var checkingUpdate by remember { mutableStateOf(false) }
+            var updateStatus by remember { mutableStateOf<String?>(null) }
+            var availableUpdate by remember { mutableStateOf<app.miad.countdown.data.AppUpdateInfo?>(null) }
+            var showReleaseNotes by remember { mutableStateOf(false) }
 
-                        SectionLabel(if (isArabic) "شكل الأرقام" else "Numerals")
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PillOption(
-                                label = if (isArabic) "123" else "Western 123",
-                                selected = config.numeralStyle == NumeralStyle.WESTERN,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onConfigChange(config.copy(numeralStyle = NumeralStyle.WESTERN)) }
-                            )
-                            PillOption(
-                                label = if (isArabic) "١٢٣" else "Arabic ١٢٣",
-                                selected = config.numeralStyle == NumeralStyle.ARABIC_INDIC,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onConfigChange(config.copy(numeralStyle = NumeralStyle.ARABIC_INDIC)) }
-                            )
-                        }
+            val quranRepo = remember { app.miad.countdown.data.QuranRepository.getInstance(context) }
+            var quranCfg by remember { mutableStateOf(quranRepo.readConfig()) }
+            val hadithRepo = remember { app.miad.countdown.data.HadithRepository.getInstance(context) }
+            var hadithDaily by remember { mutableStateOf(hadithRepo.isDailyNotificationEnabled()) }
+            val ramadanRepo = remember { app.miad.countdown.data.RamadanRepository.getInstance(context) }
+            var previewRamadan by remember { mutableStateOf(ramadanRepo.isPreviewEnabled()) }
+            var shareStyle by remember { mutableStateOf(app.miad.countdown.widget.PosterCardExporter.readShareStyle(context)) }
 
-                        var shareStyle by remember { mutableStateOf(app.miad.countdown.widget.PosterCardExporter.readShareStyle(context)) }
-                        SectionLabel(if (isArabic) "تصميم بطاقات المشاركة" else "Share Card Style")
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            app.miad.countdown.widget.ShareCardStyle.entries.forEach { st ->
-                                PillOption(
-                                    label = if (isArabic) st.labelAr else st.labelEn,
-                                    selected = shareStyle == st,
+            MiadStudioDialog(
+                title = if (isArabic) "إعدادات ميعاد" else "Miad Settings",
+                subtitle = "v$installedVer",
+                isArabic = isArabic,
+                onDismiss = { showGlobalSettings = false },
+                maxWidthFraction = 0.94f,
+                footer = {
+                    MiadStudioPrimaryButton(
+                        label = if (isArabic) "تم" else "Done",
+                        onClick = { showGlobalSettings = false },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            ) {
+                MiadSegmentedTabs(
+                    labels = if (isArabic) listOf("المظهر", "التنبيهات", "التطبيق") else listOf("Appearance", "Alerts", "App"),
+                    selectedIndex = settingsTab,
+                    onSelect = { settingsTab = it }
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 240.dp, max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when (settingsTab) {
+                        0 -> {
+                            MiadStudioSectionLabel(if (isArabic) "اللغة" else "Language")
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MiadStudioPill(
+                                    label = "العربية",
+                                    selected = config.language == AppLanguage.ARABIC,
+                                    modifier = Modifier.weight(1f),
                                     onClick = {
-                                        shareStyle = st
-                                        app.miad.countdown.widget.PosterCardExporter.saveShareStyle(context, st)
+                                        val newTitle = if (config.title == MiadConfig.DEFAULT_TITLE_EN) MiadConfig.DEFAULT_TITLE_AR else config.title
+                                        val newMsg = if (config.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_EN) MiadConfig.DEFAULT_CELEBRATION_AR else config.celebrationMessage
+                                        onConfigChange(config.copy(language = AppLanguage.ARABIC, title = newTitle, celebrationMessage = newMsg))
+                                    }
+                                )
+                                MiadStudioPill(
+                                    label = "English",
+                                    selected = config.language == AppLanguage.ENGLISH,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        val newTitle = if (config.title == MiadConfig.DEFAULT_TITLE_AR) MiadConfig.DEFAULT_TITLE_EN else config.title
+                                        val newMsg = if (config.celebrationMessage == MiadConfig.DEFAULT_CELEBRATION_AR) MiadConfig.DEFAULT_CELEBRATION_EN else config.celebrationMessage
+                                        onConfigChange(config.copy(language = AppLanguage.ENGLISH, title = newTitle, celebrationMessage = newMsg))
                                     }
                                 )
                             }
+
+                            MiadStudioSectionLabel(if (isArabic) "شكل الأرقام" else "Numerals")
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MiadStudioPill(
+                                    label = if (isArabic) "123 غربية" else "Western 123",
+                                    selected = config.numeralStyle == NumeralStyle.WESTERN,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onConfigChange(config.copy(numeralStyle = NumeralStyle.WESTERN)) }
+                                )
+                                MiadStudioPill(
+                                    label = if (isArabic) "١٢٣ عربية" else "Arabic ١٢٣",
+                                    selected = config.numeralStyle == NumeralStyle.ARABIC_INDIC,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onConfigChange(config.copy(numeralStyle = NumeralStyle.ARABIC_INDIC)) }
+                                )
+                            }
+
+                            MiadStudioToggleRow(
+                                title = if (isArabic) "عوالم فنية مخصصة لكل قسم" else "Per-Category Living Worlds",
+                                subtitle = if (isArabic) "خلفية فنية ذكية تتغير حسب القسم والوقت" else "Smart painterly atmosphere per tab & time",
+                                checked = config.perCategoryWorlds,
+                                onCheckedChange = { onConfigChange(config.copy(perCategoryWorlds = it)) }
+                            )
+
+                            MiadStudioToggleRow(
+                                title = if (isArabic) "معاينة وضع رمضان 🌙" else "Preview Ramadan Mode 🌙",
+                                checked = previewRamadan,
+                                onCheckedChange = { enabled ->
+                                    previewRamadan = enabled
+                                    ramadanRepo.setPreviewEnabled(enabled)
+                                }
+                            )
+
+                            MiadStudioSectionLabel(if (isArabic) "النمط الافتراضي لبطاقات المشاركة" else "Default Share Card Palette")
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                app.miad.countdown.widget.ShareCardStyle.entries.forEach { st ->
+                                    val sel = shareStyle == st
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(if (sel) MiadStudioGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                            .border(1.dp, if (sel) MiadStudioGold else Color.White.copy(alpha = 0.12f), RoundedCornerShape(100.dp))
+                                            .clickable {
+                                                shareStyle = st
+                                                app.miad.countdown.widget.PosterCardExporter.saveShareStyle(context, st)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(st.bgColor))
+                                                .border(1.dp, Color(st.accentColor), CircleShape)
+                                        )
+                                        Text(
+                                            text = if (isArabic) st.labelAr else st.labelEn,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium),
+                                            color = if (sel) MiadStudioGold else Color(0xFFCBD5E1)
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        SectionLabel(if (isArabic) "الأصوات الهادئة (اختياري)" else "Sensory Audio (Optional)")
-                        ToggleRow(
-                            title = if (isArabic) "صوت المسبحة الهادئ" else "Soft Wooden Tasbih Click",
-                            checked = persConfig.tasbihSoundEnabled,
-                            onCheckedChange = { enabled ->
-                                val next = persConfig.copy(tasbihSoundEnabled = enabled)
-                                persConfig = next
-                                persRepo.saveConfig(next)
-                                if (enabled) {
-                                    app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, false)
+                        1 -> {
+                            MiadStudioSectionLabel(if (isArabic) "الأصوات الهادئة" else "Sensory Audio")
+                            MiadStudioToggleRow(
+                                title = if (isArabic) "صوت المسبحة الهادئ" else "Soft Wooden Tasbih Click",
+                                checked = persConfig.tasbihSoundEnabled,
+                                onCheckedChange = { enabled ->
+                                    val next = persConfig.copy(tasbihSoundEnabled = enabled)
+                                    persConfig = next
+                                    persRepo.saveConfig(next)
+                                    if (enabled) {
+                                        app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, false)
+                                    }
                                 }
-                            }
-                        )
-                        ToggleRow(
-                            title = if (isArabic) "نغمة هادئة لتنبيه الصلاة" else "Calm Prayer Chime",
-                            checked = persConfig.prayerChimeEnabled,
-                            onCheckedChange = { enabled ->
-                                val next = persConfig.copy(prayerChimeEnabled = enabled)
-                                persConfig = next
-                                persRepo.saveConfig(next)
-                                if (enabled) {
-                                    app.miad.countdown.data.SensoryAudioEngine.playPrayerChimeIfEnabled(context)
+                            )
+                            MiadStudioToggleRow(
+                                title = if (isArabic) "نغمة هادئة لتنبيه الصلاة" else "Calm Prayer Chime",
+                                checked = persConfig.prayerChimeEnabled,
+                                onCheckedChange = { enabled ->
+                                    val next = persConfig.copy(prayerChimeEnabled = enabled)
+                                    persConfig = next
+                                    persRepo.saveConfig(next)
+                                    if (enabled) {
+                                        app.miad.countdown.data.SensoryAudioEngine.playPrayerChimeIfEnabled(context)
+                                    }
                                 }
+                            )
+
+                            MiadStudioSectionLabel(if (isArabic) "نظرة سريعة على التذكيرات" else "Quick Reminders Overview")
+                            MiadStudioToggleRow(
+                                title = if (isArabic) "تذكير ورد القرآن اليومي" else "Daily Quran Wird Nudge",
+                                checked = quranCfg.dailyWirdReminderEnabled,
+                                onCheckedChange = { checked ->
+                                    val next = quranCfg.copy(dailyWirdReminderEnabled = checked)
+                                    quranCfg = next
+                                    quranRepo.saveConfig(next)
+                                    CompanionAlertScheduler.rescheduleAll(context)
+                                }
+                            )
+                            MiadStudioToggleRow(
+                                title = if (isArabic) "تذكير سورة الكهف (الجمعة)" else "Friday Surah Al-Kahf",
+                                checked = quranCfg.fridayKahfReminderEnabled,
+                                onCheckedChange = { checked ->
+                                    val next = quranCfg.copy(fridayKahfReminderEnabled = checked)
+                                    quranCfg = next
+                                    quranRepo.saveConfig(next)
+                                    CompanionAlertScheduler.rescheduleAll(context)
+                                }
+                            )
+                            MiadStudioToggleRow(
+                                title = if (isArabic) "إشعار حديث اليوم" else "Daily Hadith Notification",
+                                checked = hadithDaily,
+                                onCheckedChange = { checked ->
+                                    hadithDaily = checked
+                                    hadithRepo.setDailyNotificationEnabled(checked)
+                                    CompanionAlertScheduler.rescheduleAll(context)
+                                }
+                            )
+
+                            MiadStudioSectionLabel(if (isArabic) "تجربة الإشعارات الفورية" else "Instant Notification Tests")
+                            val quickTests = remember(isArabic) {
+                                listOf(
+                                    CompanionAlertScheduler.KIND_AYAH to (if (isArabic) "آية اليوم" else "Ayah"),
+                                    CompanionAlertScheduler.KIND_QURAN_WIRD to (if (isArabic) "الورد" else "Wird"),
+                                    CompanionAlertScheduler.KIND_HADITH to (if (isArabic) "الحديث" else "Hadith"),
+                                    CompanionAlertScheduler.KIND_PRAYER to (if (isArabic) "الصلاة" else "Prayer"),
+                                    CompanionAlertScheduler.KIND_MORNING_BRIEF to (if (isArabic) "الصباح" else "Morning")
+                                )
                             }
-                        )
-
-                        // In-App GitHub Update Checker & Release Notes
-                        val updateScope = rememberCoroutineScope()
-                        val installedVer = remember { app.miad.countdown.data.UpdateChecker.currentVersionName(context) }
-                        var checkingUpdate by remember { mutableStateOf(false) }
-                        var updateStatus by remember { mutableStateOf<String?>(null) }
-                        var availableUpdate by remember { mutableStateOf<app.miad.countdown.data.AppUpdateInfo?>(null) }
-                        var showReleaseNotes by remember { mutableStateOf(false) }
-
-                        SectionLabel(if (isArabic) "التحديثات وسجل الإصدار · v$installedVer" else "Updates & Release Notes · v$installedVer")
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .weight(1.3f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(StudioSurface)
-                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-                                    .clickable(enabled = !checkingUpdate) {
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                quickTests.forEach { (kind, label) ->
+                                    MiadStudioPill(
+                                        label = "$label ▶",
+                                        selected = false,
+                                        onClick = {
+                                            val sent = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestNotification(context, kind)
+                                            Toast.makeText(
+                                                context,
+                                                if (sent) {
+                                                    if (isArabic) "تم إرسال تجربة: $label ✓" else "Sent test: $label ✓"
+                                                } else {
+                                                    if (isArabic) "اسمح بالإشعارات أولاً" else "Allow notifications first"
+                                                },
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    )
+                                }
+                            }
+
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val alarmMgr = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                                val canExact = alarmMgr?.canScheduleExactAlarms() ?: true
+                                if (!canExact) {
+                                    MiadStudioSecondaryButton(
+                                        label = if (isArabic) "تفعيل دقة منبّه الصلاة والويدجت ↗" else "Enable Exact Prayer & Widget Alarms ↗",
+                                        onClick = {
+                                            try {
+                                                context.startActivity(
+                                                    android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                                )
+                                            } catch (_: Exception) { }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> {
+                            MiadStudioSectionLabel(if (isArabic) "التحديثات وسجل الإصدار · v$installedVer" else "Updates & Release Notes · v$installedVer")
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MiadStudioSecondaryButton(
+                                    label = updateStatus ?: (if (isArabic) "التحقق من التحديثات ↻" else "Check Updates ↻"),
+                                    enabled = !checkingUpdate,
+                                    onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val found = availableUpdate
                                         if (found != null && found.isUpdateAvailable) {
@@ -1104,141 +1231,42 @@ private fun StudioScreen(
                                                 availableUpdate = info
                                                 updateStatus = when {
                                                     info == null -> if (isArabic) "تعذّر الاتصال" else "Network error"
-                                                    info.isUpdateAvailable -> if (isArabic) {
-                                                        "تحديث v${info.latestVersionName} ↗"
-                                                    } else {
-                                                        "Get v${info.latestVersionName} ↗"
-                                                    }
+                                                    info.isUpdateAvailable -> if (isArabic) "تحديث v${info.latestVersionName} ↗" else "Get v${info.latestVersionName} ↗"
                                                     else -> if (isArabic) "أحدث إصدار ✓" else "Up to date ✓"
                                                 }
                                             }
                                         }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = updateStatus ?: (if (isArabic) "التحقق من التحديثات ↻" else "Check Updates ↻"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (availableUpdate?.isUpdateAvailable == true) Color(0xFF4ADE80) else StudioInk
+                                    },
+                                    modifier = Modifier.weight(1.3f)
+                                )
+                                MiadStudioSecondaryButton(
+                                    label = if (isArabic) "ما الجديد ✨" else "What's New ✨",
+                                    onClick = { showReleaseNotes = true },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(StudioSurface)
-                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showReleaseNotes = true
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
+
+                            val remoteNotes = availableUpdate?.let { if (isArabic) it.notesAr else it.notesEn }.orEmpty()
+                            if (remoteNotes.isNotBlank() && availableUpdate?.isUpdateAvailable == true) {
                                 Text(
-                                    text = if (isArabic) "ما الجديد ✨" else "What's New ✨",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = StudioInk
+                                    text = remoteNotes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFA7F3D0)
                                 )
                             }
-                        }
 
-                        val remoteNotes = availableUpdate?.let { if (isArabic) it.notesAr else it.notesEn }.orEmpty()
-                        if (remoteNotes.isNotBlank() && availableUpdate?.isUpdateAvailable == true) {
-                            Text(
-                                text = remoteNotes,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFA7F3D0)
-                            )
-                        }
-
-                        if (showReleaseNotes) {
-                            MiadReleaseNotesDialog(
-                                versionName = installedVer,
-                                isArabic = isArabic,
-                                onDismiss = { showReleaseNotes = false }
-                            )
-                        }
-
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            val alarmMgr = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
-                            val canExact = alarmMgr?.canScheduleExactAlarms() ?: true
-                            if (!canExact) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFF27272E))
-                                        .clickable {
-                                            try {
-                                                context.startActivity(
-                                                    android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                                )
-                                            } catch (_: Exception) { }
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        text = if (isArabic) "تفعيل دقة منبّه الصلاة والويدجت ↗" else "Enable Exact Prayer & Widget Alarms ↗",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color(0xFFFBBF24)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Preview Ramadan Companion Mode anytime
-                        val ramadanRepo = remember { app.miad.countdown.data.RamadanRepository.getInstance(context) }
-                        var previewRamadan by remember { mutableStateOf(ramadanRepo.isPreviewEnabled()) }
-                        ToggleRow(
-                            title = if (isArabic) "معاينة وضع رمضان 🌙" else "Preview Ramadan Mode 🌙",
-                            checked = previewRamadan,
-                            onCheckedChange = { enabled ->
-                                previewRamadan = enabled
-                                ramadanRepo.setPreviewEnabled(enabled)
-                            }
-                        )
-
-                        // 1-Tap Full Offline Backup & Restore
-                        HorizontalDivider(color = StudioBorder)
-                        Text(
-                            text = if (isArabic) "النسخ الاحتياطي والاستعادة (JSON)" else "Backup & Restore (JSON)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = StudioInk
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(StudioSurface)
-                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        exportBackupLauncher.launch(
-                                            app.miad.countdown.data.MiadBackupManager.defaultBackupFileName()
-                                        )
-                                    }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (isArabic) "حفظ ملف" else "Save File",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color(0xFFE8C680)
+                            MiadStudioSectionLabel(if (isArabic) "النسخ الاحتياطي والاستعادة (JSON)" else "Backup & Restore (JSON)")
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MiadStudioSecondaryButton(
+                                    label = if (isArabic) "حفظ ملف" else "Save File",
+                                    onClick = {
+                                        exportBackupLauncher.launch(app.miad.countdown.data.MiadBackupManager.defaultBackupFileName())
+                                    },
+                                    modifier = Modifier.weight(1f)
                                 )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(StudioSurface)
-                                    .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-                                    .clickable {
+                                MiadStudioSecondaryButton(
+                                    label = if (isArabic) "مشاركة ↗" else "Share ↗",
+                                    onClick = {
                                         val ok = app.miad.countdown.data.MiadBackupManager.shareBackupFile(context)
                                         if (!ok) {
                                             Toast.makeText(
@@ -1247,139 +1275,96 @@ private fun StudioScreen(
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
-                                    }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (isArabic) "مشاركة ↗" else "Share ↗",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = StudioInk
+                                    },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(StudioSurface)
-                                .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-                                .clickable {
-                                    importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                                }
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = if (isArabic) "استعادة من نسخة احتياطية" else "Restore from Backup File",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color(0xFF6EE7B7)
+                            MiadStudioSecondaryButton(
+                                label = if (isArabic) "استعادة من نسخة احتياطية" else "Restore from Backup File",
+                                onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                modifier = Modifier.fillMaxWidth()
                             )
-                        }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(StudioSurface)
-                                .border(1.dp, StudioBorder, RoundedCornerShape(12.dp))
-                                .clickable {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            MiadStudioPrimaryButton(
+                                label = if (isArabic) "استعادة الإعدادات الافتراضية" else "Reset All to Defaults",
+                                isDestructive = true,
+                                onClick = {
                                     showGlobalSettings = false
                                     confirmResetAll = true
-                                }
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = if (isArabic) "استعادة الإعدادات الافتراضية" else "Reset All to Defaults",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color(0xFFFCA5A5)
+                                },
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = { showGlobalSettings = false }) {
-                        Text(if (isArabic) "إغلاق" else "Close")
-                    }
                 }
-            )
+            }
+
+            if (showReleaseNotes) {
+                MiadReleaseNotesDialog(
+                    versionName = installedVer,
+                    isArabic = isArabic,
+                    onDismiss = { showReleaseNotes = false }
+                )
+            }
         }
 
         val restoreCandidate = pendingRestoreSummary
         if (restoreCandidate != null) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { pendingRestoreSummary = null },
-                title = { Text(if (isArabic) "تأكيد استعادة النسخة؟" else "Restore Backup?") },
-                text = {
-                    val datePart = restoreCandidate.exportedAt.ifBlank { "—" }
-                    val entriesStr = CountdownCalculator.applyNumeralStyle(restoreCandidate.entryCount.toString(), config.numeralStyle)
-                    Text(
-                        text = if (isArabic) {
-                            "سيتم استبدال إعداداتك الحالية وبيانات المصحف والحديث والأذكار بهذه النسخة (تاريخ: $datePart · $entriesStr عنصراً)."
-                        } else {
-                            "This will replace your current settings, Mushaf/Hadith data, Adhkar, and events with this backup (Date: $datePart · $entriesStr entries)."
-                        }
-                    )
+            val datePart = restoreCandidate.exportedAt.ifBlank { "—" }
+            val entriesStr = CountdownCalculator.applyNumeralStyle(restoreCandidate.entryCount.toString(), config.numeralStyle)
+            MiadConfirmDialog(
+                title = if (isArabic) "تأكيد استعادة النسخة؟" else "Restore Backup?",
+                message = if (isArabic) {
+                    "سيتم استبدال إعداداتك الحالية وبيانات المصحف والحديث والأذكار بهذه النسخة (تاريخ: $datePart · $entriesStr عنصراً)."
+                } else {
+                    "This will replace your current settings, Mushaf/Hadith data, Adhkar, and events with this backup (Date: $datePart · $entriesStr entries)."
                 },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(
-                        onClick = {
-                            val ok = app.miad.countdown.data.MiadBackupManager.restoreFromJson(context, restoreCandidate.rawJson)
-                            pendingRestoreSummary = null
-                            showGlobalSettings = false
-                            if (ok) {
-                                onConfigChange(MiadPreferences.getInstance(context).readConfig())
-                                onWeatherConfigChange(weatherRepo.readWeatherWidgetConfig())
-                                onPrayerConfigChange(PrayerRepository.getInstance(context).readConfig())
-                                Toast.makeText(
-                                    context,
-                                    if (isArabic) "تمت الاستعادة بنجاح ✓" else "Backup restored successfully ✓",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            } else {
-                                Toast.makeText(
-                                    context,
-                                    if (isArabic) "تعذّرت الاستعادة" else "Restore failed",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    ) {
-                        Text(if (isArabic) "استعادة الآن" else "Restore Now", color = Color(0xFF6EE7B7))
+                confirmLabel = if (isArabic) "استعادة الآن" else "Restore Now",
+                cancelLabel = if (isArabic) "إلغاء" else "Cancel",
+                isArabic = isArabic,
+                onConfirm = {
+                    val ok = app.miad.countdown.data.MiadBackupManager.restoreFromJson(context, restoreCandidate.rawJson)
+                    pendingRestoreSummary = null
+                    showGlobalSettings = false
+                    if (ok) {
+                        onConfigChange(MiadPreferences.getInstance(context).readConfig())
+                        onWeatherConfigChange(weatherRepo.readWeatherWidgetConfig())
+                        onPrayerConfigChange(PrayerRepository.getInstance(context).readConfig())
+                        Toast.makeText(
+                            context,
+                            if (isArabic) "تمت الاستعادة بنجاح ✓" else "Backup restored successfully ✓",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            if (isArabic) "تعذّرت الاستعادة" else "Restore failed",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { pendingRestoreSummary = null }) {
-                        Text(if (isArabic) "إلغاء" else "Cancel")
-                    }
-                }
+                onDismiss = { pendingRestoreSummary = null }
             )
         }
 
         if (confirmResetAll) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { confirmResetAll = false },
-                title = { Text(if (isArabic) "استعادة الإعدادات؟" else "Reset All Settings?") },
-                text = {
-                    Text(
-                        if (isArabic) "سيتم إعادة ضبط جميع الثيمات والتاريخ وإعدادات الطقس والصلاة إلى الوضع الافتراضي."
-                        else "This will reset all themes, date, weather, and prayer settings to defaults."
-                    )
+            MiadConfirmDialog(
+                title = if (isArabic) "استعادة الإعدادات؟" else "Reset All Settings?",
+                message = if (isArabic) {
+                    "سيتم إعادة ضبط جميع الثيمات والتاريخ وإعدادات الطقس والصلاة إلى الوضع الافتراضي."
+                } else {
+                    "This will reset all themes, date, weather, and prayer settings to defaults."
                 },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        confirmResetAll = false
-                        onResetDefaults()
-                    }) {
-                        Text(if (isArabic) "إعادة الضبط" else "Reset")
-                    }
+                confirmLabel = if (isArabic) "إعادة الضبط" else "Reset",
+                cancelLabel = if (isArabic) "إلغاء" else "Cancel",
+                isArabic = isArabic,
+                isDestructive = true,
+                onConfirm = {
+                    confirmResetAll = false
+                    onResetDefaults()
                 },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { confirmResetAll = false }) {
-                        Text(if (isArabic) "إلغاء" else "Cancel")
-                    }
-                }
+                onDismiss = { confirmResetAll = false }
             )
         }
 
@@ -1984,47 +1969,52 @@ private fun ThemesPanel(
     }
 
     if (showImportStyleDialog) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showImportStyleDialog = false },
-            title = { Text(if (isArabic) "استيراد ستايل ميعاد" else "Import Miad Style") },
-            text = {
-                androidx.compose.material3.OutlinedTextField(
-                    value = styleCodeInput,
-                    onValueChange = { styleCodeInput = it },
-                    label = { Text("MIAD-STYLE:...") },
-                    singleLine = false,
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    val decoded = app.miad.countdown.data.ThemePresetCodec.decode(styleCodeInput, config)
-                    if (decoded != null) {
-                        onChange(decoded)
-                        showImportStyleDialog = false
-                        Toast.makeText(
-                            ctx,
-                            if (isArabic) "تم تطبيق الستايل بنجاح ✓" else "Style applied ✓",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        Toast.makeText(
-                            ctx,
-                            if (isArabic) "كود الستايل غير صالح" else "Invalid style code",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }) {
-                    Text(if (isArabic) "تطبيق" else "Apply")
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showImportStyleDialog = false }) {
-                    Text(if (isArabic) "إلغاء" else "Cancel")
+        MiadStudioDialog(
+            title = if (isArabic) "استيراد ستايل ميعاد" else "Import Miad Style",
+            isArabic = isArabic,
+            onDismiss = { showImportStyleDialog = false },
+            footer = {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiadStudioSecondaryButton(
+                        label = if (isArabic) "إلغاء" else "Cancel",
+                        onClick = { showImportStyleDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiadStudioPrimaryButton(
+                        label = if (isArabic) "تطبيق" else "Apply",
+                        onClick = {
+                            val decoded = app.miad.countdown.data.ThemePresetCodec.decode(styleCodeInput, config)
+                            if (decoded != null) {
+                                onChange(decoded)
+                                showImportStyleDialog = false
+                                Toast.makeText(
+                                    ctx,
+                                    if (isArabic) "تم تطبيق الستايل بنجاح ✓" else "Style applied ✓",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    ctx,
+                                    if (isArabic) "كود الستايل غير صالح" else "Invalid style code",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1.2f)
+                    )
                 }
             }
-        )
+        ) {
+            androidx.compose.material3.OutlinedTextField(
+                value = styleCodeInput,
+                onValueChange = { styleCodeInput = it },
+                label = { Text("MIAD-STYLE:...") },
+                singleLine = false,
+                maxLines = 3,
+                colors = studioTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -3833,15 +3823,9 @@ private fun ToggleRow(title: String, checked: Boolean, onCheckedChange: (Boolean
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = title, style = MaterialTheme.typography.bodyLarge, color = StudioInk, modifier = Modifier.weight(1f))
-        Switch(
+        MiadGoldSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = StudioBg,
-                checkedTrackColor = StudioInk,
-                uncheckedThumbColor = StudioMuted,
-                uncheckedTrackColor = Color.White.copy(alpha = 0.12f)
-            )
+            onCheckedChange = onCheckedChange
         )
     }
 }

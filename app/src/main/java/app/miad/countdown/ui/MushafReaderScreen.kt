@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -125,6 +126,7 @@ import app.miad.countdown.R
 import app.miad.countdown.data.AyahRepeatMode
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.data.MushafDownloadState
 import app.miad.countdown.data.MushafFontManager
 import app.miad.countdown.data.MushafLayoutLine
 import app.miad.countdown.data.NumeralStyle
@@ -286,6 +288,7 @@ fun MushafReaderScreen(
     var showJumpIndex by remember { mutableStateOf(false) }
     var showReciterDialog by remember { mutableStateOf(false) }
     var showHifzLoopDialog by remember { mutableStateOf(false) }
+    var showReaderStudio by remember { mutableStateOf(false) }
     var hifzHideMode by remember { mutableStateOf(false) }
     var revealedAyahs by remember { mutableStateOf(emptySet<Pair<Int, Int>>()) }
     var savedBookmarks by remember { mutableStateOf(repo.readSavedBookmarks()) }
@@ -754,7 +757,7 @@ fun MushafReaderScreen(
             }
         }
 
-        // Expandable Bottom Controls Overlay (Themes, Offline Download, Keep Screen On, 1-604 Slider)
+        // Streamlined Bottom Controls Overlay (4 Labeled Quick Pills + 1..604 Page Jump Slider)
         AnimatedVisibility(
             visible = showControls,
             enter = fadeIn() + slideInVertically { it },
@@ -771,207 +774,70 @@ fun MushafReaderScreen(
             ) {
                 HorizontalDivider(color = pal.chromeBorder)
 
-                // 4 Ayah-style Paper & Night Themes
+                // 4 Crystal-Clear Labeled Action Pills
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    QuranReaderMode.entries.forEach { mode ->
-                        val selected = wirdConfig.readerMode == mode
-                        val swatchColor = when (mode) {
-                            QuranReaderMode.CREAM -> Color(0xFFFAF5EA)
-                            QuranReaderMode.SEPIA -> Color(0xFFF0E3C8)
-                            QuranReaderMode.DARK -> Color(0xFF141416)
-                            QuranReaderMode.OLED -> Color(0xFF000000)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (selected) pal.gold.copy(alpha = 0.22f)
-                                    else pal.muted.copy(alpha = 0.08f)
-                                )
-                                .border(
-                                    width = if (selected) 1.4.dp else 1.dp,
-                                    color = if (selected) pal.gold else pal.chromeBorder,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onConfigChange(wirdConfig.copy(readerMode = mode))
-                                }
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(13.dp)
-                                    .clip(CircleShape)
-                                    .background(swatchColor)
-                                    .border(1.dp, pal.gold.copy(alpha = 0.65f), CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (isArabic) mode.labelAr else mode.labelEn,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (selected) pal.chromeText else pal.muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                // Offline Download & Keep Screen On toggles
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Offline 604-page font pack status / download button
-                    Row(
-                        modifier = Modifier
-                            .weight(1.35f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(pal.gold.copy(alpha = 0.12f))
-                            .border(1.dp, pal.chromeBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                when {
-                                    downloadState.isFullyOffline -> {
-                                        Toast.makeText(
-                                            context,
-                                            if (isArabic) "المصحف الكامل محفوظ أوفلاين (٦٠٤ صفحة) ✓"
-                                            else "All 604 pages cached offline ✓",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                    downloadState.isDownloading -> fontManager.cancelDownloadAll()
-                                    else -> fontManager.startDownloadAll()
+                    // 1. Recite / Audio
+                    MushafBottomPill(
+                        icon = Icons.Rounded.Headphones,
+                        label = if (isArabic) "التلاوة" else "Recite",
+                        active = audioState.isActive,
+                        palette = pal,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (audioState.isActive) {
+                                showControls = false
+                            } else {
+                                val first = currentPageData?.items?.firstOrNull()
+                                if (first != null) {
+                                    QuranAudioEngine.playAyah(context, first.surah.number, first.ayah.numberInSurah)
+                                    showControls = false
                                 }
                             }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (downloadState.isFullyOffline) Icons.Rounded.CloudDone else Icons.Rounded.CloudDownload,
-                            contentDescription = null,
-                            tint = pal.gold,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = when {
-                                    downloadState.isFullyOffline ->
-                                        if (isArabic) "أوفلاين بالكامل ✓" else "Fully Offline ✓"
-                                    downloadState.isDownloading ->
-                                        if (isArabic) "جاري التحميل ${toArabicIndicDigits(downloadState.cachedCount)}/٦٠٤ (إيقاف)"
-                                        else "Downloading ${downloadState.cachedCount}/604 (Stop)"
-                                    else ->
-                                        if (isArabic) "تحميل المصحف أوفلاين (${toArabicIndicDigits(downloadState.cachedCount)}/٦٠٤)"
-                                        else "Download Offline (${downloadState.cachedCount}/604)"
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = pal.chromeText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (downloadState.isDownloading) {
-                                Spacer(modifier = Modifier.height(3.dp))
-                                LinearProgressIndicator(
-                                    progress = { downloadState.progress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(3.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
-                                    color = pal.gold,
-                                    trackColor = pal.muted.copy(alpha = 0.2f)
-                                )
-                            }
                         }
-                    }
-
-                    // Keep Screen On chip
-                    Row(
-                        modifier = Modifier
-                            .weight(0.75f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (wirdConfig.keepScreenOn) pal.gold.copy(alpha = 0.18f)
-                                else pal.muted.copy(alpha = 0.08f)
-                            )
-                            .border(
-                                1.dp,
-                                if (wirdConfig.keepScreenOn) pal.gold else pal.chromeBorder,
-                                RoundedCornerShape(12.dp)
-                            )
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onConfigChange(wirdConfig.copy(keepScreenOn = !wirdConfig.keepScreenOn))
-                            }
-                            .padding(horizontal = 6.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.LightMode,
-                            contentDescription = null,
-                            tint = if (wirdConfig.keepScreenOn) pal.gold else pal.muted,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isArabic) "إضاءة" else "Awake",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (wirdConfig.keepScreenOn) pal.chromeText else pal.muted,
-                            maxLines = 1
-                        )
-                    }
-
-                    // Hifz Memorize Mode toggle chip
-                    Row(
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (hifzHideMode) pal.gold.copy(alpha = 0.22f)
-                                else pal.muted.copy(alpha = 0.08f)
-                            )
-                            .border(
-                                1.dp,
-                                if (hifzHideMode) pal.gold else pal.chromeBorder,
-                                RoundedCornerShape(12.dp)
-                            )
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                hifzHideMode = !hifzHideMode
-                                revealedAyahs = emptySet()
-                                selectedAyah = null
-                                if (hifzHideMode) showControls = false
-                            }
-                            .padding(horizontal = 6.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (hifzHideMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = null,
-                            tint = if (hifzHideMode) pal.gold else pal.muted,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isArabic) "الحفظ" else "Hifz",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (hifzHideMode) pal.chromeText else pal.muted,
-                            maxLines = 1
-                        )
-                    }
+                    )
+                    // 2. Reader Studio (3-Tab Sheet: Display · Recitation · Hifz)
+                    MushafBottomPill(
+                        icon = Icons.Rounded.Tune,
+                        label = if (isArabic) "الاستوديو" else "Studio",
+                        active = showReaderStudio,
+                        palette = pal,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showReaderStudio = true
+                        }
+                    )
+                    // 3. Hifz Soft-Veil Toggle
+                    MushafBottomPill(
+                        icon = if (hifzHideMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        label = if (isArabic) "الحفظ" else "Hifz",
+                        active = hifzHideMode,
+                        palette = pal,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            hifzHideMode = !hifzHideMode
+                            revealedAyahs = emptySet()
+                            selectedAyah = null
+                            if (hifzHideMode) showControls = false
+                        }
+                    )
+                    // 4. Bookmarks & Wird Ribbon
+                    MushafBottomPill(
+                        icon = Icons.Rounded.Bookmarks,
+                        label = if (isArabic) "العلامات" else "Marks",
+                        active = isCurrentPageBookmarked,
+                        palette = pal,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showBookmarksSheet = true
+                        }
+                    )
                 }
 
                 // Page Jump Slider (1..604)
@@ -1150,6 +1016,309 @@ fun MushafReaderScreen(
             },
             onDismiss = { showReciterDialog = false }
         )
+    }
+
+    // Unified 3-Tab Mushaf Reader Studio Sheet (Display · Recitation · Hifz)
+    if (showReaderStudio) {
+        MushafReaderStudioDialog(
+            wirdConfig = wirdConfig,
+            audioState = audioState,
+            downloadState = downloadState,
+            hifzHideMode = hifzHideMode,
+            isArabic = isArabic,
+            onSelectReaderMode = { mode -> onConfigChange(wirdConfig.copy(readerMode = mode)) },
+            onToggleKeepScreenOn = { enabled -> onConfigChange(wirdConfig.copy(keepScreenOn = enabled)) },
+            onOfflineAction = {
+                when {
+                    downloadState.isFullyOffline -> {
+                        Toast.makeText(
+                            context,
+                            if (isArabic) "المصحف الكامل محفوظ أوفلاين (٦٠٤ صفحة) ✓" else "All 604 pages cached offline ✓",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    downloadState.isDownloading -> fontManager.cancelDownloadAll()
+                    else -> fontManager.startDownloadAll()
+                }
+            },
+            onPlayCurrentPage = {
+                val first = currentPageData?.items?.firstOrNull()
+                if (first != null) {
+                    QuranAudioEngine.playAyah(context, first.surah.number, first.ayah.numberInSurah)
+                    showReaderStudio = false
+                    showControls = false
+                }
+            },
+            onSelectReciter = { reciter -> QuranAudioEngine.selectReciter(context, reciter) },
+            onCycleSpeed = { QuranAudioEngine.cycleSpeed(context) },
+            onCycleSleep = { QuranAudioEngine.cycleSleepTimer() },
+            onDownloadSurah = { QuranAudioEngine.downloadSurahOffline(context, audioState.surahNumber) },
+            onToggleHifzVeil = { enabled ->
+                hifzHideMode = enabled
+                revealedAyahs = emptySet()
+                selectedAyah = null
+            },
+            onOpenHifzLoop = {
+                showReaderStudio = false
+                showHifzLoopDialog = true
+            },
+            onClearHifzLoop = { QuranAudioEngine.clearHifzLoop() },
+            onDismiss = { showReaderStudio = false }
+        )
+    }
+}
+
+@Composable
+private fun MushafBottomPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    palette: MushafPalette,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active) palette.gold.copy(alpha = 0.22f) else palette.muted.copy(alpha = 0.09f))
+            .border(1.dp, if (active) palette.gold else palette.chromeBorder, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) palette.gold else palette.chromeText,
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold
+            ),
+            color = if (active) palette.gold else palette.chromeText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun MushafReaderStudioDialog(
+    wirdConfig: QuranWirdConfig,
+    audioState: QuranAudioState,
+    downloadState: MushafDownloadState,
+    hifzHideMode: Boolean,
+    isArabic: Boolean,
+    onSelectReaderMode: (QuranReaderMode) -> Unit,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
+    onOfflineAction: () -> Unit,
+    onPlayCurrentPage: () -> Unit,
+    onSelectReciter: (QuranReciter) -> Unit,
+    onCycleSpeed: () -> Unit,
+    onCycleSleep: () -> Unit,
+    onDownloadSurah: () -> Unit,
+    onToggleHifzVeil: (Boolean) -> Unit,
+    onOpenHifzLoop: () -> Unit,
+    onClearHifzLoop: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var tab by remember { mutableStateOf(0) }
+    MiadStudioDialog(
+        title = if (isArabic) "استوديو قارئ المصحف" else "Mushaf Reader Studio",
+        isArabic = isArabic,
+        onDismiss = onDismiss,
+        maxWidthFraction = 0.94f,
+        footer = {
+            MiadStudioPrimaryButton(
+                label = if (isArabic) "تم" else "Done",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
+        MiadSegmentedTabs(
+            labels = if (isArabic) listOf("العرض", "التلاوة", "الحفظ") else listOf("Display", "Recitation", "Hifz"),
+            selectedIndex = tab,
+            onSelect = { tab = it }
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 210.dp, max = 340.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            when (tab) {
+                0 -> {
+                    MiadStudioSectionLabel(if (isArabic) "لون الورق والإضاءة" else "Paper & Night Theme")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuranReaderMode.entries.forEach { mode ->
+                            val selected = wirdConfig.readerMode == mode
+                            val swatch = when (mode) {
+                                QuranReaderMode.CREAM -> Color(0xFFFAF5EA)
+                                QuranReaderMode.SEPIA -> Color(0xFFF0E3C8)
+                                QuranReaderMode.DARK -> Color(0xFF141416)
+                                QuranReaderMode.OLED -> Color(0xFF000000)
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) MiadStudioGold.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
+                                    .border(1.dp, if (selected) MiadStudioGold else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                    .clickable { onSelectReaderMode(mode) }
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch)
+                                        .border(1.2.dp, MiadStudioGold.copy(alpha = 0.7f), CircleShape)
+                                )
+                                Text(
+                                    text = if (isArabic) mode.labelAr else mode.labelEn,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                                    color = if (selected) MiadStudioGold else Color(0xFFCBD5E1),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    MiadStudioToggleRow(
+                        title = if (isArabic) "إبقاء الشاشة مضاءة أثناء القراءة" else "Keep Screen Awake While Reading",
+                        checked = wirdConfig.keepScreenOn,
+                        onCheckedChange = onToggleKeepScreenOn
+                    )
+
+                    MiadStudioSectionLabel(if (isArabic) "المصحف دون إنترنت (٦٠٤ صفحة)" else "Offline 604-Page Pack")
+                    MiadStudioSecondaryButton(
+                        label = when {
+                            downloadState.isFullyOffline -> if (isArabic) "المصحف الكامل محفوظ أوفلاين ✓" else "All 604 Pages Offline ✓"
+                            downloadState.isDownloading -> if (isArabic) "جاري التحميل ${toArabicIndicDigits(downloadState.cachedCount)}/٦٠٤ (إيقاف)" else "Downloading ${downloadState.cachedCount}/604 (Stop)"
+                            else -> if (isArabic) "تحميل المصحف أوفلاين (${toArabicIndicDigits(downloadState.cachedCount)}/٦٠٤)" else "Download Offline (${downloadState.cachedCount}/604)"
+                        },
+                        icon = if (downloadState.isFullyOffline) Icons.Rounded.CloudDone else Icons.Rounded.CloudDownload,
+                        onClick = onOfflineAction,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (downloadState.isDownloading) {
+                        LinearProgressIndicator(
+                            progress = { downloadState.progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(100.dp)),
+                            color = MiadStudioGold,
+                            trackColor = Color.White.copy(alpha = 0.14f)
+                        )
+                    }
+                }
+
+                1 -> {
+                    MiadStudioPrimaryButton(
+                        label = if (audioState.isPlaying) {
+                            if (isArabic) "التلاوة تعمل الآن · متابعة" else "Recitation Active · Continue"
+                        } else {
+                            if (isArabic) "بدء التلاوة من هذه الصفحة ▶" else "Start Recitation From This Page ▶"
+                        },
+                        icon = Icons.Rounded.Headphones,
+                        onClick = onPlayCurrentPage,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    MiadStudioSectionLabel(if (isArabic) "اختيار القارئ" else "Reciter")
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        QuranReciter.entries.forEach { reciter ->
+                            val sel = audioState.reciter == reciter
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (sel) MiadStudioGold.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
+                                    .border(1.dp, if (sel) MiadStudioGold else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                    .clickable { onSelectReciter(reciter) }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isArabic) reciter.nameAr else reciter.nameEn,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium),
+                                    color = if (sel) MiadStudioGold else MiadStudioInk
+                                )
+                                if (sel) {
+                                    Text(
+                                        text = "✓",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MiadStudioGold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiadStudioSecondaryButton(
+                            label = if (isArabic) "السرعة: ${audioState.speed}x" else "Speed: ${audioState.speed}x",
+                            onClick = onCycleSpeed,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MiadStudioSecondaryButton(
+                            label = if (audioState.sleepTimer != SleepTimerMode.OFF) {
+                                if (isArabic) "مؤقت: ${audioState.sleepTimer.labelAr}" else "Sleep: ${audioState.sleepTimer.labelEn}"
+                            } else {
+                                if (isArabic) "مؤقت النوم: إيقاف" else "Sleep Timer: Off"
+                            },
+                            onClick = onCycleSleep,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    MiadStudioSecondaryButton(
+                        label = if (isArabic) "تحميل السورة الحالية أوفلاين" else "Download Current Surah Offline",
+                        icon = Icons.Rounded.CloudDownload,
+                        onClick = onDownloadSurah,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                else -> {
+                    MiadStudioToggleRow(
+                        title = if (isArabic) "وضع اختبار الحفظ (إخفاء الآيات)" else "Memorize Mode (Soft Veil)",
+                        subtitle = if (isArabic) "يخفي الآيات بنعومة — اضغط على أي آية لكشفها" else "Softly veils verses — tap any ayah to reveal",
+                        checked = hifzHideMode,
+                        onCheckedChange = onToggleHifzVeil
+                    )
+
+                    MiadStudioSectionLabel(if (isArabic) "حلقة تكرار نطاق آيات" else "Ayah-Range Loop")
+                    MiadStudioPrimaryButton(
+                        label = if (audioState.hasActiveLoop) {
+                            if (isArabic) "تعديل حلقة الحفظ (${audioState.loopStartAyah}–${audioState.loopEndAyah})"
+                            else "Edit Hifz Loop (${audioState.loopStartAyah}–${audioState.loopEndAyah})"
+                        } else {
+                            if (isArabic) "إعداد حلقة تكرار ووقفة الترديد" else "Configure Ayah Loop & Pause Gap"
+                        },
+                        onClick = onOpenHifzLoop,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (audioState.hasActiveLoop) {
+                        MiadStudioSecondaryButton(
+                            label = if (isArabic) "إيقاف حلقة الحفظ" else "Clear Hifz Loop",
+                            onClick = onClearHifzLoop,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

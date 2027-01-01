@@ -1084,56 +1084,42 @@ fun AdhkarScreen(
                 }
 
                 if (confirmResetTasbih) {
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { confirmResetTasbih = false },
-                        title = { Text(if (isArabic) "تصفير المسبحة؟" else "Reset Tasbih?") },
-                        text = {
-                            Text(
-                                if (isArabic) "سيتم تصفير العداد الحالي ($tasbihCount)."
-                                else "This will reset your current count ($tasbihCount) to zero."
-                            )
+                    MiadConfirmDialog(
+                        title = if (isArabic) "تصفير المسبحة؟" else "Reset Tasbih?",
+                        message = if (isArabic) "سيتم تصفير العداد الحالي ($tasbihCount)."
+                        else "This will reset your current count ($tasbihCount) to zero.",
+                        confirmLabel = if (isArabic) "تصفير" else "Reset",
+                        cancelLabel = if (isArabic) "إلغاء" else "Cancel",
+                        isArabic = isArabic,
+                        isDestructive = true,
+                        onConfirm = {
+                            confirmResetTasbih = false
+                            tasbihCount = 0
+                            repo.saveTasbihCount(0)
+                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
                         },
-                        confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = {
-                                confirmResetTasbih = false
-                                tasbihCount = 0
-                                repo.saveTasbihCount(0)
-                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                            }) {
-                                Text(if (isArabic) "تصفير" else "Reset")
-                            }
-                        },
-                        dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = { confirmResetTasbih = false }) {
-                                Text(if (isArabic) "إلغاء" else "Cancel")
-                            }
-                        }
+                        onDismiss = { confirmResetTasbih = false }
                     )
                 }
 
                 val toDelete = pendingDeleteItem
                 if (toDelete != null) {
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { pendingDeleteItem = null },
-                        title = { Text(if (isArabic) "حذف الذكر؟" else "Delete Dhikr?") },
-                        text = { Text(toDelete.text(isArabic)) },
-                        confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = {
-                                pendingDeleteItem = null
-                                repo.removeCustomDhikr(toDelete.id)
-                                customListVersion += 1
-                                MiadWidgetProvider.updateAllWidgets(context)
-                                app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
-                                app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
-                            }) {
-                                Text(if (isArabic) "حذف" else "Delete")
-                            }
+                    MiadConfirmDialog(
+                        title = if (isArabic) "حذف الذكر؟" else "Delete Dhikr?",
+                        message = toDelete.text(isArabic),
+                        confirmLabel = if (isArabic) "حذف" else "Delete",
+                        cancelLabel = if (isArabic) "إلغاء" else "Cancel",
+                        isArabic = isArabic,
+                        isDestructive = true,
+                        onConfirm = {
+                            pendingDeleteItem = null
+                            repo.removeCustomDhikr(toDelete.id)
+                            customListVersion += 1
+                            MiadWidgetProvider.updateAllWidgets(context)
+                            app.miad.countdown.widget.MiadAdhkarWidgetProvider.updateAllWidgets(context)
+                            app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                         },
-                        dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = { pendingDeleteItem = null }) {
-                                Text(if (isArabic) "إلغاء" else "Cancel")
-                            }
-                        }
+                        onDismiss = { pendingDeleteItem = null }
                     )
                 }
 

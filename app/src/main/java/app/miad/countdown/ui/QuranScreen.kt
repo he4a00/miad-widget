@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -419,40 +420,37 @@ fun QuranScreen(
 
                         var showKhatmDua by remember { mutableStateOf(false) }
                         if (showKhatmDua) {
-                            AlertDialog(
-                                onDismissRequest = { showKhatmDua = false },
-                                containerColor = Color(0xFF10141F),
-                                titleContentColor = Color(0xFFF8F1E3),
-                                textContentColor = Color(0xFFE2E8F0),
-                                title = {
-                                    Text(
-                                        text = if (isArabic) "دعاء ختم القرآن الكريم" else "Du'a for Completing the Quran",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            MiadStudioDialog(
+                                title = if (isArabic) "دعاء ختم القرآن الكريم" else "Du'a for Completing the Quran",
+                                isArabic = isArabic,
+                                onDismiss = { showKhatmDua = false },
+                                footer = {
+                                    MiadStudioPrimaryButton(
+                                        label = if (isArabic) "آمين" else "Ameen",
+                                        onClick = { showKhatmDua = false },
+                                        modifier = Modifier.fillMaxWidth()
                                     )
-                                },
-                                text = {
-                                    Column(
-                                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Text(
-                                            text = "اللَّهُمَّ ارْحَمْنِي بِالْقُرْآنِ وَاجْعَلْهُ لِي إِمَامًا وَنُورًا وَهُدًى وَرَحْمَةً، اللَّهُمَّ ذَكِّرْنِي مِنْهُ مَا نَسِيتُ وَعَلِّمْنِي مِنْهُ مَا جَهِلْتُ وَارْزُقْنِي تِلَاوَتَهُ آنَاءَ اللَّيْلِ وَأَطْرَافَ النَّهَارِ وَاجْعَلْهُ لِي حُجَّةً يَا رَبَّ الْعَالَمِينَ.",
-                                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 30.sp),
-                                            color = Color(0xFFF8F1E3)
-                                        )
-                                        Text(
-                                            text = "اللَّهُمَّ أَصْلِحْ لِي دِينِي الَّذِي هُوَ عِصْمَةُ أَمْرِي، وَأَصْلِحْ لِي دُنْيَايَ الَّتِي فِيهَا مَعَاشِي، وَأَصْلِحْ لِي آخِرَتِي الَّتِي فِيهَا مَعَادِي، وَاجْعَلِ الْحَيَاةَ زِيَادَةً لِي فِي كُلِّ خَيْرٍ، وَاجْعَلِ الْمَوْتَ رَاحَةً لِي مِنْ كُلِّ شَرٍّ.",
-                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 28.sp),
-                                            color = Color(0xFFCBD5E1)
-                                        )
-                                    }
-                                },
-                                confirmButton = {
-                                    TextButton(onClick = { showKhatmDua = false }) {
-                                        Text(if (isArabic) "آمين" else "Ameen", color = accent, fontWeight = FontWeight.Bold)
-                                    }
                                 }
-                            )
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 320.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "اللَّهُمَّ ارْحَمْنِي بِالْقُرْآنِ وَاجْعَلْهُ لِي إِمَامًا وَنُورًا وَهُدًى وَرَحْمَةً، اللَّهُمَّ ذَكِّرْنِي مِنْهُ مَا نَسِيتُ وَعَلِّمْنِي مِنْهُ مَا جَهِلْتُ وَارْزُقْنِي تِلَاوَتَهُ آنَاءَ اللَّيْلِ وَأَطْرَافَ النَّهَارِ وَاجْعَلْهُ لِي حُجَّةً يَا رَبَّ الْعَالَمِينَ.",
+                                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 30.sp),
+                                        color = MiadStudioInk
+                                    )
+                                    Text(
+                                        text = "اللَّهُمَّ أَصْلِحْ لِي دِينِي الَّذِي هُوَ عِصْمَةُ أَمْرِي، وَأَصْلِحْ لِي دُنْيَايَ الَّتِي فِيهَا مَعَاشِي، وَأَصْلِحْ لِي آخِرَتِي الَّتِي فِيهَا مَعَادِي، وَاجْعَلِ الْحَيَاةَ زِيَادَةً لِي فِي كُلِّ خَيْرٍ، وَاجْعَلِ الْمَوْتَ رَاحَةً لِي مِنْ كُلِّ شَرٍّ.",
+                                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 28.sp),
+                                        color = Color(0xFFCBD5E1)
+                                    )
+                                }
+                            }
                         }
 
                         Row(
@@ -942,128 +940,97 @@ fun QuranScreen(
 
         // Daily Wird & Reminder Settings Dialog
         if (showWirdDialog) {
-            AlertDialog(
-                onDismissRequest = { showWirdDialog = false },
-                title = { Text(if (isArabic) "إعدادات الورد والتذكير" else "Daily Wird Settings") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val goalStr = CountdownCalculator.applyNumeralStyle(wirdConfig.dailyPagesGoal.toString(), config.numeralStyle)
-                        Text(
-                            text = if (isArabic) "هدف الورد اليومي: $goalStr صفحات" else "Daily Goal: $goalStr pages",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Slider(
-                            value = wirdConfig.dailyPagesGoal.toFloat(),
-                            onValueChange = { v ->
-                                val next = wirdConfig.copy(dailyPagesGoal = v.toInt().coerceIn(1, 20))
-                                wirdConfig = next
-                                repo.saveConfig(next)
-                            },
-                            valueRange = 1f..20f,
-                            steps = 18
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (isArabic) "تذكير هادئ إذا لم أقرأ وردي" else "Gentle daily unread Wird nudge",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    text = repo.formatAdaptiveWirdTimeLabel(isArabic, config.numeralStyle),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = accent
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                TextButton(
-                                    onClick = {
-                                        val ok = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestNotification(
-                                            context,
-                                            CompanionAlertScheduler.KIND_QURAN_WIRD
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            if (ok) {
-                                                if (isArabic) "تم إرسال إشعار تجريبي للورد" else "Test Wird alert sent"
-                                            } else {
-                                                if (isArabic) "فعّل إذن الإشعارات أولاً" else "Enable notification permission first"
-                                            },
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                ) {
-                                    Text(if (isArabic) "تجربة" else "Test", fontSize = 12.sp)
-                                }
-                                Switch(
-                                    checked = wirdConfig.dailyWirdReminderEnabled,
-                                    onCheckedChange = { checked ->
-                                        val next = wirdConfig.copy(dailyWirdReminderEnabled = checked)
-                                        wirdConfig = next
-                                        repo.saveConfig(next)
-                                        CompanionAlertScheduler.rescheduleAll(context)
-                                    }
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isArabic) "تذكير سورة الكهف يوم الجمعة" else "Friday Surah Al-Kahf reminder",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                TextButton(
-                                    onClick = {
-                                        val ok = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestNotification(
-                                            context,
-                                            CompanionAlertScheduler.KIND_FRIDAY_KAHF
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            if (ok) {
-                                                if (isArabic) "تم إرسال إشعار تجريبي لسورة الكهف" else "Test Al-Kahf alert sent"
-                                            } else {
-                                                if (isArabic) "فعّل إذن الإشعارات أولاً" else "Enable notification permission first"
-                                            },
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                ) {
-                                    Text(if (isArabic) "تجربة" else "Test", fontSize = 12.sp)
-                                }
-                                Switch(
-                                    checked = wirdConfig.fridayKahfReminderEnabled,
-                                    onCheckedChange = { checked ->
-                                        val next = wirdConfig.copy(fridayKahfReminderEnabled = checked)
-                                        wirdConfig = next
-                                        repo.saveConfig(next)
-                                        CompanionAlertScheduler.rescheduleAll(context)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showWirdDialog = false }) {
-                        Text(if (isArabic) "تم" else "Done")
-                    }
+            MiadStudioDialog(
+                title = if (isArabic) "إعدادات الورد والتذكير" else "Daily Wird Settings",
+                isArabic = isArabic,
+                onDismiss = { showWirdDialog = false },
+                footer = {
+                    MiadStudioPrimaryButton(
+                        label = if (isArabic) "تم" else "Done",
+                        onClick = { showWirdDialog = false },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-            )
+            ) {
+                val goalStr = CountdownCalculator.applyNumeralStyle(wirdConfig.dailyPagesGoal.toString(), config.numeralStyle)
+                MiadStudioSectionLabel(
+                    if (isArabic) "هدف الورد اليومي: $goalStr صفحات" else "Daily Goal: $goalStr pages"
+                )
+                MiadGoldSlider(
+                    value = wirdConfig.dailyPagesGoal.toFloat(),
+                    onValueChange = { v ->
+                        val next = wirdConfig.copy(dailyPagesGoal = v.toInt().coerceIn(1, 20))
+                        wirdConfig = next
+                        repo.saveConfig(next)
+                    },
+                    valueRange = 1f..20f,
+                    steps = 18
+                )
+                MiadStudioToggleRow(
+                    title = if (isArabic) "تذكير هادئ إذا لم أقرأ وردي" else "Gentle daily unread Wird nudge",
+                    subtitle = repo.formatAdaptiveWirdTimeLabel(isArabic, config.numeralStyle),
+                    checked = wirdConfig.dailyWirdReminderEnabled,
+                    onCheckedChange = { checked ->
+                        val next = wirdConfig.copy(dailyWirdReminderEnabled = checked)
+                        wirdConfig = next
+                        repo.saveConfig(next)
+                        CompanionAlertScheduler.rescheduleAll(context)
+                    }
+                )
+                MiadStudioToggleRow(
+                    title = if (isArabic) "تذكير سورة الكهف يوم الجمعة" else "Friday Surah Al-Kahf reminder",
+                    checked = wirdConfig.fridayKahfReminderEnabled,
+                    onCheckedChange = { checked ->
+                        val next = wirdConfig.copy(fridayKahfReminderEnabled = checked)
+                        wirdConfig = next
+                        repo.saveConfig(next)
+                        CompanionAlertScheduler.rescheduleAll(context)
+                    }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MiadStudioSecondaryButton(
+                        label = if (isArabic) "تجربة الورد ▶" else "Test Wird ▶",
+                        onClick = {
+                            val ok = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestNotification(
+                                context,
+                                CompanionAlertScheduler.KIND_QURAN_WIRD
+                            )
+                            Toast.makeText(
+                                context,
+                                if (ok) {
+                                    if (isArabic) "تم إرسال إشعار تجريبي للورد ✓" else "Test Wird alert sent ✓"
+                                } else {
+                                    if (isArabic) "فعّل إذن الإشعارات أولاً" else "Enable notification permission first"
+                                },
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiadStudioSecondaryButton(
+                        label = if (isArabic) "تجربة الكهف ▶" else "Test Kahf ▶",
+                        onClick = {
+                            val ok = app.miad.countdown.receiver.CompanionAlertReceiver.sendTestNotification(
+                                context,
+                                CompanionAlertScheduler.KIND_FRIDAY_KAHF
+                            )
+                            Toast.makeText(
+                                context,
+                                if (ok) {
+                                    if (isArabic) "تم إرسال إشعار تجريبي لسورة الكهف ✓" else "Test Al-Kahf alert sent ✓"
+                                } else {
+                                    if (isArabic) "فعّل إذن الإشعارات أولاً" else "Enable notification permission first"
+                                },
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
 
         // Persistent Floating Audio Mini-Player when reciting outside MushafReaderScreen

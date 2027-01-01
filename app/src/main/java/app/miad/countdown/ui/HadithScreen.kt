@@ -912,92 +912,59 @@ fun HadithScreen(
 
     // Daily Hadith Notification Settings Dialog
     if (showNotifDialog) {
-        AlertDialog(
-            onDismissRequest = { showNotifDialog = false },
-            containerColor = Color(0xFF121622),
-            titleContentColor = Color(0xFFF8F1E3),
-            textContentColor = Color(0xFFD6DCE5),
-            title = {
-                Text(if (isArabic) "إشعار حديث اليوم" else "Daily Hadith Alert")
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isArabic) "تذكير يومي بحديث نبوي" else "Daily Hadith Notification",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFFF8F1E3)
-                            )
-                            Text(
-                                text = if (isArabic) "يومياً الساعة 1:00 ظهراً" else "Daily at 1:00 PM",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF94A3B8)
-                            )
-                        }
-                        val notifPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-                        ) { _ ->
-                            CompanionAlertScheduler.rescheduleAll(context)
-                        }
-                        Switch(
-                            checked = dailyNotifEnabled,
-                            onCheckedChange = { enabled ->
-                                dailyNotifEnabled = enabled
-                                repo.setDailyNotificationEnabled(enabled)
-                                if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                    val granted = androidx.core.content.ContextCompat.checkSelfPermission(
-                                        context,
-                                        android.Manifest.permission.POST_NOTIFICATIONS
-                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                    if (!granted) {
-                                        notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                }
-                                CompanionAlertScheduler.rescheduleAll(context)
-                            }
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(accent.copy(alpha = 0.18f))
-                            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .clickable {
-                                val sent = CompanionAlertReceiver.sendTestHadithNotification(context)
-                                Toast.makeText(
-                                    context,
-                                    if (sent) {
-                                        if (isArabic) "تم إرسال إشعار حديث تجريبي ✓" else "Test Hadith notification sent ✓"
-                                    } else {
-                                        if (isArabic) "يرجى السماح بإذن الإشعارات أولاً" else "Please grant notification permission first"
-                                    },
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (isArabic) "تجربة الإشعار الآن ▶" else "Test Notification Now ▶",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color(0xFFF8F1E3)
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showNotifDialog = false }) {
-                    Text(if (isArabic) "تم" else "Done", color = accent)
-                }
+        val notifPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+        ) { _ ->
+            CompanionAlertScheduler.rescheduleAll(context)
+        }
+        MiadStudioDialog(
+            title = if (isArabic) "إشعار حديث اليوم" else "Daily Hadith Alert",
+            isArabic = isArabic,
+            onDismiss = { showNotifDialog = false },
+            footer = {
+                MiadStudioPrimaryButton(
+                    label = if (isArabic) "تم" else "Done",
+                    onClick = { showNotifDialog = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-        )
+        ) {
+            MiadStudioToggleRow(
+                title = if (isArabic) "تذكير يومي بحديث نبوي" else "Daily Hadith Notification",
+                subtitle = if (isArabic) "يومياً الساعة 1:00 ظهراً" else "Daily at 1:00 PM",
+                checked = dailyNotifEnabled,
+                onCheckedChange = { enabled ->
+                    dailyNotifEnabled = enabled
+                    repo.setDailyNotificationEnabled(enabled)
+                    if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                            context,
+                            android.Manifest.permission.POST_NOTIFICATIONS
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                    CompanionAlertScheduler.rescheduleAll(context)
+                }
+            )
+            MiadStudioSecondaryButton(
+                label = if (isArabic) "تجربة الإشعار الآن ▶" else "Test Notification Now ▶",
+                onClick = {
+                    val sent = CompanionAlertReceiver.sendTestHadithNotification(context)
+                    Toast.makeText(
+                        context,
+                        if (sent) {
+                            if (isArabic) "تم إرسال إشعار حديث تجريبي ✓" else "Test Hadith notification sent ✓"
+                        } else {
+                            if (isArabic) "يرجى السماح بإذن الإشعارات أولاً" else "Please grant notification permission first"
+                        },
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

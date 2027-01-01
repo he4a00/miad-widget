@@ -919,53 +919,43 @@ private fun CityWeatherPage(
                 val hiStr = formatTempValue(dPt.maxTempC, config.tempUnit, config.numeralStyle)
                 val loStr = formatTempValue(dPt.minTempC, config.tempUnit, config.numeralStyle)
                 val rainPctStr = CountdownCalculator.applyNumeralStyle("${dPt.precipProb}%", config.numeralStyle)
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { selectedForecastDay = null },
-                    containerColor = Color(0xFF10141F),
-                    titleContentColor = Color(0xFFF8F1E3),
-                    textContentColor = Color(0xFFCBD5E1),
-                    title = {
-                        Text(
-                            text = "${dPt.dayName(dIdx, isArabic, report.utcOffsetSeconds)} · ${report.cityName}",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                MiadStudioDialog(
+                    title = "${dPt.dayName(dIdx, isArabic, report.utcOffsetSeconds)} · ${report.cityName}",
+                    subtitle = "${dPt.condition.glyph(true)}  ${if (isArabic) dPt.condition.labelAr else dPt.condition.labelEn}",
+                    isArabic = isArabic,
+                    onDismiss = { selectedForecastDay = null },
+                    footer = {
+                        MiadStudioPrimaryButton(
+                            label = if (isArabic) "إغلاق" else "Close",
+                            onClick = { selectedForecastDay = null },
+                            modifier = Modifier.fillMaxWidth()
                         )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (isArabic) "العظمى $hiStr  ·  الصغرى $loStr" else "High $hiStr  ·  Low $loStr",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MiadStudioInk
+                        )
+                        Text(
+                            text = if (isArabic) "احتمال الأمطار: $rainPctStr" else "Rain probability: $rainPctStr",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF60A5FA)
+                        )
+                        if (dPt.sunriseEpochMillis > 0L && dPt.sunsetEpochMillis > 0L) {
                             Text(
-                                text = "${dPt.condition.glyph(true)}  ${if (isArabic) dPt.condition.labelAr else dPt.condition.labelEn}",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = accent
+                                text = (if (isArabic) "الشروق " else "Sunrise ") +
+                                    WeatherAdvisor.formatClockTime(dPt.sunriseEpochMillis, config.numeralStyle) +
+                                    "  ·  " +
+                                    (if (isArabic) "الغروب " else "Sunset ") +
+                                    WeatherAdvisor.formatClockTime(dPt.sunsetEpochMillis, config.numeralStyle),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MiadStudioMuted
                             )
-                            Text(
-                                text = if (isArabic) "العظمى $hiStr  ·  الصغرى $loStr" else "High $hiStr  ·  Low $loStr",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFF8F1E3)
-                            )
-                            Text(
-                                text = if (isArabic) "احتمال الأمطار: $rainPctStr" else "Rain probability: $rainPctStr",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF60A5FA)
-                            )
-                            if (dPt.sunriseEpochMillis > 0L && dPt.sunsetEpochMillis > 0L) {
-                                Text(
-                                    text = (if (isArabic) "الشروق " else "Sunrise ") +
-                                        WeatherAdvisor.formatClockTime(dPt.sunriseEpochMillis, config.numeralStyle) +
-                                        "  ·  " +
-                                        (if (isArabic) "الغروب " else "Sunset ") +
-                                        WeatherAdvisor.formatClockTime(dPt.sunsetEpochMillis, config.numeralStyle),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFF94A3B8)
-                                )
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        androidx.compose.material3.TextButton(onClick = { selectedForecastDay = null }) {
-                            Text(if (isArabic) "إغلاق" else "Close", color = accent)
                         }
                     }
-                )
+                }
             }
 
             WeatherCard(cardBg, cardBorder) {
