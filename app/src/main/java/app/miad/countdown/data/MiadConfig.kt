@@ -429,6 +429,7 @@ data class MiadConfig(
     val heroBold: Boolean = true,
     val minimalMode: Boolean = false,
     val daylightAdaptive: Boolean = true,
+    val perCategoryWorlds: Boolean = true,
     val showDailyQuote: Boolean = true,
     val showWeather: Boolean = false,
     val tempUnit: TempUnit = TempUnit.CELSIUS,

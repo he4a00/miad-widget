@@ -77,7 +77,10 @@ object QuranWirdWidgetRenderer {
         val pct = qRepo.khatmaProgress()
         val isAr = config.isArabic
 
-        ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, pct.coerceIn(0.05f, 1f), d)
+        ThemeArtworkRenderer.drawLivingMotif(
+            context, canvas, rect, config, palette, accent, pct.coerceIn(0.05f, 1f), d,
+            categoryWorld = ThemeArtworkRenderer.CategoryWorld.QURAN
+        )
 
         val padH = 16f * d
         val availW = (w - padH * 2).coerceAtLeast(100f)

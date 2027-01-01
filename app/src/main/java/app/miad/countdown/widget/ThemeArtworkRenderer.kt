@@ -28,6 +28,8 @@ object ThemeArtworkRenderer {
 
     enum class DayPhase { DAWN, DAY, SUNSET, NIGHT }
 
+    enum class CategoryWorld { DEFAULT, WEATHER, PRAYER, QURAN, ADHKAR, HADITH }
+
     private val bitmapCache = ConcurrentHashMap<Int, Bitmap>()
 
     fun currentDayPhase(
@@ -124,7 +126,72 @@ object ThemeArtworkRenderer {
         resId == R.drawable.art_weather_sunny ||
             resId == R.drawable.art_weather_cloudy ||
             resId == R.drawable.art_weather_fog ||
-            resId == R.drawable.art_weather_snow
+            resId == R.drawable.art_weather_snow ||
+            resId == R.drawable.art_prayer_dhuhr ||
+            resId == R.drawable.art_prayer_asr ||
+            resId == R.drawable.art_adhkar_morning ||
+            resId == R.drawable.art_hadith_hub
+
+    /**
+     * Resolves the bespoke Nano Banana living painting for each Category World:
+     * - PRAYER: shifts live across Fajr, Dhuhr, Asr, Maghrib, and Isha
+     * - QURAN: warm sunlit study & brass mosque lantern
+     * - ADHKAR: shifts live across Morning botanical, Evening lantern, and Sleep starlit sky
+     * - HADITH: serene Madinah courtyard & emerald dome aura
+     * - WEATHER: live weather & sky-phase painting
+     */
+    @DrawableRes
+    fun categoryPaintingResFor(
+        context: Context,
+        world: CategoryWorld,
+        condition: WeatherCondition?,
+        phase: DayPhase,
+        isDay: Boolean,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Int? = when (world) {
+        CategoryWorld.DEFAULT -> null
+        CategoryWorld.WEATHER -> weatherPaintingResFor(condition, phase, isDay)
+        CategoryWorld.QURAN -> R.drawable.art_quran_hub
+        CategoryWorld.HADITH -> R.drawable.art_hadith_hub
+        CategoryWorld.ADHKAR -> {
+            val hour = Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.HOUR_OF_DAY)
+            when (hour) {
+                in 5..13 -> R.drawable.art_adhkar_morning
+                in 14..20 -> R.drawable.art_adhkar_evening
+                else -> R.drawable.art_adhkar_sleep
+            }
+        }
+        CategoryWorld.PRAYER -> {
+            val activePrayer = runCatching {
+                val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, nowMillis)
+                val fajr = schedule.entryFor(app.miad.countdown.data.PrayerName.FAJR)?.epochMillis ?: 0L
+                val dhuhr = schedule.entryFor(app.miad.countdown.data.PrayerName.DHUHR)?.epochMillis ?: 0L
+                val asr = schedule.entryFor(app.miad.countdown.data.PrayerName.ASR)?.epochMillis ?: 0L
+                val maghrib = schedule.entryFor(app.miad.countdown.data.PrayerName.MAGHRIB)?.epochMillis ?: 0L
+                val isha = schedule.entryFor(app.miad.countdown.data.PrayerName.ISHA)?.epochMillis ?: 0L
+                when {
+                    nowMillis in fajr until dhuhr -> app.miad.countdown.data.PrayerName.FAJR
+                    nowMillis in dhuhr until asr -> app.miad.countdown.data.PrayerName.DHUHR
+                    nowMillis in asr until maghrib -> app.miad.countdown.data.PrayerName.ASR
+                    nowMillis in maghrib until isha -> app.miad.countdown.data.PrayerName.MAGHRIB
+                    else -> app.miad.countdown.data.PrayerName.ISHA
+                }
+            }.getOrNull()
+            when (activePrayer) {
+                app.miad.countdown.data.PrayerName.FAJR -> R.drawable.art_prayer_fajr
+                app.miad.countdown.data.PrayerName.DHUHR -> R.drawable.art_prayer_dhuhr
+                app.miad.countdown.data.PrayerName.ASR -> R.drawable.art_prayer_asr
+                app.miad.countdown.data.PrayerName.MAGHRIB -> R.drawable.art_prayer_maghrib
+                app.miad.countdown.data.PrayerName.ISHA -> R.drawable.art_prayer_isha
+                else -> when (phase) {
+                    DayPhase.DAWN -> R.drawable.art_prayer_fajr
+                    DayPhase.DAY -> R.drawable.art_prayer_dhuhr
+                    DayPhase.SUNSET -> R.drawable.art_prayer_maghrib
+                    DayPhase.NIGHT -> R.drawable.art_prayer_isha
+                }
+            }
+        }
+    }
 
     fun loadCachedBitmap(context: Context, @DrawableRes resId: Int): Bitmap? {
         bitmapCache[resId]?.let { if (!it.isRecycled) return it }
@@ -256,7 +323,8 @@ object ThemeArtworkRenderer {
         animPhase: Float = 0f,
         nowMillis: Long = System.currentTimeMillis(),
         weather: WeatherSnapshot? = null,
-        preferWeatherArtwork: Boolean = false
+        preferWeatherArtwork: Boolean = false,
+        categoryWorld: CategoryWorld = CategoryWorld.DEFAULT
     ) {
         val effectiveWeather = weather ?: runCatching {
             app.miad.countdown.data.WeatherRepository.getInstance(context).readCachedWeather()
@@ -284,15 +352,23 @@ object ThemeArtworkRenderer {
         } else if (config.artVisibility > 0.02f) {
             val opacityFactor = config.artVisibility.coerceIn(0f, 1f) * config.glassOpacity.coerceIn(0.45f, 1f)
             val weatherRes = weatherPaintingResFor(effectiveWeather?.condition, phase, isDayNow)
+            val effectiveWorld = when {
+                preferWeatherArtwork -> CategoryWorld.WEATHER
+                config.perCategoryWorlds && categoryWorld != CategoryWorld.DEFAULT -> categoryWorld
+                else -> CategoryWorld.DEFAULT
+            }
+            val categoryRes = if (effectiveWorld != CategoryWorld.DEFAULT) {
+                categoryPaintingResFor(context, effectiveWorld, effectiveWeather?.condition, phase, isDayNow, nowMillis)
+            } else null
             val themeRes = paintingResFor(config.theme, isDayNow)
 
             var drewBrightSky = false
-            if (preferWeatherArtwork) {
-                // Weather Tab & Weather Widgets showcase the live Nano Banana Weather/Sky painting directly!
-                val wBmp = loadCachedBitmap(context, weatherRes)
-                if (wBmp != null) {
-                    drawCenterCrop(canvas, wBmp, rect, (opacityFactor * 255).toInt())
-                    drewBrightSky = isBrightWeatherPainting(weatherRes)
+            if (categoryRes != null) {
+                // Dedicated Category World painting (Weather, Prayer 5-times, Quran, Adhkar, Hadith)
+                val cBmp = loadCachedBitmap(context, categoryRes)
+                if (cBmp != null) {
+                    drawCenterCrop(canvas, cBmp, rect, (opacityFactor * 255).toInt())
+                    drewBrightSky = isBrightWeatherPainting(categoryRes)
                 }
             } else {
                 // Theme World painting first

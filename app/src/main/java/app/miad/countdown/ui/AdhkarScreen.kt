@@ -132,7 +132,8 @@ fun AdhkarScreen(
                 ThemeArtworkRenderer.drawLivingMotif(
                     context, canvas.nativeCanvas, rect, config, palette,
                     config.customAccentArgb ?: palette.defaultAccent,
-                    0.5f, density
+                    0.5f, density,
+                    categoryWorld = ThemeArtworkRenderer.CategoryWorld.ADHKAR
                 )
             }
         }

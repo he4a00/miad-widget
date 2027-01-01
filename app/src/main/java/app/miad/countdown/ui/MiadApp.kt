@@ -1822,9 +1822,15 @@ private fun ThemesPanel(
     )
 
     ToggleRow(
-        title = if (isArabic) "تفاعل حي مع ضوء النهار والليل" else "Live Daylight & Night Mood",
+        title = if (isArabic) "تفاعل حي مع ضوء النهار والليل والطقس" else "Live Daylight & Weather Mood",
         checked = config.daylightAdaptive,
         onCheckedChange = { onChange(config.copy(daylightAdaptive = it)) }
+    )
+
+    ToggleRow(
+        title = if (isArabic) "عوالم فنية مخصصة لكل قسم" else "Per-Category Living Worlds",
+        checked = config.perCategoryWorlds,
+        onCheckedChange = { onChange(config.copy(perCategoryWorlds = it)) }
     )
 
     SliderRow(

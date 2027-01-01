@@ -85,7 +85,8 @@ object AdhkarWidgetRenderer {
             progress = 0.5f,
             d = d,
             animPhase = 0f,
-            nowMillis = nowMillis
+            nowMillis = nowMillis,
+            categoryWorld = ThemeArtworkRenderer.CategoryWorld.ADHKAR
         )
 
         // Subtle scrim for crisp diacritized Arabic contrast

@@ -114,6 +114,7 @@ object PosterCardExporter {
     private val exportScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private const val PREF_FILE = "miad_personalization_prefs"
     private const val KEY_SHARE_STYLE = "share_card_style"
+    private const val KEY_SHARE_ARTISTIC_FRAME = "share_card_artistic_frame"
 
     fun readShareStyle(context: Context): ShareCardStyle {
         val prefs = context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
@@ -123,6 +124,16 @@ object PosterCardExporter {
     fun saveShareStyle(context: Context, style: ShareCardStyle) {
         context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
             .edit().putString(KEY_SHARE_STYLE, style.id).apply()
+    }
+
+    fun readShareArtisticFrame(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_SHARE_ARTISTIC_FRAME, false)
+    }
+
+    fun saveShareArtisticFrame(context: Context, enabled: Boolean) {
+        context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_SHARE_ARTISTIC_FRAME, enabled).apply()
     }
 
     private fun shareBitmapAsync(
@@ -451,7 +462,8 @@ object PosterCardExporter {
         reference: String,
         footnote: String?,
         footerBrand: String,
-        bodyFontSize: Float = 54f
+        bodyFontSize: Float = 54f,
+        artisticFrame: Boolean = false
     ): Bitmap {
         val w = aspect.widthPx
         val h = aspect.heightPx
@@ -463,19 +475,32 @@ object PosterCardExporter {
         val medium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: Typeface.DEFAULT
         val regular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
 
-        // Clean matte canvas
+        // Clean matte canvas (or bespoke Nano Banana artistic stationery frame!)
         canvas.drawColor(style.bgColor)
-
-        // Subtle inner hairline frame (barely-there gallery mat)
-        canvas.drawRoundRect(
-            RectF(56f, 56f, w - 56f, h - 56f),
-            36f, 36f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.style = Paint.Style.STROKE
-                strokeWidth = 2f
-                color = style.ruleColor
+        if (artisticFrame) {
+            val frameRes = if (style == ShareCardStyle.OBSIDIAN) R.drawable.art_share_frame_dark else R.drawable.art_share_frame_light
+            val frameBmp = ThemeArtworkRenderer.loadCachedBitmap(context, frameRes)
+            if (frameBmp != null) {
+                val frameAlpha = if (style == ShareCardStyle.SAND) 185 else 245
+                canvas.drawBitmap(
+                    frameBmp,
+                    null,
+                    RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = frameAlpha }
+                )
             }
-        )
+        } else {
+            // Subtle inner hairline frame (barely-there gallery mat)
+            canvas.drawRoundRect(
+                RectF(56f, 56f, w - 56f, h - 56f),
+                36f, 36f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = 2f
+                    color = style.ruleColor
+                }
+            )
+        }
 
         val maxW = 840f
         val compactScale = if (aspect == ShareCardAspect.SQUARE_1_1) 0.88f else 1f
@@ -620,7 +645,8 @@ object PosterCardExporter {
         request: ShareCardPreviewRequest,
         style: ShareCardStyle,
         aspect: ShareCardAspect,
-        showFootnote: Boolean
+        showFootnote: Boolean,
+        artisticFrame: Boolean = false
     ) {
         shareBitmapAsync(context, request.fileName, request.chooserTitle) { ctx ->
             renderMinimalEditorialCard(
@@ -632,7 +658,8 @@ object PosterCardExporter {
                 reference = request.reference,
                 footnote = if (showFootnote) request.footnote else null,
                 footerBrand = request.footerBrand,
-                bodyFontSize = request.bodyFontSize
+                bodyFontSize = request.bodyFontSize,
+                artisticFrame = artisticFrame
             )
         }
     }

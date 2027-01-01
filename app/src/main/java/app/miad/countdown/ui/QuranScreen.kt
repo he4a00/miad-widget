@@ -250,7 +250,8 @@ fun QuranScreen(
                 )
                 ThemeArtworkRenderer.drawLivingMotif(
                     context, canvas.nativeCanvas, rect, config, palette,
-                    config.customAccentArgb ?: palette.defaultAccent, khatmaPct, density
+                    config.customAccentArgb ?: palette.defaultAccent, khatmaPct, density,
+                    categoryWorld = ThemeArtworkRenderer.CategoryWorld.QURAN
                 )
             }
         }

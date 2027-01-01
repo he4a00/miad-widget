@@ -69,7 +69,10 @@ object HadithWidgetRenderer {
         }
         canvas.drawRect(rect, bgPaint)
         ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
-        ThemeArtworkRenderer.drawLivingMotif(context, canvas, rect, config, palette, accent, 0.45f, d)
+        ThemeArtworkRenderer.drawLivingMotif(
+            context, canvas, rect, config, palette, accent, 0.45f, d,
+            categoryWorld = ThemeArtworkRenderer.CategoryWorld.HADITH
+        )
 
         val (_, semibold, regular) = getFonts(context)
         val repo = HadithRepository.getInstance(context)

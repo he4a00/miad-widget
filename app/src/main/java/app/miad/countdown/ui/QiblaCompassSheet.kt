@@ -364,6 +364,13 @@ fun QiblaCompassDialog(
                     // Center pivot
                     drawCircle(color = Color(0xFFF7EFE0), radius = 5.dp.toPx(), center = Offset(cx, cy))
                 }
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id = app.miad.countdown.R.drawable.ic_qibla_kaaba),
+                    contentDescription = "Kaaba",
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                )
             }
 
             // Status / Alignment readout

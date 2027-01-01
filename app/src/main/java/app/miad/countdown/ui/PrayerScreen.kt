@@ -164,7 +164,8 @@ fun PrayerScreen(
                 ThemeArtworkRenderer.drawLivingMotif(
                     context, canvas.nativeCanvas, rect, config.copy(showWeather = false), palette,
                     config.customAccentArgb ?: palette.defaultAccent,
-                    schedule.progressBetweenPrayers(nowMillis), density, 0f, nowMillis
+                    schedule.progressBetweenPrayers(nowMillis), density, 0f, nowMillis,
+                    categoryWorld = ThemeArtworkRenderer.CategoryWorld.PRAYER
                 )
             }
         }
@@ -750,6 +751,23 @@ fun PrayerScreen(
                                         contentDescription = null,
                                         tint = secondaryText.copy(alpha = 0.65f),
                                         modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                val emblemRes = when (entry.name) {
+                                    PrayerName.FAJR -> app.miad.countdown.R.drawable.ic_prayer_fajr
+                                    PrayerName.DHUHR -> app.miad.countdown.R.drawable.ic_prayer_dhuhr
+                                    PrayerName.ASR -> app.miad.countdown.R.drawable.ic_prayer_asr
+                                    PrayerName.MAGHRIB -> app.miad.countdown.R.drawable.ic_prayer_maghrib
+                                    PrayerName.ISHA -> app.miad.countdown.R.drawable.ic_prayer_isha
+                                    else -> null
+                                }
+                                if (emblemRes != null) {
+                                    androidx.compose.foundation.Image(
+                                        painter = androidx.compose.ui.res.painterResource(id = emblemRes),
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
                                     )
                                 }
                                 Text(

@@ -65,9 +65,10 @@ fun ShareCardPreviewHost() {
     var style by remember(current) { mutableStateOf(PosterCardExporter.readShareStyle(context)) }
     var aspect by remember(current) { mutableStateOf(ShareCardAspect.POST_4_5) }
     var showFootnote by remember(current) { mutableStateOf(!current.footnote.isNullOrBlank()) }
+    var artisticFrame by remember(current) { mutableStateOf(PosterCardExporter.readShareArtisticFrame(context)) }
     var previewBitmap by remember(current) { mutableStateOf<Bitmap?>(null) }
 
-    LaunchedEffect(current, style, aspect, showFootnote) {
+    LaunchedEffect(current, style, aspect, showFootnote, artisticFrame) {
         val rendered = withContext(Dispatchers.Default) {
             PosterCardExporter.renderMinimalEditorialCard(
                 context = context.applicationContext,
@@ -78,7 +79,8 @@ fun ShareCardPreviewHost() {
                 reference = current.reference,
                 footnote = if (showFootnote) current.footnote else null,
                 footerBrand = current.footerBrand,
-                bodyFontSize = current.bodyFontSize
+                bodyFontSize = current.bodyFontSize,
+                artisticFrame = artisticFrame
             )
         }
         previewBitmap = rendered
@@ -95,7 +97,7 @@ fun ShareCardPreviewHost() {
                 .background(Color(0xFF10141F))
                 .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(26.dp))
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Header
@@ -125,7 +127,7 @@ fun ShareCardPreviewHost() {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 240.dp, max = 360.dp),
+                    .heightIn(min = 230.dp, max = 340.dp),
                 contentAlignment = Alignment.Center
             ) {
                 val bmp = previewBitmap
@@ -135,7 +137,7 @@ fun ShareCardPreviewHost() {
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .heightIn(max = 355.dp)
+                            .heightIn(max = 335.dp)
                             .aspectRatio(aspect.widthPx.toFloat() / aspect.heightPx.toFloat())
                             .clip(RoundedCornerShape(16.dp))
                             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
@@ -204,6 +206,30 @@ fun ShareCardPreviewHost() {
                 }
             }
 
+            // Artistic Paper & Botanical Frame Toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) "خلفية وإطار فني" else "Artistic Frame",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFE2E8F0)
+                )
+                Switch(
+                    checked = artisticFrame,
+                    onCheckedChange = {
+                        artisticFrame = it
+                        PosterCardExporter.saveShareArtisticFrame(context, it)
+                    }
+                )
+            }
+
             // Optional Show/Hide Tafsir / Footnote toggle
             if (!current.footnote.isNullOrBlank()) {
                 Row(
@@ -211,7 +237,7 @@ fun ShareCardPreviewHost() {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White.copy(alpha = 0.05f))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -240,7 +266,8 @@ fun ShareCardPreviewHost() {
                             request = current,
                             style = style,
                             aspect = aspect,
-                            showFootnote = showFootnote
+                            showFootnote = showFootnote,
+                            artisticFrame = artisticFrame
                         )
                         PosterCardExporter.dismissPreview()
                     }

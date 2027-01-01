@@ -302,7 +302,8 @@ fun HadithScreen(
                 )
                 ThemeArtworkRenderer.drawLivingMotif(
                     context, canvas.nativeCanvas, rect, config, palette,
-                    config.customAccentArgb ?: palette.defaultAccent, 0.5f, density
+                    config.customAccentArgb ?: palette.defaultAccent, 0.5f, density,
+                    categoryWorld = ThemeArtworkRenderer.CategoryWorld.HADITH
                 )
             }
         }

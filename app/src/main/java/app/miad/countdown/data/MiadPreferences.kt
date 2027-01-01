@@ -70,6 +70,7 @@ class MiadPreferences(context: Context) {
             heroBold = prefs.getBoolean(KEY_HERO_BOLD, true),
             minimalMode = prefs.getBoolean(KEY_MINIMAL_MODE, false),
             daylightAdaptive = prefs.getBoolean(KEY_DAYLIGHT_ADAPTIVE, true),
+            perCategoryWorlds = prefs.getBoolean(KEY_PER_CATEGORY_WORLDS, true),
             showDailyQuote = prefs.getBoolean(KEY_SHOW_DAILY_QUOTE, true),
             showWeather = prefs.getBoolean(KEY_SHOW_WEATHER, false),
             tempUnit = TempUnit.fromId(prefs.getString(KEY_TEMP_UNIT, TempUnit.CELSIUS.id)),
@@ -112,6 +113,7 @@ class MiadPreferences(context: Context) {
             .putBoolean(KEY_HERO_BOLD, config.heroBold)
             .putBoolean(KEY_MINIMAL_MODE, config.minimalMode)
             .putBoolean(KEY_DAYLIGHT_ADAPTIVE, config.daylightAdaptive)
+            .putBoolean(KEY_PER_CATEGORY_WORLDS, config.perCategoryWorlds)
             .putBoolean(KEY_SHOW_DAILY_QUOTE, config.showDailyQuote)
             .putBoolean(KEY_SHOW_WEATHER, config.showWeather)
             .putString(KEY_TEMP_UNIT, config.tempUnit.id)
@@ -151,6 +153,7 @@ class MiadPreferences(context: Context) {
         private const val KEY_HERO_BOLD = "hero_bold"
         private const val KEY_MINIMAL_MODE = "minimal_mode"
         private const val KEY_DAYLIGHT_ADAPTIVE = "daylight_adaptive"
+        private const val KEY_PER_CATEGORY_WORLDS = "per_category_worlds"
         private const val KEY_SHOW_DAILY_QUOTE = "show_daily_quote"
         private const val KEY_SHOW_WEATHER = "show_weather"
         private const val KEY_TEMP_UNIT = "temp_unit"
