@@ -238,8 +238,12 @@ fun MiadApp(
                 AnimatedContent(
                     targetState = route,
                     transitionSpec = {
-                        fadeIn(androidx.compose.animation.core.tween(app.miad.countdown.ui.theme.MiadDesignTokens.TabTransitionMs)) togetherWith
-                            fadeOut(androidx.compose.animation.core.tween(app.miad.countdown.ui.theme.MiadDesignTokens.TabTransitionMs))
+                        (fadeIn(androidx.compose.animation.core.tween(240)) +
+                            androidx.compose.animation.scaleIn(
+                                initialScale = 0.985f,
+                                animationSpec = androidx.compose.animation.core.tween(240)
+                            )) togetherWith
+                            fadeOut(androidx.compose.animation.core.tween(180))
                     },
                     label = "root_route",
                     modifier = Modifier.fillMaxSize()

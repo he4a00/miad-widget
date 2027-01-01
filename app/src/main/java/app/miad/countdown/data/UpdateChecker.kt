@@ -223,13 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• أذكار ما بعد الصلاة الكاملة في شاشة الأذكار: إضافة جميع أذكار ما بعد السلام الصحيحة (الاستغفار، اللهم أنت السلام، لا مانع لما أعطيت، اللهم أعني على ذكرك، التسبيح والتحميد والتكبير ٣٣، تمام المائة، آية الكرسي، والمعوّذات) مع اختصار مباشر من الصفحة الرئيسية للأذكار.",
-            "• توجيه مباشر بعد تسجيل الصلاة: الضغط على شريط «تقبّل الله · اقرأ أذكار بعد الصلاة ←» يفتح لك باقة «بعد الصلاة» مباشرةً جاهزة للتسبيح والعدّ فوراً."
+            "• محرّك الحركة والزجاج الفاخر (الموجة ١): فيزياء لمس ناعمة نابضية لكل الأزرار والبطاقات، أرقام متحركة بسلاسة للعدّاد والحرارة، وهالة تنفّس هادئة خلف الأرقام الرئيسية.",
+            "• شريط التنقّل الزجاجي المطوّر (Floating Glass Dock): مساحات لمس أوسع وأكثر راحة، حركة نابضية للأيقونة النشطة، وانتقالات سلسة بالتلاشي والتكبير الخفيف بين الأقسام الخمسة.",
+            "• ترقية شاشتَي «ميعاد» و«الطقس»: شريط علوي زجاجي متفاعل مع التمرير في الطقس يعرض «المدينة · الحرارة» عند النزول، إزالة التكرار في شرائط المدن، وبطاقات زجاجية بحواف لامعة موحّدة."
         )
     } else {
         listOf(
-            "• Complete Post-Prayer Adhkar Pack: expanded with all authentic Sunnah adhkar after Salam (Istighfar, Allahumma Antas-Salam, La Mani'a, Allahumma A'inni, 33× Tasbih/Tahmid/Takbir, 100th Tahlil, Ayat Al-Kursi & Mu'awwidhat) plus a 1-tap shortcut on the Adhkar screen.",
-            "• Direct Post-Prayer Routing: tapping the post-prayer banner after checking off a prayer now jumps straight into the After Prayer Adhkar pack ready for your fresh prayer."
+            "• Quiet Editorial Luxury Engine (Wave 1): tactile spring press physics across interactive controls, rolling animated number tickers for Countdown & Weather, and calm ambient breathing auras.",
+            "• Elevated Floating Glass Dock & Transitions: roomier touch targets, spring-animated active icon scale, specular top border, and fluid scale+fade transitions between all 5 tabs.",
+            "• Home & Weather Overhaul: Apple-Weather-style scroll-reactive frosted header showing City · Temp on scroll, eliminated duplicate city chip strips, and unified 22dp specular glass cards."
         )
     }
 

@@ -216,123 +216,84 @@ fun WeatherScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Calm top bar: Active city badge + Refresh + Share + Edit
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            var headerScrolled by remember { mutableStateOf(false) }
+
+            // Scroll-reactive frosted top bar (Apple Weather style: shows City · Temp on scroll)
+            MiadScrollAwareHeader(
+                isScrolled = headerScrolled,
+                isLight = palette.isLight
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showCitySwitcher = true
-                        }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
-                    Text(
-                        text = currentCity.name,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = primaryText
-                    )
-                    Text(
-                        text = "▾",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = secondaryText
-                    )
-                }
+                    val collapsedTemp = if (headerScrolled && currentReport != null) {
+                        " · ${currentReport.displayTemp(effective.tempUnit, effective.numeralStyle)}"
+                    } else ""
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(100.dp))
+                            .miadPressable { showCitySwitcher = true }
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                        Text(
+                            text = "${currentCity.name}$collapsedTemp",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = primaryText
+                        )
+                        Text(
+                            text = "▾",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = secondaryText
+                        )
+                    }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TopIconPill(
-                        icon = Icons.Rounded.Refresh,
-                        bg = cardBg,
-                        border = cardBorder,
-                        tint = if (refreshing) accent else primaryText,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            scope.launch {
-                                refreshing = true
-                                val fresh = repo.fetchFullReport(currentCity, force = true)
-                                if (fresh != null) {
-                                    reports[currentCity.id] = fresh
-                                    MiadWeatherWidgetProvider.updateAllWidgets(context)
-                                }
-                                refreshing = false
-                            }
-                        }
-                    )
-                    if (currentReport != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TopIconPill(
-                            icon = Icons.Rounded.Share,
+                            icon = Icons.Rounded.Refresh,
+                            bg = cardBg,
+                            border = cardBorder,
+                            tint = if (refreshing) accent else primaryText,
+                            onClick = {
+                                scope.launch {
+                                    refreshing = true
+                                    val fresh = repo.fetchFullReport(currentCity, force = true)
+                                    if (fresh != null) {
+                                        reports[currentCity.id] = fresh
+                                        MiadWeatherWidgetProvider.updateAllWidgets(context)
+                                    }
+                                    refreshing = false
+                                }
+                            }
+                        )
+                        if (currentReport != null) {
+                            TopIconPill(
+                                icon = Icons.Rounded.Share,
+                                bg = cardBg,
+                                border = cardBorder,
+                                tint = primaryText,
+                                onClick = {
+                                    PosterCardExporter.shareWeatherPosterCard(
+                                        context, countdownConfig, weatherConfig, currentReport
+                                    )
+                                }
+                            )
+                        }
+                        TopIconPill(
+                            icon = Icons.Rounded.Edit,
                             bg = cardBg,
                             border = cardBorder,
                             tint = primaryText,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                PosterCardExporter.shareWeatherPosterCard(
-                                    context, countdownConfig, weatherConfig, currentReport
-                                )
-                            }
+                            onClick = { onOpenStudio() }
                         )
-                    }
-                    TopIconPill(
-                        icon = Icons.Rounded.Edit,
-                        bg = cardBg,
-                        border = cardBorder,
-                        tint = primaryText,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenStudio()
-                        }
-                    )
-                }
-            }
-
-            // Quiet 1-tap saved city switcher chips when multiple cities are saved
-            if (cities.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    cities.forEachIndexed { idx, c ->
-                        val sel = idx == pagerState.currentPage
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(if (sel) accent.copy(alpha = 0.22f) else cardBg)
-                                .border(
-                                    0.9.dp,
-                                    if (sel) accent.copy(alpha = 0.55f) else cardBorder,
-                                    RoundedCornerShape(100.dp)
-                                )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    repo.setActiveCity(c.id)
-                                    scope.launch { pagerState.animateScrollToPage(idx) }
-                                    MiadWeatherWidgetProvider.updateAllWidgets(context)
-                                }
-                                .padding(horizontal = 11.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = c.name,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (sel) primaryText else secondaryText
-                            )
-                        }
                     }
                 }
             }
@@ -586,7 +547,12 @@ fun WeatherScreen(
                     secondaryText = secondaryText,
                     accent = accent,
                     cardBg = cardBg,
-                    cardBorder = cardBorder
+                    cardBorder = cardBorder,
+                    onScrolledChanged = { scrolled ->
+                        if (pageIdx == pagerState.currentPage) {
+                            headerScrolled = scrolled
+                        }
+                    }
                 )
             }
         }
@@ -606,7 +572,8 @@ private fun CityWeatherPage(
     secondaryText: Color,
     accent: Color,
     cardBg: Color,
-    cardBorder: Color
+    cardBorder: Color,
+    onScrolledChanged: (Boolean) -> Unit = {}
 ) {
     val isArabic = config.isArabic
     if (report == null) {
@@ -632,7 +599,7 @@ private fun CityWeatherPage(
                             .clip(RoundedCornerShape(100.dp))
                             .background(accent.copy(alpha = 0.22f))
                             .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(100.dp))
-                            .clickable(onClick = onRetry)
+                            .miadPressable(onClick = onRetry)
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -650,6 +617,11 @@ private fun CityWeatherPage(
         return
     }
 
+    val scrollState = rememberScrollState()
+    LaunchedEffect(scrollState.value > 180) {
+        onScrolledChanged(scrollState.value > 180)
+    }
+
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRetry,
@@ -658,11 +630,11 @@ private fun CityWeatherPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Hero Temperature Block with bespoke 3D Weather Icon
+        // 1. Hero Temperature Block with bespoke 3D Weather Icon + Ambient Breathing Aura
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -689,15 +661,23 @@ private fun CityWeatherPage(
                 modifier = Modifier.size(72.dp),
                 contentScale = ContentScale.Fit
             )
-            Text(
-                text = report.displayTemp(config.tempUnit, config.numeralStyle),
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 92.sp,
-                    lineHeight = 94.sp,
-                    fontWeight = if (config.heroBold) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = primaryText
-            )
+            Box(contentAlignment = Alignment.Center) {
+                AmbientBreathingAura(
+                    color = accent,
+                    modifier = Modifier.size(168.dp),
+                    minAlpha = 0.05f,
+                    maxAlpha = 0.14f
+                )
+                AnimatedNumberText(
+                    text = report.displayTemp(config.tempUnit, config.numeralStyle),
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 92.sp,
+                        lineHeight = 94.sp,
+                        fontWeight = if (config.heroBold) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    color = primaryText
+                )
+            }
             Text(
                 text = report.conditionLabel(isArabic),
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
@@ -1335,13 +1315,18 @@ private fun WeatherCard(
     border: Color,
     content: @Composable () -> Unit
 ) {
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(20.dp))
-            .padding(16.dp)
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(listOf(border.copy(alpha = (border.alpha * 1.6f).coerceAtMost(0.45f)), border.copy(alpha = border.alpha * 0.45f))),
+                shape = shape
+            )
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
         content()
     }
@@ -1501,11 +1486,11 @@ private fun TopIconPill(
 ) {
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(38.dp)
             .clip(CircleShape)
             .background(bg)
             .border(1.dp, border, CircleShape)
-            .clickable(onClick = onClick),
+            .miadPressable(scaleDown = 0.92f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))

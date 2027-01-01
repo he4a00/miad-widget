@@ -231,10 +231,7 @@ fun FocusScreen(
                             .clip(RoundedCornerShape(100.dp))
                             .background(pillBg)
                             .border(1.dp, pillBorder, RoundedCornerShape(100.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showHijriCalendar = true
-                            }
+                            .miadPressable { showHijriCalendar = true }
                             .padding(horizontal = 13.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -255,10 +252,7 @@ fun FocusScreen(
                             .clip(CircleShape)
                             .background(if (deskMode) accent.copy(alpha = 0.25f) else pillBg)
                             .border(1.dp, if (deskMode) accent else pillBorder, CircleShape)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                deskMode = true
-                            },
+                            .miadPressable(scaleDown = 0.92f) { deskMode = true },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -274,8 +268,7 @@ fun FocusScreen(
                             .clip(CircleShape)
                             .background(pillBg)
                             .border(1.dp, pillBorder, CircleShape)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            .miadPressable(scaleDown = 0.92f) {
                                 PosterCardExporter.sharePosterCard(context, effectiveConfig)
                             },
                         contentAlignment = Alignment.Center
@@ -293,10 +286,7 @@ fun FocusScreen(
                             .clip(CircleShape)
                             .background(pillBg)
                             .border(1.dp, pillBorder, CircleShape)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenStudio()
-                            },
+                            .miadPressable(scaleDown = 0.92f) { onOpenStudio() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1132,15 +1122,23 @@ private fun LivingScenePage(
         }
 
         Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = daysStr,
-            style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 94.sp,
-                lineHeight = 96.sp,
-                fontWeight = if (config.heroBold) FontWeight.Bold else FontWeight.Medium
-            ),
-            color = primaryText
-        )
+        Box(contentAlignment = Alignment.Center) {
+            AmbientBreathingAura(
+                color = accent,
+                modifier = Modifier.size(180.dp),
+                minAlpha = 0.06f,
+                maxAlpha = 0.16f
+            )
+            AnimatedNumberText(
+                text = daysStr,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 94.sp,
+                    lineHeight = 96.sp,
+                    fontWeight = if (config.heroBold) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = primaryText
+            )
+        }
         Text(
             text = CountdownCalculator.dayUnitLabel(snapshot.days, isArabic),
             style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
