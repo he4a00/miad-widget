@@ -1,7 +1,7 @@
 {
-  "versionCode": 49,
-  "versionName": "30.0.0",
-  "apkUrl": "https://raw.githubusercontent.com/he4a00/miad-widget/apk/Miad-v30.0.0.apk",
-  "notesAr": "• ثيمات ذكية حيّة تتفاعل مع الطقس والسماء: ٩ لوحات فنية جديدة (مشمس بأشعة ذهبية، فجر، غروب، مطر بقطرات زجاجية، عاصفة وبرق، غيوم، ضباب، ثلج، وليل صافٍ بالهلال والنجوم).\n• مؤثرات جوية حقيقية على جميع الويدجت وشاشات التطبيق: خيوط مطر وقطرات على الزجاج، أشعة شمس ذهبية، وميض برق للعواصف، ضباب متدرج، ونجوم متلألئة تلقائياً حسب طقس مدينتك.",
-  "notesEn": "• Intelligent Living Weather Themes: 9 bespoke Nano Banana atmospheric paintings (Golden Sunny, Fajr Dawn, Maghrib Sunset, Rain Bokeh, Storm Lightning, Layered Clouds, Misty Fog, Snowfall & Starlit Crescent Night).\n• Rich Live Atmosphere Effects across all widgets & app screens: layered rain streaks + glass droplets, warm golden sunbeams, storm lightning glow, drifting mist, snow, and twinkling stars."
+  "versionCode": 50,
+  "versionName": "31.0.0",
+  "apkUrl": "https://raw.githubusercontent.com/he4a00/miad-widget/apk/Miad-v31.0.0.apk",
+  "notesAr": "• عوالم فنية مخصصة لكل قسم (١٠ لوحات فنية جديدة): الصلاة تتبدّل حيّاً عبر الفجر والظهر والعصر والمغرب والعشاء، القرآن بخلوة مضيئة، الأذكار تتبدّل صباحاً ومساءً ونوماً، والحديث بإلهام رحاب المدينة.\n• أيقونات وميداليات ذهبية مصممة خصيصاً: ٥ شعارات ذهبية لأوقات الصلاة + ميدالية الكعبة الذهبية في بوصلة القبلة.\n• خيار «خلفية وإطار فني» في معاينة بطاقات المشاركة + خيار العوالم المخصصة لكل قسم في الاستوديو.",
+  "notesEn": "• Per-Category Living Worlds (10 new bespoke Nano Banana paintings): Prayer shifts live across Fajr, Dhuhr, Asr, Maghrib & Isha; Quran sunlit study; Adhkar Morning/Evening/Sleep; Hadith Madinah courtyard aura.\n• Brushed-Gold Custom Emblems: 5 circular prayer medallions + bespoke Kaaba medallion in Qibla Compass.\n• Share Card Artistic Frame toggle + Studio Per-Category Worlds toggle."
 }
