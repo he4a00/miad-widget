@@ -285,6 +285,24 @@ class StructuredAdhkarRepository private constructor(context: Context) {
                 period = AdhkarPeriod.AFTER_PRAYER
             ),
             StructuredDhikr(
+                id = "ap_la_mania",
+                textAr = "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ، اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ، وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ",
+                textEn = "None has the right to be worshipped except Allah alone. O Allah, none can withhold what You give, nor give what You withhold, and the wealth of the wealthy cannot benefit them against You.",
+                virtueAr = "دبر كل صلاة مكتوبة — متفق عليه",
+                virtueEn = "After every obligatory prayer — Bukhari & Muslim",
+                targetCount = 1,
+                period = AdhkarPeriod.AFTER_PRAYER
+            ),
+            StructuredDhikr(
+                id = "ap_ainni",
+                textAr = "اللَّهُمَّ أَعِنِّي عَلَىٰ ذِكْرِكَ، وَشُكْرِكَ، وَحُسْنِ عِبَادَتِكَ",
+                textEn = "O Allah, help me to remember You, to give thanks to You, and to worship You in the best of manners.",
+                virtueAr = "وصية النبي ﷺ لمعاذ دبر كل صلاة — رواه أبو داود والنسائي",
+                virtueEn = "Prophetic advice to Mu'adh after every prayer — Abu Dawud & Nasa'i",
+                targetCount = 1,
+                period = AdhkarPeriod.AFTER_PRAYER
+            ),
+            StructuredDhikr(
                 id = "ap_subhan",
                 textAr = "سُبْحَانَ اللَّهِ",
                 textEn = "Glory be to Allah.",
@@ -324,8 +342,17 @@ class StructuredAdhkarRepository private constructor(context: Context) {
                 id = "ap_kursi",
                 textAr = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ",
                 textEn = "Ayat Al-Kursi (Al-Baqarah 2:255).",
-                virtueAr = "لم يمنعه من دخول الجنة إلا أن يموت",
+                virtueAr = "لم يمنعه من دخول الجنة إلا أن يموت — رواه النسائي",
                 virtueEn = "Nothing prevents Paradise except death — Nasa'i",
+                targetCount = 1,
+                period = AdhkarPeriod.AFTER_PRAYER
+            ),
+            StructuredDhikr(
+                id = "ap_muawwidhat",
+                textAr = "قُلْ هُوَ اللَّهُ أَحَدٌ · قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ · قُلْ أَعُوذُ بِرَبِّ النَّاسِ",
+                textEn = "Recite Surah Al-Ikhlas, Al-Falaq, and An-Nas.",
+                virtueAr = "مرة دبر كل صلاة، وثلاثاً بعد الفجر والمغرب — رواه أبو داود",
+                virtueEn = "Once after every prayer, and 3× after Fajr & Maghrib — Abu Dawud",
                 targetCount = 1,
                 period = AdhkarPeriod.AFTER_PRAYER
             ),

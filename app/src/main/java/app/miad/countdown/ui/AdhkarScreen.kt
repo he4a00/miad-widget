@@ -78,6 +78,7 @@ import app.miad.countdown.widget.ThemeArtworkRenderer
 fun AdhkarScreen(
     config: MiadConfig,
     focusReaderRequestId: Int = 0,
+    postPrayerAdhkarRequestId: Int = 0,
     embeddedInHub: Boolean = false,
     onOpenStudio: () -> Unit
 ) {
@@ -212,6 +213,9 @@ fun AdhkarScreen(
             }
 
             // 2-Mode Segmented Pill: الذكر والمسبحة | أذكار الصباح والمساء
+            var localAfterPrayerReq by remember { mutableIntStateOf(0) }
+            val effectiveAfterPrayerReq = postPrayerAdhkarRequestId + localAfterPrayerReq
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -224,7 +228,7 @@ fun AdhkarScreen(
             ) {
                 listOf(
                     0 to (if (isArabic) "الذكر والمسبحة" else "Dhikr & Tasbih"),
-                    1 to (if (isArabic) "الصباح والمساء" else "Morning & Evening")
+                    1 to (if (isArabic) "أذكار اليوم والصلاة" else "Daily & Prayer")
                 ).forEach { (idx, label) ->
                     val selected = adhkarTab == idx
                     Box(
@@ -251,8 +255,8 @@ fun AdhkarScreen(
                 }
             }
 
-            androidx.compose.runtime.LaunchedEffect(focusReaderRequestId) {
-                if (focusReaderRequestId > 0) {
+            androidx.compose.runtime.LaunchedEffect(focusReaderRequestId, effectiveAfterPrayerReq) {
+                if (focusReaderRequestId > 0 || effectiveAfterPrayerReq > 0) {
                     adhkarTab = 1
                 }
             }
@@ -277,11 +281,41 @@ fun AdhkarScreen(
                         accent = accent,
                         cardBg = cardBg,
                         cardBorder = cardBorder,
-                        autoOpenFocusReader = focusReaderRequestId > 0
+                        autoOpenFocusReader = focusReaderRequestId > 0,
+                        requestedPeriod = if (effectiveAfterPrayerReq > 0) app.miad.countdown.data.AdhkarPeriod.AFTER_PRAYER else null,
+                        periodRequestId = effectiveAfterPrayerReq
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     return@Column
                 }
+                // Quick 1-tap shortcut to Post-Prayer Adhkar pack
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(accent.copy(alpha = 0.14f))
+                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            localAfterPrayerReq++
+                            adhkarTab = 1
+                        }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) "أذكار ما بعد الصلاة 🕌" else "Post-Prayer Adhkar 🕌",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = primaryText
+                    )
+                    Text(
+                        text = if (isArabic) "ابدأ الآن ←" else "Open →",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = accent
+                    )
+                }
+
                 // 1. Featured Daily Dhikr Card (synced live with Countdown Widget!)
                 Column(
                     modifier = Modifier

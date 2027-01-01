@@ -206,6 +206,7 @@ fun MiadApp(
     var adhkarHubSubTab by remember {
         mutableIntStateOf(if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) 1 else 0)
     }
+    var postPrayerAdhkarRequestId by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest, openQiblaRequest, openHadithId) {
         if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) {
@@ -264,7 +265,11 @@ fun MiadApp(
                             prayerConfig = prayerConfig,
                             activeCityId = weatherConfig.activeCityId,
                             openQiblaRequest = openQiblaRequest,
-                            onOpenPostPrayerAdhkar = { route = AppRoute.ADHKAR },
+                            onOpenPostPrayerAdhkar = {
+                                adhkarHubSubTab = 0
+                                postPrayerAdhkarRequestId++
+                                route = AppRoute.ADHKAR
+                            },
                             onOpenStudio = {
                                 studioScope = StudioScope.PRAYER
                                 route = AppRoute.STUDIO
@@ -283,6 +288,7 @@ fun MiadApp(
                         AppRoute.ADHKAR -> AdhkarAndHadithHubScreen(
                             config = config,
                             focusReaderRequestId = focusReaderRequestId,
+                            postPrayerAdhkarRequestId = postPrayerAdhkarRequestId,
                             initialSubTab = adhkarHubSubTab,
                             openHadithId = openHadithId,
                             onOpenAdhkarStudio = {

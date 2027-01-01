@@ -223,15 +223,13 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• فصل كامل بين «موضع الورد» و«القراءة الحرة»: عند فتح سورة الكهف أو الملك أو أي سورة أخرى، لن يتغيّر موضع وردك اليومي أو نسبة الختمة أبداً.",
-            "• شريط متابعة مستقل للقراءة الحرة: يظهر أسفل بطاقة الورد إذا توقفت في سورة أخرى لمتابعتها بضغطة واحدة دون التأثير على الورد.",
-            "• شارة تبديل ذكية داخل المصحف (ورد ✓ / قراءة حرة): يمكنك التبديل بضغطة واحدة من الشريط العلوي لتعيين الصفحة الحالية كموضع للورد متى أردت."
+            "• أذكار ما بعد الصلاة الكاملة في شاشة الأذكار: إضافة جميع أذكار ما بعد السلام الصحيحة (الاستغفار، اللهم أنت السلام، لا مانع لما أعطيت، اللهم أعني على ذكرك، التسبيح والتحميد والتكبير ٣٣، تمام المائة، آية الكرسي، والمعوّذات) مع اختصار مباشر من الصفحة الرئيسية للأذكار.",
+            "• توجيه مباشر بعد تسجيل الصلاة: الضغط على شريط «تقبّل الله · اقرأ أذكار بعد الصلاة ←» يفتح لك باقة «بعد الصلاة» مباشرةً جاهزة للتسبيح والعدّ فوراً."
         )
     } else {
         listOf(
-            "• Dedicated Wird vs. Free Reading Separation: opening Surah Al-Kahf, Al-Mulk, or any Surah no longer overwrites your Daily Wird position or Khatma progress.",
-            "• Separate Free Read Resume Strip: appears right below the Wird card whenever you leave off in another Surah so you can jump back in 1 tap without touching your Wird.",
-            "• Live Mode Badge in Mushaf Reader (Wird ✓ / Free): tap the top-bar badge anytime to switch modes or set the current page as your Wird position."
+            "• Complete Post-Prayer Adhkar Pack: expanded with all authentic Sunnah adhkar after Salam (Istighfar, Allahumma Antas-Salam, La Mani'a, Allahumma A'inni, 33× Tasbih/Tahmid/Takbir, 100th Tahlil, Ayat Al-Kursi & Mu'awwidhat) plus a 1-tap shortcut on the Adhkar screen.",
+            "• Direct Post-Prayer Routing: tapping the post-prayer banner after checking off a prayer now jumps straight into the After Prayer Adhkar pack ready for your fresh prayer."
         )
     }
 

@@ -71,16 +71,33 @@ fun StructuredAdhkarView(
     accent: Color,
     cardBg: Color,
     cardBorder: Color,
-    autoOpenFocusReader: Boolean = false
+    autoOpenFocusReader: Boolean = false,
+    requestedPeriod: AdhkarPeriod? = null,
+    periodRequestId: Int = 0
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val repo = remember { StructuredAdhkarRepository.getInstance(context) }
     val isArabic = config.isArabic
 
-    var period by remember { mutableStateOf(repo.defaultPeriod()) }
+    var period by remember { mutableStateOf(if (periodRequestId > 0 && requestedPeriod != null) requestedPeriod else repo.defaultPeriod()) }
     var stateVersion by remember { mutableIntStateOf(0) }
     var focusReaderOpen by remember(autoOpenFocusReader) { mutableStateOf(autoOpenFocusReader) }
+
+    androidx.compose.runtime.LaunchedEffect(periodRequestId, requestedPeriod) {
+        if (periodRequestId > 0 && requestedPeriod != null) {
+            period = requestedPeriod
+            // If coming straight from logging a new prayer and After Prayer pack was already completed earlier today, reset it fresh!
+            if (requestedPeriod == AdhkarPeriod.AFTER_PRAYER) {
+                val packItems = repo.itemsFor(AdhkarPeriod.AFTER_PRAYER)
+                val allFinished = packItems.all { repo.readRemaining(AdhkarPeriod.AFTER_PRAYER, it.id, it.targetCount) == 0 }
+                if (allFinished) {
+                    repo.resetPeriod(AdhkarPeriod.AFTER_PRAYER)
+                    stateVersion++
+                }
+            }
+        }
+    }
 
     val items = remember(period) { repo.itemsFor(period) }
     val remainingMap = remember(period, stateVersion) {

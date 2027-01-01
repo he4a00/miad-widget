@@ -103,6 +103,7 @@ import kotlinx.coroutines.withContext
 fun AdhkarAndHadithHubScreen(
     config: MiadConfig,
     focusReaderRequestId: Int = 0,
+    postPrayerAdhkarRequestId: Int = 0,
     initialSubTab: Int = 0, // 0 = Adhkar, 1 = Hadith
     openHadithId: Int = 0,
     onOpenAdhkarStudio: () -> Unit,
@@ -118,10 +119,11 @@ fun AdhkarAndHadithHubScreen(
     val pillBg = if (palette.isLight) Color.White.copy(alpha = 0.78f) else Color(0xCC0D111C)
     val pillBorder = if (palette.isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.15f)
 
-    var subTab by remember { mutableIntStateOf(if (openHadithId > 0) 1 else initialSubTab) }
+    var subTab by remember { mutableIntStateOf(if (postPrayerAdhkarRequestId > 0) 0 else if (openHadithId > 0) 1 else initialSubTab) }
 
-    LaunchedEffect(focusReaderRequestId, openHadithId, initialSubTab) {
+    LaunchedEffect(focusReaderRequestId, postPrayerAdhkarRequestId, openHadithId, initialSubTab) {
         when {
+            postPrayerAdhkarRequestId > 0 -> subTab = 0
             focusReaderRequestId > 0 -> subTab = 0
             openHadithId > 0 || initialSubTab == 1 -> subTab = 1
         }
@@ -197,6 +199,7 @@ fun AdhkarAndHadithHubScreen(
                 AdhkarScreen(
                     config = config,
                     focusReaderRequestId = focusReaderRequestId,
+                    postPrayerAdhkarRequestId = postPrayerAdhkarRequestId,
                     embeddedInHub = true,
                     onOpenStudio = onOpenAdhkarStudio
                 )
