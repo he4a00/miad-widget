@@ -372,7 +372,10 @@ fun StructuredAdhkarView(
 
         Dialog(
             onDismissRequest = { focusReaderOpen = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
         ) {
             // Hardware Volume Up & Volume Down = +1 while Focus Reader is open!
             VolumeKeyCounterEffect(enabled = !allCompleted) {
@@ -385,7 +388,7 @@ fun StructuredAdhkarView(
                     .background(Color(0xF6080B12))
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 36.dp)
             ) {
                 // Top Bar: Progress + A-/A+ Font Controls + Close
                 Row(

@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,6 +94,7 @@ fun PrayerScreen(
     prayerConfig: PrayerConfig,
     activeCityId: String,
     openQiblaRequest: Int = 0,
+    onOpenPostPrayerAdhkar: () -> Unit = {},
     onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -103,7 +105,11 @@ fun PrayerScreen(
     val activeCity = remember(activeCityId) { weatherRepo.getActiveCity() }
     val cityUtcOffset = remember(activeCity.id) { weatherRepo.readCityUtcOffsetSeconds(activeCity.id) }
     val cachedWeather = remember(activeCity.id) { weatherRepo.readCachedReport(activeCity.id) }
-    var checkedPrayers by remember { mutableStateOf(prayerRepo.readCheckedPrayersToday()) }
+    var selectedDayOffset by remember { mutableStateOf(0) } // 0 = Today, -1 = Yesterday, ..., -6
+    var prayerStatuses by remember(selectedDayOffset) { mutableStateOf(prayerRepo.readPrayerStatuses(selectedDayOffset)) }
+    var statusSheetPrayer by remember { mutableStateOf<PrayerName?>(null) }
+    var showPostPrayerBanner by remember { mutableStateOf(false) }
+    val checkedPrayers = remember(prayerStatuses) { prayerStatuses.filterValues { it.isCompleted }.keys }
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -618,7 +624,23 @@ fun PrayerScreen(
                     }
                 }
 
-                // 2. Translucent Glass 6-Prayer Schedule Card (fits cleanly on screen!)
+                // 2. Translucent Glass 6-Prayer Schedule Card with 7-Day Switcher & 4-State Logging
+                val obligatoryOrder = remember {
+                    listOf(PrayerName.FAJR, PrayerName.DHUHR, PrayerName.ASR, PrayerName.MAGHRIB, PrayerName.ISHA)
+                }
+                val dayLabels = remember(isArabic, nowMillis / 3600_000L) {
+                    val fmt = java.text.SimpleDateFormat("EEE", if (isArabic) java.util.Locale("ar") else java.util.Locale.ENGLISH)
+                    (0 downTo -6).map { offset ->
+                        val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, offset) }
+                        val lbl = when (offset) {
+                            0 -> if (isArabic) "اليوم" else "Today"
+                            -1 -> if (isArabic) "أمس" else "Yesterday"
+                            else -> fmt.format(cal.time)
+                        }
+                        offset to lbl
+                    }
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -626,12 +648,10 @@ fun PrayerScreen(
                         .background(cardBg)
                         .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
                         .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -640,7 +660,12 @@ fun PrayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = if (isArabic) "مواقيت اليوم" else "Today's Prayer Times",
+                                text = if (selectedDayOffset == 0) {
+                                    if (isArabic) "مواقيت اليوم" else "Today's Prayers"
+                                } else {
+                                    val dayLbl = dayLabels.firstOrNull { it.first == selectedDayOffset }?.second ?: ""
+                                    if (isArabic) "صلوات $dayLbl" else "$dayLbl's Prayers"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = primaryText
                             )
@@ -675,137 +700,292 @@ fun PrayerScreen(
                         )
                     }
 
-                    schedule.entries.forEach { entry ->
-                        val isNextToday = !schedule.isNextPrayerTomorrow && entry.name == schedule.nextPrayer.name
-                        val passed = entry.epochMillis < nowMillis && !isNextToday
-                        val isChecked = entry.name.isObligatory && checkedPrayers.contains(entry.name)
-                        val weatherBadge = remember(cachedWeather, entry.epochMillis, config.tempUnit, config.numeralStyle) {
-                            app.miad.countdown.data.WeatherAdvisor.weatherBadgeForEpoch(
-                                report = cachedWeather,
-                                epochMillis = entry.epochMillis,
-                                tempUnit = config.tempUnit,
-                                numeralStyle = config.numeralStyle
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(if (isNextToday) accent.copy(alpha = 0.20f) else Color.Transparent)
-                                .border(
-                                    width = if (isNextToday) 1.dp else 0.dp,
-                                    color = if (isNextToday) accent.copy(alpha = 0.60f) else Color.Transparent,
-                                    shape = RoundedCornerShape(13.dp)
-                                )
-                                .then(
-                                    if (entry.name.isObligatory) {
-                                        Modifier.clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            prayerRepo.togglePrayerCheckedToday(entry.name)
-                                            checkedPrayers = prayerRepo.readCheckedPrayersToday()
-                                        }
-                                    } else Modifier
-                                )
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                if (entry.name.isObligatory) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isChecked) Color(0xFF22C55E)
-                                                else Color.Transparent
-                                            )
-                                            .border(
-                                                width = 1.2.dp,
-                                                color = when {
-                                                    isChecked -> Color(0xFF22C55E)
-                                                    isNextToday -> accent.copy(alpha = 0.7f)
-                                                    else -> secondaryText.copy(alpha = 0.35f)
-                                                },
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isChecked) {
-                                            Text(
-                                                text = "✓",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.sp
-                                                ),
-                                                color = Color(0xFF07120C)
-                                            )
-                                        }
+                    // 7-Day Quick Switcher (Today, Yesterday, last 7 days)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        dayLabels.forEach { (offset, lbl) ->
+                            val selected = selectedDayOffset == offset
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(if (selected) accent.copy(alpha = 0.22f) else Color.Transparent)
+                                    .border(
+                                        0.8.dp,
+                                        if (selected) accent.copy(alpha = 0.70f) else cardBorder,
+                                        RoundedCornerShape(100.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedDayOffset = offset
+                                        prayerStatuses = prayerRepo.readPrayerStatuses(offset)
+                                        showPostPrayerBanner = false
                                     }
-                                } else {
-                                    Icon(
-                                        imageVector = prayerIconFor(entry.name),
-                                        contentDescription = null,
-                                        tint = secondaryText.copy(alpha = 0.65f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                val emblemRes = when (entry.name) {
-                                    PrayerName.FAJR -> app.miad.countdown.R.drawable.ic_prayer_fajr
-                                    PrayerName.DHUHR -> app.miad.countdown.R.drawable.ic_prayer_dhuhr
-                                    PrayerName.ASR -> app.miad.countdown.R.drawable.ic_prayer_asr
-                                    PrayerName.MAGHRIB -> app.miad.countdown.R.drawable.ic_prayer_maghrib
-                                    PrayerName.ISHA -> app.miad.countdown.R.drawable.ic_prayer_isha
-                                    else -> null
-                                }
-                                if (emblemRes != null) {
-                                    androidx.compose.foundation.Image(
-                                        painter = androidx.compose.ui.res.painterResource(id = emblemRes),
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape)
-                                    )
-                                }
-                                Text(
-                                    text = if (isArabic) entry.name.labelAr else entry.name.labelEn,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = when {
-                                        isChecked -> primaryText.copy(alpha = 0.72f)
-                                        isNextToday -> primaryText
-                                        passed -> secondaryText.copy(alpha = 0.60f)
-                                        else -> primaryText
-                                    }
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                if (weatherBadge != null) {
-                                    Text(
-                                        text = weatherBadge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = secondaryText.copy(alpha = 0.80f)
-                                    )
-                                }
                                 Text(
-                                    text = PrayerEngine.formatTime12h(
-                                        entry.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                                    text = lbl,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     ),
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = if (isNextToday) accent else secondaryText
+                                    color = if (selected) primaryText else secondaryText
                                 )
                             }
                         }
                     }
+
+                    // 5-Segment Daily Prayer Quality Progress Bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        obligatoryOrder.forEach { p ->
+                            val st = prayerStatuses[p] ?: app.miad.countdown.data.PrayerLogStatus.UNLOGGED
+                            val segColor = prayerStatusColor(st, cardBorder)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(segColor)
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        schedule.entries.forEach { entry ->
+                            if (selectedDayOffset != 0 && !entry.name.isObligatory) return@forEach
+                            val isNextToday = selectedDayOffset == 0 && !schedule.isNextPrayerTomorrow && entry.name == schedule.nextPrayer.name
+                            val isFutureToday = selectedDayOffset == 0 && entry.epochMillis > nowMillis
+                            val passed = selectedDayOffset < 0 || (entry.epochMillis <= nowMillis && !isNextToday)
+                            val status = if (entry.name.isObligatory) {
+                                prayerStatuses[entry.name] ?: app.miad.countdown.data.PrayerLogStatus.UNLOGGED
+                            } else app.miad.countdown.data.PrayerLogStatus.UNLOGGED
+                            val isLogged = status != app.miad.countdown.data.PrayerLogStatus.UNLOGGED
+                            val stColor = prayerStatusColor(status, secondaryText)
+                            val weatherBadge = if (selectedDayOffset == 0) {
+                                remember(cachedWeather, entry.epochMillis, config.tempUnit, config.numeralStyle) {
+                                    app.miad.countdown.data.WeatherAdvisor.weatherBadgeForEpoch(
+                                        report = cachedWeather,
+                                        epochMillis = entry.epochMillis,
+                                        tempUnit = config.tempUnit,
+                                        numeralStyle = config.numeralStyle
+                                    )
+                                }
+                            } else null
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(
+                                        when {
+                                            isNextToday -> accent.copy(alpha = 0.20f)
+                                            status == app.miad.countdown.data.PrayerLogStatus.MISSED -> Color(0x18F87171)
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .border(
+                                        width = if (isNextToday) 1.dp else 0.dp,
+                                        color = if (isNextToday) accent.copy(alpha = 0.60f) else Color.Transparent,
+                                        shape = RoundedCornerShape(13.dp)
+                                    )
+                                    .then(
+                                        if (entry.name.isObligatory && !isFutureToday) {
+                                            Modifier.clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                statusSheetPrayer = entry.name
+                                            }
+                                        } else Modifier
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    if (entry.name.isObligatory) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isLogged) stColor else Color.Transparent)
+                                                .border(
+                                                    width = 1.4.dp,
+                                                    color = when {
+                                                        isLogged -> stColor
+                                                        isFutureToday -> secondaryText.copy(alpha = 0.20f)
+                                                        isNextToday -> accent.copy(alpha = 0.75f)
+                                                        else -> secondaryText.copy(alpha = 0.45f)
+                                                    },
+                                                    shape = CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            when (status) {
+                                                app.miad.countdown.data.PrayerLogStatus.ON_TIME,
+                                                app.miad.countdown.data.PrayerLogStatus.CONGREGATION,
+                                                app.miad.countdown.data.PrayerLogStatus.LATE -> {
+                                                    Text(
+                                                        text = "✓",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 11.sp
+                                                        ),
+                                                        color = Color(0xFF07120C)
+                                                    )
+                                                }
+                                                app.miad.countdown.data.PrayerLogStatus.MISSED -> {
+                                                    Text(
+                                                        text = "!",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 12.sp
+                                                        ),
+                                                        color = Color(0xFF1F0707)
+                                                    )
+                                                }
+                                                else -> Unit
+                                            }
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = prayerIconFor(entry.name),
+                                            contentDescription = null,
+                                            tint = secondaryText.copy(alpha = 0.65f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
+                                    Text(
+                                        text = if (isArabic) entry.name.labelAr else entry.name.labelEn,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = when {
+                                            status.isCompleted -> primaryText.copy(alpha = 0.85f)
+                                            isNextToday -> primaryText
+                                            isFutureToday -> secondaryText.copy(alpha = 0.65f)
+                                            passed -> primaryText.copy(alpha = 0.90f)
+                                            else -> primaryText
+                                        }
+                                    )
+
+                                    if (entry.name.isObligatory && isLogged) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(100.dp))
+                                                .background(stColor.copy(alpha = 0.18f))
+                                                .border(0.7.dp, stColor.copy(alpha = 0.55f), RoundedCornerShape(100.dp))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isArabic) status.labelAr else status.labelEn,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                ),
+                                                color = stColor
+                                            )
+                                        }
+                                    } else if (entry.name.isObligatory && !isFutureToday) {
+                                        Text(
+                                            text = if (isArabic) "تسجيل" else "Log",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = secondaryText.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (weatherBadge != null) {
+                                        Text(
+                                            text = weatherBadge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = secondaryText.copy(alpha = 0.80f)
+                                        )
+                                    }
+                                    if (selectedDayOffset == 0) {
+                                        Text(
+                                            text = PrayerEngine.formatTime12h(
+                                                entry.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                                            ),
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = if (isNextToday) accent else secondaryText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 1-Tap Post-Prayer Adhkar Nudge after logging a prayer
+                    if (showPostPrayerBanner) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0x2222C55E))
+                                .border(0.8.dp, Color(0x664ADE80), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showPostPrayerBanner = false
+                                    onOpenPostPrayerAdhkar()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) "تقبّل الله 🤍 · اقرأ أذكار بعد الصلاة ←" else "Accepted 🤍 · Open Post-Prayer Adhkar →",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFF4ADE80)
+                            )
+                            Text(
+                                text = "✕",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = secondaryText,
+                                modifier = Modifier.clickable { showPostPrayerBanner = false }
+                            )
+                        }
+                    }
+                }
+
+                // Compact Prayer Status Picker Dialog
+                val activeSheetPrayer = statusSheetPrayer
+                if (activeSheetPrayer != null) {
+                    val curStatus = prayerStatuses[activeSheetPrayer] ?: app.miad.countdown.data.PrayerLogStatus.UNLOGGED
+                    PrayerStatusPickerDialog(
+                        prayer = activeSheetPrayer,
+                        currentStatus = curStatus,
+                        dayLabel = dayLabels.firstOrNull { it.first == selectedDayOffset }?.second ?: "",
+                        isArabic = isArabic,
+                        accent = accent,
+                        onSelectStatus = { newStatus ->
+                            haptic.performHapticFeedback(
+                                if (newStatus.isCompleted) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                            )
+                            prayerRepo.setPrayerStatus(activeSheetPrayer, newStatus, selectedDayOffset)
+                            prayerStatuses = prayerRepo.readPrayerStatuses(selectedDayOffset)
+                            statusSheetPrayer = null
+                            if (selectedDayOffset == 0 && newStatus.isCompleted) {
+                                showPostPrayerBanner = true
+                            }
+                            app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                        },
+                        onDismiss = { statusSheetPrayer = null }
+                    )
                 }
 
                 // 3. Calm 1-Tap Qibla Launcher Card (opens declination-corrected QiblaCompassDialog)
@@ -865,4 +1045,158 @@ private fun prayerIconFor(name: PrayerName): ImageVector = when (name) {
     PrayerName.ASR -> Icons.Rounded.WbSunny
     PrayerName.MAGHRIB -> Icons.Rounded.WbTwilight
     PrayerName.ISHA -> Icons.Rounded.Brightness3
+}
+
+private fun prayerStatusColor(
+    status: app.miad.countdown.data.PrayerLogStatus,
+    fallback: Color
+): Color = when (status) {
+    app.miad.countdown.data.PrayerLogStatus.ON_TIME -> Color(0xFF4ADE80)
+    app.miad.countdown.data.PrayerLogStatus.CONGREGATION -> Color(0xFFF5C86B)
+    app.miad.countdown.data.PrayerLogStatus.LATE -> Color(0xFFFB923C)
+    app.miad.countdown.data.PrayerLogStatus.MISSED -> Color(0xFFF87171)
+    app.miad.countdown.data.PrayerLogStatus.UNLOGGED -> fallback
+}
+
+@Composable
+private fun PrayerStatusPickerDialog(
+    prayer: PrayerName,
+    currentStatus: app.miad.countdown.data.PrayerLogStatus,
+    dayLabel: String,
+    isArabic: Boolean,
+    accent: Color,
+    onSelectStatus: (app.miad.countdown.data.PrayerLogStatus) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val options = listOf(
+        Triple(
+            app.miad.countdown.data.PrayerLogStatus.ON_TIME,
+            if (isArabic) "في وقتها" else "On Time",
+            if (isArabic) "أُدّيت في وقتها المحدد" else "Prayed within its prescribed window"
+        ),
+        Triple(
+            app.miad.countdown.data.PrayerLogStatus.CONGREGATION,
+            if (isArabic) "في جماعة" else "In Congregation",
+            if (isArabic) "في المسجد أو جماعة (٢٧ درجة)" else "Prayed in Jama'ah (27× reward)"
+        ),
+        Triple(
+            app.miad.countdown.data.PrayerLogStatus.LATE,
+            if (isArabic) "متأخرة / قضاءً" else "Late / Made Up",
+            if (isArabic) "أُدّيت بعد خروج وقتها" else "Prayed after its window ended"
+        ),
+        Triple(
+            app.miad.countdown.data.PrayerLogStatus.MISSED,
+            if (isArabic) "فاتتني" else "Missed",
+            if (isArabic) "تُضاف تلقائياً إلى سجل القضاء (+١)" else "Automatically adds +1 to your Qada tracker"
+        )
+    )
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.90f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF101522))
+                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = if (isArabic) "تسجيل صلاة ${prayer.labelAr}" else "Log ${prayer.labelEn} Prayer",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFFF8F1E3)
+                    )
+                    Text(
+                        text = dayLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("✕", color = Color(0xFFF8F1E3), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+
+            options.forEach { (status, title, subtitle) ->
+                val selected = currentStatus == status
+                val stColor = prayerStatusColor(status, accent)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) stColor.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.04f))
+                        .border(
+                            width = if (selected) 1.3.dp else 0.8.dp,
+                            color = if (selected) stColor else Color.White.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable { onSelectStatus(status) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(stColor)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (selected) stColor else Color(0xFFF8F1E3)
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF94A3B8)
+                        )
+                    }
+                    if (selected) {
+                        Text(
+                            text = "✓",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = stColor
+                        )
+                    }
+                }
+            }
+
+            if (currentStatus != app.miad.countdown.data.PrayerLogStatus.UNLOGGED) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.05f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                        .clickable { onSelectStatus(app.miad.countdown.data.PrayerLogStatus.UNLOGGED) }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isArabic) "إزالة التسجيل" else "Clear Status",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFFCBD5E1)
+                    )
+                }
+            }
+        }
+    }
 }

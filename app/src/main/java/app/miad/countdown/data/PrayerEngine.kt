@@ -16,6 +16,24 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tan
 
+enum class PrayerLogStatus(
+    val id: String,
+    val labelAr: String,
+    val labelEn: String,
+    val isCompleted: Boolean
+) {
+    UNLOGGED("none", "غير مسجّلة", "Unlogged", false),
+    ON_TIME("on_time", "في وقتها", "On Time", true),
+    CONGREGATION("congregation", "جماعة", "Congregation", true),
+    LATE("late", "متأخرة", "Late", true),
+    MISSED("missed", "فاتتني", "Missed", false);
+
+    companion object {
+        fun fromId(id: String?): PrayerLogStatus =
+            entries.firstOrNull { it.id == id } ?: UNLOGGED
+    }
+}
+
 enum class PrayerCalcMethod(
     val labelAr: String,
     val labelEn: String,
@@ -264,33 +282,76 @@ class PrayerRepository private constructor(context: Context) {
         return next
     }
 
-    private fun todayDateKey(): String =
-        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-
-    fun readCheckedPrayersToday(): Set<PrayerName> {
-        val key = "${KEY_PRAYER_CHECK_PREFIX}${todayDateKey()}"
-        val mask = prefs.getInt(key, 0)
-        return PrayerName.entries.filter { it.isObligatory && (mask and (1 shl it.ordinal)) != 0 }.toSet()
+    private fun dateKeyForOffset(dayOffset: Int = 0): String {
+        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
+        return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
     }
+
+    private fun todayDateKey(): String = dateKeyForOffset(0)
+
+    fun readPrayerStatuses(dayOffset: Int = 0): Map<PrayerName, PrayerLogStatus> {
+        val dateKey = dateKeyForOffset(dayOffset)
+        val mask = prefs.getInt("${KEY_PRAYER_CHECK_PREFIX}$dateKey", 0)
+        return PrayerName.entries.filter { it.isObligatory }.associateWith { p ->
+            val raw = prefs.getString("${KEY_PRAYER_STATUS_PREFIX}${dateKey}_${p.name}", null)
+            if (raw != null) {
+                PrayerLogStatus.fromId(raw)
+            } else if ((mask and (1 shl p.ordinal)) != 0) {
+                PrayerLogStatus.ON_TIME
+            } else {
+                PrayerLogStatus.UNLOGGED
+            }
+        }
+    }
+
+    fun setPrayerStatus(prayer: PrayerName, status: PrayerLogStatus, dayOffset: Int = 0) {
+        if (!prayer.isObligatory) return
+        val dateKey = dateKeyForOffset(dayOffset)
+        val prev = readPrayerStatuses(dayOffset)[prayer] ?: PrayerLogStatus.UNLOGGED
+        if (prev == status) return
+
+        val statusKey = "${KEY_PRAYER_STATUS_PREFIX}${dateKey}_${prayer.name}"
+        val maskKey = "${KEY_PRAYER_CHECK_PREFIX}$dateKey"
+        val mask = prefs.getInt(maskKey, 0)
+        val bit = 1 shl prayer.ordinal
+        val nextMask = if (status.isCompleted) (mask or bit) else (mask and bit.inv())
+
+        prefs.edit()
+            .putString(statusKey, status.id)
+            .putInt(maskKey, nextMask)
+            .apply()
+
+        // Auto-sync Missed <-> Qada Tracker
+        if (prev != PrayerLogStatus.MISSED && status == PrayerLogStatus.MISSED) {
+            adjustQadaCount(prayer, +1)
+        } else if (prev == PrayerLogStatus.MISSED && status != PrayerLogStatus.MISSED) {
+            adjustQadaCount(prayer, -1)
+        }
+
+        // Feed daily streak & consistency heatmap
+        if (prev.isCompleted != status.isCompleted) {
+            val completedCount = PrayerName.entries.count { it.isObligatory && (nextMask and (1 shl it.ordinal)) != 0 }
+            if (dayOffset == 0) {
+                StreakStatsRepository.getInstance(appContext).recordPrayerCheckInDelta(
+                    delta = if (status.isCompleted) 1 else -1,
+                    fullFiveToday = completedCount >= 5
+                )
+            }
+            if (status.isCompleted) {
+                StructuredAdhkarRepository.getInstance(appContext).recordTasbihActivity()
+            }
+        }
+    }
+
+    fun readCheckedPrayersToday(): Set<PrayerName> =
+        readPrayerStatuses(0).filterValues { it.isCompleted }.keys
 
     fun togglePrayerCheckedToday(prayer: PrayerName): Boolean {
         if (!prayer.isObligatory) return false
-        val key = "${KEY_PRAYER_CHECK_PREFIX}${todayDateKey()}"
-        val mask = prefs.getInt(key, 0)
-        val bit = 1 shl prayer.ordinal
-        val nowChecked = (mask and bit) == 0
-        val nextMask = if (nowChecked) (mask or bit) else (mask and bit.inv())
-        prefs.edit().putInt(key, nextMask).apply()
-        val obligatoryCount = PrayerName.entries.count { it.isObligatory && (nextMask and (1 shl it.ordinal)) != 0 }
-        StreakStatsRepository.getInstance(appContext).recordPrayerCheckInDelta(
-            delta = if (nowChecked) 1 else -1,
-            fullFiveToday = obligatoryCount >= 5
-        )
-        if (nowChecked) {
-            // Feed quietly into the 30-day consistency heatmap
-            StructuredAdhkarRepository.getInstance(appContext).recordTasbihActivity()
-        }
-        return nowChecked
+        val prev = readPrayerStatuses(0)[prayer] ?: PrayerLogStatus.UNLOGGED
+        val next = if (prev.isCompleted) PrayerLogStatus.UNLOGGED else PrayerLogStatus.ON_TIME
+        setPrayerStatus(prayer, next, 0)
+        return next.isCompleted
     }
 
     companion object {
@@ -320,6 +381,7 @@ class PrayerRepository private constructor(context: Context) {
         private const val KEY_OFFSET_ISHA = "offset_isha"
         private const val KEY_QADA_PREFIX = "qada_count_"
         private const val KEY_PRAYER_CHECK_PREFIX = "prayed_mask_"
+        private const val KEY_PRAYER_STATUS_PREFIX = "prayer_status_"
 
         @Volatile
         private var instance: PrayerRepository? = null

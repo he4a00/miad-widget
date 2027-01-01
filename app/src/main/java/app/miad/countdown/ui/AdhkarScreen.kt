@@ -1269,7 +1269,10 @@ private fun TasbihFocusDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         // Hardware Volume Up & Volume Down = +1 while Focus Tasbih is open!
         VolumeKeyCounterEffect(enabled = true) {
@@ -1288,7 +1291,7 @@ private fun TasbihFocusDialog(
                 }
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 18.dp)
+                .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 36.dp)
         ) {
             // Top bar: Title + Volume hint + Close
             Row(

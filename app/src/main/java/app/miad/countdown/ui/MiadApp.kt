@@ -263,6 +263,7 @@ fun MiadApp(
                             prayerConfig = prayerConfig,
                             activeCityId = weatherConfig.activeCityId,
                             openQiblaRequest = openQiblaRequest,
+                            onOpenPostPrayerAdhkar = { route = AppRoute.ADHKAR },
                             onOpenStudio = {
                                 studioScope = StudioScope.PRAYER
                                 route = AppRoute.STUDIO
