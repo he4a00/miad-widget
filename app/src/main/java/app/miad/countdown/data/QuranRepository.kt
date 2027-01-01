@@ -397,6 +397,42 @@ class QuranRepository private constructor(private val context: Context) {
         return readBookmark()
     }
 
+    /**
+     * Separate tracker for non-Wird reading (e.g. Friday Surah Al-Kahf, Surah Al-Mulk, or browsing).
+     * Never overwrites the user's Daily Wird / Khatma bookmark or Khatma percentage.
+     */
+    fun readFreeReadBookmark(): QuranBookmark? {
+        val page = prefs.getInt(KEY_FREE_PAGE, 0)
+        if (page !in 1..TOTAL_PAGES) return null
+        return QuranBookmark(
+            surahNumber = prefs.getInt(KEY_FREE_SURAH, 1).coerceIn(1, 114),
+            ayahNumber = prefs.getInt(KEY_FREE_AYAH, 1).coerceAtLeast(1),
+            page = page,
+            juz = prefs.getInt(KEY_FREE_JUZ, 1).coerceIn(1, 30),
+            surahNameAr = prefs.getString(KEY_FREE_NAME_AR, "الفاتحة") ?: "الفاتحة",
+            surahNameEn = prefs.getString(KEY_FREE_NAME_EN, "Al-Faatiha") ?: "Al-Faatiha"
+        )
+    }
+
+    fun saveFreeReadPage(pageNumber: Int): QuranBookmark? {
+        val p = pageNumber.coerceIn(1, TOTAL_PAGES)
+        val pageData = getMushafPage(p)
+        val first = pageData?.items?.firstOrNull()
+        if (first != null) {
+            prefs.edit()
+                .putInt(KEY_FREE_SURAH, first.surah.number)
+                .putInt(KEY_FREE_AYAH, first.ayah.numberInSurah)
+                .putInt(KEY_FREE_PAGE, first.ayah.page)
+                .putInt(KEY_FREE_JUZ, first.ayah.juz)
+                .putString(KEY_FREE_NAME_AR, first.surah.nameAr)
+                .putString(KEY_FREE_NAME_EN, first.surah.nameEn)
+                .apply()
+        } else {
+            prefs.edit().putInt(KEY_FREE_PAGE, p).apply()
+        }
+        return readFreeReadBookmark()
+    }
+
     fun readSavedBookmarks(): List<QuranSavedBookmark> {
         val raw = prefs.getString(KEY_SAVED_BOOKMARKS, null) ?: return emptyList()
         return try {
@@ -675,6 +711,12 @@ class QuranRepository private constructor(private val context: Context) {
         private const val KEY_BM_JUZ = "bm_juz"
         private const val KEY_BM_NAME_AR = "bm_name_ar"
         private const val KEY_BM_NAME_EN = "bm_name_en"
+        private const val KEY_FREE_SURAH = "free_surah"
+        private const val KEY_FREE_AYAH = "free_ayah"
+        private const val KEY_FREE_PAGE = "free_page"
+        private const val KEY_FREE_JUZ = "free_juz"
+        private const val KEY_FREE_NAME_AR = "free_name_ar"
+        private const val KEY_FREE_NAME_EN = "free_name_en"
         private const val KEY_SAVED_BOOKMARKS = "saved_bookmarks_json"
         private const val KEY_PAGES_DAY = "pages_day"
         private const val KEY_PAGES_TODAY = "pages_today"

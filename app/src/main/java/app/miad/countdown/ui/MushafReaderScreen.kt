@@ -249,6 +249,7 @@ fun MushafReaderScreen(
     bookmark: QuranBookmark,
     wirdConfig: QuranWirdConfig,
     repo: QuranRepository,
+    initialIsWirdSession: Boolean = false,
     onBookmarkSaved: (QuranBookmark) -> Unit,
     onConfigChange: (QuranWirdConfig) -> Unit,
     onBack: () -> Unit
@@ -281,6 +282,7 @@ fun MushafReaderScreen(
     )
     val currentPage = pagerState.currentPage + 1
 
+    var isWirdMode by remember(initialIsWirdSession) { mutableStateOf(initialIsWirdSession) }
     var showControls by remember { mutableStateOf(false) }
     var selectedAyah by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var tafsirAyah by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -304,14 +306,18 @@ fun MushafReaderScreen(
         }
     }
 
-    // Auto-save last read page + prefetch adjacent QCF fonts silently
-    LaunchedEffect(currentPage) {
+    // Auto-save progress cleanly separated between Daily Wird and Free Reading!
+    LaunchedEffect(currentPage, isWirdMode) {
         selectedAyah = null
         revealedAyahs = emptySet()
         fontManager.prefetchAround(currentPage)
         delay(450L)
-        val updated = repo.savePageProgress(currentPage)
-        onBookmarkSaved(updated)
+        if (isWirdMode) {
+            val updated = repo.savePageProgress(currentPage)
+            onBookmarkSaved(updated)
+        } else {
+            repo.saveFreeReadPage(currentPage)
+        }
     }
 
     BackHandler {
@@ -632,14 +638,66 @@ fun MushafReaderScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        Column {
-                            Text(
-                                text = currentPageData?.primarySurahNameAr ?: "",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = pal.chromeText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = currentPageData?.primarySurahNameAr ?: "",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = pal.chromeText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(
+                                            if (isWirdMode) pal.gold.copy(alpha = 0.24f)
+                                            else pal.muted.copy(alpha = 0.14f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isWirdMode) pal.gold else pal.chromeBorder,
+                                            RoundedCornerShape(100.dp)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            val next = !isWirdMode
+                                            isWirdMode = next
+                                            if (next) {
+                                                val updated = repo.savePageProgress(currentPage)
+                                                onBookmarkSaved(updated)
+                                                Toast.makeText(
+                                                    context,
+                                                    if (isArabic) "تم التبديل لوضع الورد (ص ${toArabicIndicDigits(currentPage)}) ✓"
+                                                    else "Wird Mode active (p.$currentPage) ✓",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                Toast.makeText(
+                                                    context,
+                                                    if (isArabic) "قراءة حرة — لن يتغير موضع وردك"
+                                                    else "Free Read — Wird position locked",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = if (isWirdMode) {
+                                            if (isArabic) "ورد ✓" else "Wird ✓"
+                                        } else {
+                                            if (isArabic) "قراءة حرة" else "Free"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isWirdMode) pal.gold else pal.muted,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                             val juzLabel = JUZ_NAMES_AR.getOrNull(currentPageData?.juz ?: 1) ?: ""
                             Text(
                                 text = if (isArabic) "صفحة ${toArabicIndicDigits(currentPage)} · $juzLabel"

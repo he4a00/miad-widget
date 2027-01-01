@@ -223,15 +223,15 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• تصميم موحّد لكل النوافذ والمفاتيح: ترقية جميع النوافذ المنبثقة (١٦ نافذة) وكل مفاتيح التبديل في التطبيق إلى لغة التصميم الذهبي والأوبسيديان بخط IBM Plex Sans Arabic.",
-            "• استوديو الإعدادات بـ ٣ تبويبات (المظهر · التنبيهات · التطبيق): تصفّح منظّم دون تمرير طويل، مع لوحة موحّدة لمراجعة وتجربة التذكيرات اليومية من مكان واحد.",
-            "• استوديو قارئ المصحف الموحّد: شريط سفلي أنيق بـ ٤ أزرار واضحة (التلاوة · الاستوديو · الحفظ · العلامات) مع نافذة استوديو بـ ٣ تبويبات (العرض · التلاوة · الحفظ) لاختيار الورق والقارئ والسرعة وحلقة الحفظ بضغطة واحدة."
+            "• فصل كامل بين «موضع الورد» و«القراءة الحرة»: عند فتح سورة الكهف أو الملك أو أي سورة أخرى، لن يتغيّر موضع وردك اليومي أو نسبة الختمة أبداً.",
+            "• شريط متابعة مستقل للقراءة الحرة: يظهر أسفل بطاقة الورد إذا توقفت في سورة أخرى لمتابعتها بضغطة واحدة دون التأثير على الورد.",
+            "• شارة تبديل ذكية داخل المصحف (ورد ✓ / قراءة حرة): يمكنك التبديل بضغطة واحدة من الشريط العلوي لتعيين الصفحة الحالية كموضع للورد متى أردت."
         )
     } else {
         listOf(
-            "• Unified Obsidian + Gold Design System: upgraded all 16 dialogs and every Switch/Slider across Miad to a cohesive IBM Plex Sans Arabic Studio look.",
-            "• 3-Tab Settings Studio (Appearance · Alerts · App): clean tabbed settings replacing long scrolling lists, including a unified Reminders & Instant Test panel.",
-            "• Mushaf Reader Studio: streamlined bottom bar with 4 labeled pills (Recite · Studio · Hifz · Marks) and a unified 3-tab Reader Studio sheet (Display · Recitation · Hifz)."
+            "• Dedicated Wird vs. Free Reading Separation: opening Surah Al-Kahf, Al-Mulk, or any Surah no longer overwrites your Daily Wird position or Khatma progress.",
+            "• Separate Free Read Resume Strip: appears right below the Wird card whenever you leave off in another Surah so you can jump back in 1 tap without touching your Wird.",
+            "• Live Mode Badge in Mushaf Reader (Wird ✓ / Free): tap the top-bar badge anytime to switch modes or set the current page as your Wird position."
         )
     }
 

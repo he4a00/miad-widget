@@ -120,6 +120,7 @@ fun QuranScreen(
     var surahs by remember { mutableStateOf<List<QuranSurah>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var bookmark by remember { mutableStateOf(repo.readBookmark()) }
+    var freeReadBookmark by remember { mutableStateOf(repo.readFreeReadBookmark()) }
     var wirdConfig by remember { mutableStateOf(repo.readConfig()) }
     var wirdDoneToday by remember { mutableStateOf(repo.isWirdCompletedToday()) }
     var pagesToday by remember { mutableIntStateOf(repo.readPagesReadToday()) }
@@ -135,6 +136,7 @@ fun QuranScreen(
     var activeSurah by remember { mutableStateOf<QuranSurah?>(null) }
     var activeScrollAyah by remember { mutableIntStateOf(1) }
     var activePageOverride by remember { mutableStateOf<Int?>(null) }
+    var isWirdSession by remember { mutableStateOf(false) }
 
     val isInReader = activeSurah != null || activePageOverride != null
 
@@ -143,6 +145,7 @@ fun QuranScreen(
         if (!isInReader) {
             savedBookmarks = repo.readSavedBookmarks()
             bookmark = repo.readBookmark()
+            freeReadBookmark = repo.readFreeReadBookmark()
             pagesToday = repo.readPagesReadToday()
             wirdDoneToday = repo.isWirdCompletedToday()
         }
@@ -156,6 +159,7 @@ fun QuranScreen(
         surahs = loaded
         loading = false
         if (openSurahRequest in 1..114) {
+            isWirdSession = (openSurahRequest == bookmark.surahNumber)
             activeSurah = loaded.firstOrNull { it.number == openSurahRequest }
             activeScrollAyah = openAyahRequest.coerceAtLeast(1)
         }
@@ -163,6 +167,7 @@ fun QuranScreen(
 
     LaunchedEffect(openSurahRequest, openAyahRequest, surahs) {
         if (openSurahRequest in 1..114 && surahs.isNotEmpty()) {
+            isWirdSession = (openSurahRequest == bookmark.surahNumber)
             activeSurah = surahs.firstOrNull { it.number == openSurahRequest }
             activeScrollAyah = openAyahRequest.coerceAtLeast(1)
         }
@@ -195,6 +200,7 @@ fun QuranScreen(
             bookmark = bookmark,
             wirdConfig = wirdConfig,
             repo = repo,
+            initialIsWirdSession = isWirdSession,
             onBookmarkSaved = { bm ->
                 bookmark = bm
                 pagesToday = repo.readPagesReadToday()
@@ -208,6 +214,7 @@ fun QuranScreen(
             onBack = {
                 activeSurah = null
                 activePageOverride = null
+                isWirdSession = false
             }
         )
         return
@@ -376,7 +383,7 @@ fun QuranScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = if (isArabic) "آخر توقف · ${bookmark.surahNameAr}" else "Resume · ${bookmark.surahNameEn}",
+                                    text = if (isArabic) "موضع الورد · ${bookmark.surahNameAr}" else "Wird Position · ${bookmark.surahNameEn}",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = primaryText
                                 )
@@ -486,6 +493,7 @@ fun QuranScreen(
                                     .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(100.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isWirdSession = true
                                         activeSurah = surahs.firstOrNull { it.number == bookmark.surahNumber }
                                         activeScrollAyah = bookmark.ayahNumber
                                     }
@@ -493,7 +501,7 @@ fun QuranScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (isArabic) "متابعة القراءة" else "Resume Reading",
+                                    text = if (isArabic) "متابعة الورد" else "Resume Wird",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = primaryText
                                 )
@@ -525,6 +533,45 @@ fun QuranScreen(
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (wirdDoneToday) Color(0xFF4ADE80) else primaryText
+                                )
+                            }
+                        }
+
+                        // Separate Last Free Read resume strip (never mixes with Daily Wird!)
+                        val freeBm = freeReadBookmark
+                        if (freeBm != null && freeBm.page != bookmark.page) {
+                            val freePageStr = CountdownCalculator.applyNumeralStyle(freeBm.page.toString(), config.numeralStyle)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(primaryText.copy(alpha = 0.06f))
+                                    .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isWirdSession = false
+                                        activePageOverride = freeBm.page
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isArabic) {
+                                        "قراءة حرة · ${freeBm.surahNameAr} · ص $freePageStr"
+                                    } else {
+                                        "Free Read · ${freeBm.surahNameEn} · p.$freePageStr"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = secondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = if (isArabic) "متابعة ›" else "Resume ›",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = accent
                                 )
                             }
                         }
