@@ -1,7 +1,7 @@
 {
-  "versionCode": 50,
-  "versionName": "31.0.0",
-  "apkUrl": "https://raw.githubusercontent.com/he4a00/miad-widget/apk/Miad-v31.0.0.apk",
-  "notesAr": "• عوالم فنية مخصصة لكل قسم (١٠ لوحات فنية جديدة): الصلاة تتبدّل حيّاً عبر الفجر والظهر والعصر والمغرب والعشاء، القرآن بخلوة مضيئة، الأذكار تتبدّل صباحاً ومساءً ونوماً، والحديث بإلهام رحاب المدينة.\n• أيقونات وميداليات ذهبية مصممة خصيصاً: ٥ شعارات ذهبية لأوقات الصلاة + ميدالية الكعبة الذهبية في بوصلة القبلة.\n• خيار «خلفية وإطار فني» في معاينة بطاقات المشاركة + خيار العوالم المخصصة لكل قسم في الاستوديو.",
-  "notesEn": "• Per-Category Living Worlds (10 new bespoke Nano Banana paintings): Prayer shifts live across Fajr, Dhuhr, Asr, Maghrib & Isha; Quran sunlit study; Adhkar Morning/Evening/Sleep; Hadith Madinah courtyard aura.\n• Brushed-Gold Custom Emblems: 5 circular prayer medallions + bespoke Kaaba medallion in Qibla Compass.\n• Share Card Artistic Frame toggle + Studio Per-Category Worlds toggle."
+  "versionCode": 51,
+  "versionName": "32.0.0",
+  "apkUrl": "https://raw.githubusercontent.com/he4a00/miad-widget/apk/Miad-v32.0.0.apk",
+  "notesAr": "• نظام تسجيل الصلوات المتكامل: ٤ حالات واضحة (في وقتها · في جماعة · متأخرة · فاتتني) مع شريط تقدّم يومي من ٥ أجزاء، قفل الصلوات القادمة تلقائياً، وتنقية صفوف المواقيت بإزالة الأيقونات الدائرية.\n• سجل آخر ٧ أيام ومزامنة القضاء التلقائية: سجّل صلوات الأمس أو أي يوم خلال الأسبوع، وتُضاف الصلاة الفائتة تلقائياً إلى سجل القضاء مع اختصار مباشر لأذكار بعد الصلاة.\n• إصلاح تداخل أزرار «تراجع» و«تصفير» مع شريط التنقل السفلي في وضع تركيز المسبحة والأذكار.",
+  "notesEn": "• Complete Prayer Logging System: 4 rich statuses (On Time · Congregation · Late · Missed), a 5-segment daily quality progress bar, automatic locking for upcoming prayers, and cleaner prayer rows without the circular emblems.\n• 7-Day History & Auto Qada Sync: log prayers from Yesterday or the past 7 days right inside the Prayer card, auto-sync Missed prayers with your Qada tracker, and jump straight to Post-Prayer Adhkar.\n• Fixed bottom gesture bar overlap in Calm Tasbih Focus and Adhkar Focus Reader."
 }
