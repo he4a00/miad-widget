@@ -223,17 +223,17 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• استوديو بطاقات المشاركة الحيّ: معاينة فورية قبل المشاركة مع اختيار النمط (أوبسيديان · عاجي · رملي) والمقاس (4:5 · 9:16 · 1:1) وإظهار أو إخفاء التفسير.",
-            "• استوديو الحفظ في المصحف: وضع اختبار الحفظ (إخفاء ناعم للآيات والضغط للكشف)، حلقة تكرار نطاق آيات مع وقفة للترديد، والتبديل بين التفسير الميسّر والسعدي والترجمة الإنجليزية.",
-            "• المسبحة الهادئة ووضع تركيز الأذكار: شاشة تسبيح كاملة بالعدّ عبر أزرار الصوت (+١)، أهداف (33 · 99 · 100 · ∞)، تراجع (-١)، وقارئ أذكار قابل للسحب مع تكبير وتصغير الخط.",
-            "• طقس برو: سحب للتحديث، تبديل منحنى الساعات (الحرارة · المطر · الرياح · الأشعة)، رادار أمطار متحرك بـ ٦ إطارات، وفحص تنبيهات طقس دوري كل ٣ ساعات مع احترام ساعات الهدوء."
+            "• استوديو بطاقات المشاركة الكامل: توحيد خط IBM Plex Sans Arabic مع واجهة بـ ٤ تبويبات (الخلفية · النص · الإطار · العناصر) وحفظ تلقائي لآخر إعداداتك مع زر إعادة الضبط.",
+            "• خلفيات غنية ومتنوعة: ٧ ألوان تحريرية هادئة، ٤ تدرّجات فاخرة، ٨ لوحات فنية من ميعاد، أو اختيار صورة من معرض هاتفك مع تحكّم بالتعتيم والضبابية.",
+            "• تحكّم متقدّم بالخط والإطار: التبديل بين IBM Plex وخط أميري الكلاسيكي، الحجم والسماكة وتباعد الأسطر والمحاذاة، ٤ أنماط إطارات (بلا إطار · ناعم · قوس مزدوج · زخرفة فنية) واختيار لون الزخرفة.",
+            "• تحكّم بالعناصر وتصدير فوري: إظهار/إخفاء الشعار والعنوان والمصدر والتفسير والتاريخ الهجري، مع أزرار مشاركة وحفظ مباشر في المعرض (PNG) ونسخ النص."
         )
     } else {
         listOf(
-            "• Live Share Card Preview: instant preview before sharing with Style (Obsidian · Ivory · Sand), Aspect Ratio (4:5 · 9:16 · 1:1), and Show/Hide Tafsir toggle.",
-            "• Quran Hifz Studio: Memorize Mode with soft veil + tap-to-reveal, Ayah-Range Loop with recitation pause gap, and switchable Tafsir (Al-Muyassar offline, Al-Sa'di AR & Sahih EN).",
-            "• Pro Calm Tasbih & Swipeable Adhkar Reader: full-screen Tasbih Focus with Volume Up/Down (+1) counting, presets (33/99/100/∞), Undo (-1), and swipeable Adhkar Focus Reader with A−/A+ sizing.",
-            "• Weather Pro: Pull-to-Refresh, 4-metric Hourly switcher (Temp · Rain · Wind · UV), 6-frame animated RainViewer Radar with Play/Pause, and widget-independent 3-hour quiet-hours alerts."
+            "• Complete Share Card Studio: unified IBM Plex Sans Arabic UI with a clean 4-tab bar (Background · Text · Frame · Elements), auto-saved preferences, and 1-tap Reset.",
+            "• Rich Backdrops: 7 curated editorial palettes, 4 soft gradients, 8 bundled Miad scenic paintings, or pick a custom photo from your Gallery with live Dim & Blur sliders.",
+            "• Advanced Typography & Frames: switch between IBM Plex Sans Arabic and Classic Amiri font, customize size, weight, line spacing & alignment, 4 frame styles (None · Hairline · Double Arch · Artistic), and custom accent colors.",
+            "• Element Toggles & Actions: toggle Miad Logo, Eyebrow, Source Reference, Tafsir, and Hijri Date Stamp, plus direct Save to Gallery (PNG), Copy Text, and Share."
         )
     }
 

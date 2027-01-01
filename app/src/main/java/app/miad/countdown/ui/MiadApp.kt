@@ -1023,12 +1023,16 @@ private fun StudioScreen(
 
                         var shareStyle by remember { mutableStateOf(app.miad.countdown.widget.PosterCardExporter.readShareStyle(context)) }
                         SectionLabel(if (isArabic) "تصميم بطاقات المشاركة" else "Share Card Style")
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             app.miad.countdown.widget.ShareCardStyle.entries.forEach { st ->
                                 PillOption(
                                     label = if (isArabic) st.labelAr else st.labelEn,
                                     selected = shareStyle == st,
-                                    modifier = Modifier.weight(1f),
                                     onClick = {
                                         shareStyle = st
                                         app.miad.countdown.widget.PosterCardExporter.saveShareStyle(context, st)

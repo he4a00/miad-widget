@@ -1,15 +1,23 @@
 package app.miad.countdown.widget
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -18,7 +26,9 @@ import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import app.miad.countdown.R
 import app.miad.countdown.data.CountdownCalculator
+import app.miad.countdown.data.HijriCalendarHelper
 import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.data.PrayerRepository
 import app.miad.countdown.data.ThemeQuotes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,18 +46,9 @@ enum class ShareCardStyle(
     val primaryColor: Int,
     val secondaryColor: Int,
     val accentColor: Int,
-    val ruleColor: Int
+    val ruleColor: Int,
+    val isLight: Boolean = false
 ) {
-    IVORY(
-        id = "ivory",
-        labelAr = "عاجي",
-        labelEn = "Ivory",
-        bgColor = Color.parseColor("#FAF7F2"),
-        primaryColor = Color.parseColor("#181A1F"),
-        secondaryColor = Color.parseColor("#5C606A"),
-        accentColor = Color.parseColor("#9C7B45"),
-        ruleColor = Color.parseColor("#2E9C7B45")
-    ),
     OBSIDIAN(
         id = "obsidian",
         labelAr = "أوبسيديان",
@@ -56,7 +57,19 @@ enum class ShareCardStyle(
         primaryColor = Color.parseColor("#F5F3EE"),
         secondaryColor = Color.parseColor("#9AA3B2"),
         accentColor = Color.parseColor("#D4B475"),
-        ruleColor = Color.parseColor("#33D4B475")
+        ruleColor = Color.parseColor("#38D4B475"),
+        isLight = false
+    ),
+    IVORY(
+        id = "ivory",
+        labelAr = "عاجي",
+        labelEn = "Ivory",
+        bgColor = Color.parseColor("#FAF7F2"),
+        primaryColor = Color.parseColor("#181A1F"),
+        secondaryColor = Color.parseColor("#5C606A"),
+        accentColor = Color.parseColor("#9C7B45"),
+        ruleColor = Color.parseColor("#339C7B45"),
+        isLight = true
     ),
     SAND(
         id = "sand",
@@ -66,13 +79,207 @@ enum class ShareCardStyle(
         primaryColor = Color.parseColor("#231D16"),
         secondaryColor = Color.parseColor("#6A5E50"),
         accentColor = Color.parseColor("#8E6538"),
-        ruleColor = Color.parseColor("#338E6538")
+        ruleColor = Color.parseColor("#388E6538"),
+        isLight = true
+    ),
+    EMERALD(
+        id = "emerald",
+        labelAr = "زمردي",
+        labelEn = "Emerald",
+        bgColor = Color.parseColor("#081B16"),
+        primaryColor = Color.parseColor("#F3F7F5"),
+        secondaryColor = Color.parseColor("#9CB8AE"),
+        accentColor = Color.parseColor("#D8BC7E"),
+        ruleColor = Color.parseColor("#3AD8BC7E"),
+        isLight = false
+    ),
+    ROYAL_NAVY(
+        id = "royal_navy",
+        labelAr = "كحلي",
+        labelEn = "Navy",
+        bgColor = Color.parseColor("#0A1326"),
+        primaryColor = Color.parseColor("#F4F7FC"),
+        secondaryColor = Color.parseColor("#9BA9C4"),
+        accentColor = Color.parseColor("#DEC080"),
+        ruleColor = Color.parseColor("#3ADEC080"),
+        isLight = false
+    ),
+    ROSE_PARCHMENT(
+        id = "rose_parchment",
+        labelAr = "وردي",
+        labelEn = "Rose",
+        bgColor = Color.parseColor("#F6ECE8"),
+        primaryColor = Color.parseColor("#2B1C1A"),
+        secondaryColor = Color.parseColor("#755A56"),
+        accentColor = Color.parseColor("#9E5E59"),
+        ruleColor = Color.parseColor("#369E5E59"),
+        isLight = true
+    ),
+    CHARCOAL(
+        id = "charcoal",
+        labelAr = "فحمي",
+        labelEn = "Charcoal",
+        bgColor = Color.parseColor("#18191D"),
+        primaryColor = Color.parseColor("#F4F4F5"),
+        secondaryColor = Color.parseColor("#A1A1AA"),
+        accentColor = Color.parseColor("#D6C39A"),
+        ruleColor = Color.parseColor("#36D6C39A"),
+        isLight = false
     );
 
     companion object {
         fun fromId(id: String?): ShareCardStyle = entries.firstOrNull { it.id == id } ?: OBSIDIAN
     }
 }
+
+enum class ShareCardBackgroundMode(val id: String, val labelAr: String, val labelEn: String) {
+    SOLID("solid", "لون هادئ", "Solid"),
+    GRADIENT("gradient", "تدرّج", "Gradient"),
+    SCENIC("scenic", "لوحة فنية", "Scenic"),
+    CUSTOM_PHOTO("photo", "صورة", "Photo");
+
+    companion object {
+        fun fromId(id: String?): ShareCardBackgroundMode = entries.firstOrNull { it.id == id } ?: SOLID
+    }
+}
+
+enum class ShareCardGradient(
+    val id: String,
+    val labelAr: String,
+    val labelEn: String,
+    val topColor: Int,
+    val midColor: Int,
+    val bottomColor: Int
+) {
+    MIDNIGHT_GOLD("midnight_gold", "ليل ذهبي", "Midnight Gold", Color.parseColor("#0A0F1E"), Color.parseColor("#17182B"), Color.parseColor("#2A2116")),
+    DEEP_EMERALD("deep_emerald", "زمرد عميق", "Deep Emerald", Color.parseColor("#051713"), Color.parseColor("#0D2B23"), Color.parseColor("#163D31")),
+    DUSK_INDIGO("dusk_indigo", "شفق نيلي", "Dusk Indigo", Color.parseColor("#0D1026"), Color.parseColor("#1E1B42"), Color.parseColor("#34224A")),
+    WARM_AMBER("warm_amber", "عنبر دافئ", "Warm Amber", Color.parseColor("#1C120B"), Color.parseColor("#322012"), Color.parseColor("#4B301B"));
+
+    companion object {
+        fun fromId(id: String?): ShareCardGradient = entries.firstOrNull { it.id == id } ?: MIDNIGHT_GOLD
+    }
+}
+
+enum class ShareCardScenicArt(
+    val id: String,
+    val labelAr: String,
+    val labelEn: String,
+    val drawableRes: Int
+) {
+    QURAN_LANTERN("quran_lantern", "فانوس", "Lantern", R.drawable.art_quran_hub),
+    PRAYER_FAJR("prayer_fajr", "الفجر", "Fajr", R.drawable.art_prayer_fajr),
+    PRAYER_MAGHRIB("prayer_maghrib", "المغرب", "Maghrib", R.drawable.art_prayer_maghrib),
+    PRAYER_ISHA("prayer_isha", "العشاء", "Isha", R.drawable.art_prayer_isha),
+    ADHKAR_MORNING("adhkar_morning", "الصباح", "Morning", R.drawable.art_adhkar_morning),
+    ADHKAR_SLEEP("adhkar_sleep", "السكون", "Starlit", R.drawable.art_adhkar_sleep),
+    WEATHER_RAIN("weather_rain", "المطر", "Rain", R.drawable.art_weather_rain),
+    WEATHER_SUNSET("weather_sunset", "الغروب", "Sunset", R.drawable.art_weather_sunset);
+
+    companion object {
+        fun fromId(id: String?): ShareCardScenicArt = entries.firstOrNull { it.id == id } ?: QURAN_LANTERN
+    }
+}
+
+enum class ShareCardFontFamily(val id: String, val labelAr: String, val labelEn: String) {
+    IBM_PLEX("ibm_plex", "IBM Plex عصري", "IBM Plex"),
+    AMIRI("amiri", "أميري كلاسيكي", "Amiri Classic");
+
+    companion object {
+        fun fromId(id: String?): ShareCardFontFamily = entries.firstOrNull { it.id == id } ?: IBM_PLEX
+    }
+}
+
+enum class ShareCardFontSize(val id: String, val labelAr: String, val labelEn: String, val multiplier: Float) {
+    SMALL("small", "صغير", "S", 0.86f),
+    MEDIUM("medium", "متوسط", "M", 1.0f),
+    LARGE("large", "كبير", "L", 1.18f);
+
+    companion object {
+        fun fromId(id: String?): ShareCardFontSize = entries.firstOrNull { it.id == id } ?: MEDIUM
+    }
+}
+
+enum class ShareCardFontWeight(val id: String, val labelAr: String, val labelEn: String) {
+    REGULAR("regular", "عادي", "Regular"),
+    MEDIUM("medium", "متوسط", "Medium"),
+    BOLD("bold", "عريض", "Bold");
+
+    companion object {
+        fun fromId(id: String?): ShareCardFontWeight = entries.firstOrNull { it.id == id } ?: BOLD
+    }
+}
+
+enum class ShareCardLineSpacing(val id: String, val labelAr: String, val labelEn: String, val multiplier: Float) {
+    COMPACT("compact", "متقارب", "Compact", 1.24f),
+    BALANCED("balanced", "متوازن", "Balanced", 1.44f),
+    AIRY("airy", "مريح", "Airy", 1.70f);
+
+    companion object {
+        fun fromId(id: String?): ShareCardLineSpacing = entries.firstOrNull { it.id == id } ?: BALANCED
+    }
+}
+
+enum class ShareCardAlignment(val id: String, val labelAr: String, val labelEn: String) {
+    CENTER("center", "توسيط", "Center"),
+    RIGHT("right", "محاذاة يمين", "Right");
+
+    companion object {
+        fun fromId(id: String?): ShareCardAlignment = entries.firstOrNull { it.id == id } ?: CENTER
+    }
+}
+
+enum class ShareCardFrameStyle(val id: String, val labelAr: String, val labelEn: String) {
+    BORDERLESS("borderless", "بلا إطار", "None"),
+    HAIRLINE("hairline", "إطار ناعم", "Hairline"),
+    DOUBLE_ARCH("double_arch", "قوس مزدوج", "Arch"),
+    ARTISTIC_GOLD("artistic", "زخرفة فنية", "Artistic");
+
+    companion object {
+        fun fromId(id: String?): ShareCardFrameStyle = entries.firstOrNull { it.id == id } ?: HAIRLINE
+    }
+}
+
+enum class ShareCardAccent(
+    val id: String,
+    val labelAr: String,
+    val labelEn: String,
+    val colorInt: Int?
+) {
+    AUTO("auto", "تلقائي", "Auto", null),
+    GOLD("gold", "ذهبي", "Gold", Color.parseColor("#D4B475")),
+    EMERALD("emerald", "زمردي", "Emerald", Color.parseColor("#4FC29A")),
+    SILVER("silver", "فضي", "Silver", Color.parseColor("#CBD5E1")),
+    ROSE("rose", "وردي", "Rose", Color.parseColor("#E09198")),
+    SKY("sky", "سماوي", "Sky", Color.parseColor("#7CC4FA"));
+
+    companion object {
+        fun fromId(id: String?): ShareCardAccent = entries.firstOrNull { it.id == id } ?: AUTO
+    }
+}
+
+data class ShareCardOptions(
+    val style: ShareCardStyle = ShareCardStyle.OBSIDIAN,
+    val aspect: ShareCardAspect = ShareCardAspect.POST_4_5,
+    val bgMode: ShareCardBackgroundMode = ShareCardBackgroundMode.SOLID,
+    val gradient: ShareCardGradient = ShareCardGradient.MIDNIGHT_GOLD,
+    val scenicArt: ShareCardScenicArt = ShareCardScenicArt.QURAN_LANTERN,
+    val customPhotoUri: String? = null,
+    val backdropDim: Float = 0.48f,
+    val backdropBlur: Float = 0.14f,
+    val fontFamily: ShareCardFontFamily = ShareCardFontFamily.IBM_PLEX,
+    val fontSize: ShareCardFontSize = ShareCardFontSize.MEDIUM,
+    val fontWeight: ShareCardFontWeight = ShareCardFontWeight.BOLD,
+    val lineSpacing: ShareCardLineSpacing = ShareCardLineSpacing.BALANCED,
+    val alignment: ShareCardAlignment = ShareCardAlignment.CENTER,
+    val frameStyle: ShareCardFrameStyle = ShareCardFrameStyle.HAIRLINE,
+    val accent: ShareCardAccent = ShareCardAccent.AUTO,
+    val showLogo: Boolean = true,
+    val showEyebrow: Boolean = true,
+    val showReference: Boolean = true,
+    val showFootnote: Boolean = true,
+    val showHijriDate: Boolean = false
+)
 
 enum class ShareCardAspect(
     val id: String,
@@ -115,6 +322,24 @@ object PosterCardExporter {
     private const val PREF_FILE = "miad_personalization_prefs"
     private const val KEY_SHARE_STYLE = "share_card_style"
     private const val KEY_SHARE_ARTISTIC_FRAME = "share_card_artistic_frame"
+    private const val KEY_SHARE_ASPECT = "share_card_aspect"
+    private const val KEY_SHARE_BG_MODE = "share_card_bg_mode"
+    private const val KEY_SHARE_GRADIENT = "share_card_gradient"
+    private const val KEY_SHARE_SCENIC = "share_card_scenic"
+    private const val KEY_SHARE_DIM = "share_card_dim"
+    private const val KEY_SHARE_BLUR = "share_card_blur"
+    private const val KEY_SHARE_FONT_FAMILY = "share_card_font_family"
+    private const val KEY_SHARE_FONT_SIZE = "share_card_font_size"
+    private const val KEY_SHARE_FONT_WEIGHT = "share_card_font_weight"
+    private const val KEY_SHARE_LINE_SPACING = "share_card_line_spacing"
+    private const val KEY_SHARE_ALIGNMENT = "share_card_alignment"
+    private const val KEY_SHARE_FRAME_STYLE = "share_card_frame_style"
+    private const val KEY_SHARE_ACCENT = "share_card_accent"
+    private const val KEY_SHARE_SHOW_LOGO = "share_card_show_logo"
+    private const val KEY_SHARE_SHOW_EYEBROW = "share_card_show_eyebrow"
+    private const val KEY_SHARE_SHOW_REF = "share_card_show_ref"
+    private const val KEY_SHARE_SHOW_FOOTNOTE = "share_card_show_footnote"
+    private const val KEY_SHARE_SHOW_HIJRI = "share_card_show_hijri"
 
     fun readShareStyle(context: Context): ShareCardStyle {
         val prefs = context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
@@ -134,6 +359,72 @@ object PosterCardExporter {
     fun saveShareArtisticFrame(context: Context, enabled: Boolean) {
         context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_SHARE_ARTISTIC_FRAME, enabled).apply()
+    }
+
+    fun readShareOptions(context: Context): ShareCardOptions {
+        val prefs = context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+        val savedFrame = prefs.getString(KEY_SHARE_FRAME_STYLE, null)
+        val frameStyle = if (savedFrame != null) {
+            ShareCardFrameStyle.fromId(savedFrame)
+        } else if (prefs.getBoolean(KEY_SHARE_ARTISTIC_FRAME, false)) {
+            ShareCardFrameStyle.ARTISTIC_GOLD
+        } else {
+            ShareCardFrameStyle.HAIRLINE
+        }
+        val bgMode = ShareCardBackgroundMode.fromId(prefs.getString(KEY_SHARE_BG_MODE, ShareCardBackgroundMode.SOLID.id))
+        return ShareCardOptions(
+            style = ShareCardStyle.fromId(prefs.getString(KEY_SHARE_STYLE, ShareCardStyle.OBSIDIAN.id)),
+            aspect = ShareCardAspect.fromId(prefs.getString(KEY_SHARE_ASPECT, ShareCardAspect.POST_4_5.id)),
+            bgMode = if (bgMode == ShareCardBackgroundMode.CUSTOM_PHOTO) ShareCardBackgroundMode.SOLID else bgMode,
+            gradient = ShareCardGradient.fromId(prefs.getString(KEY_SHARE_GRADIENT, ShareCardGradient.MIDNIGHT_GOLD.id)),
+            scenicArt = ShareCardScenicArt.fromId(prefs.getString(KEY_SHARE_SCENIC, ShareCardScenicArt.QURAN_LANTERN.id)),
+            customPhotoUri = null,
+            backdropDim = prefs.getFloat(KEY_SHARE_DIM, 0.48f).coerceIn(0.10f, 0.85f),
+            backdropBlur = prefs.getFloat(KEY_SHARE_BLUR, 0.14f).coerceIn(0f, 1f),
+            fontFamily = ShareCardFontFamily.fromId(prefs.getString(KEY_SHARE_FONT_FAMILY, ShareCardFontFamily.IBM_PLEX.id)),
+            fontSize = ShareCardFontSize.fromId(prefs.getString(KEY_SHARE_FONT_SIZE, ShareCardFontSize.MEDIUM.id)),
+            fontWeight = ShareCardFontWeight.fromId(prefs.getString(KEY_SHARE_FONT_WEIGHT, ShareCardFontWeight.BOLD.id)),
+            lineSpacing = ShareCardLineSpacing.fromId(prefs.getString(KEY_SHARE_LINE_SPACING, ShareCardLineSpacing.BALANCED.id)),
+            alignment = ShareCardAlignment.fromId(prefs.getString(KEY_SHARE_ALIGNMENT, ShareCardAlignment.CENTER.id)),
+            frameStyle = frameStyle,
+            accent = ShareCardAccent.fromId(prefs.getString(KEY_SHARE_ACCENT, ShareCardAccent.AUTO.id)),
+            showLogo = prefs.getBoolean(KEY_SHARE_SHOW_LOGO, true),
+            showEyebrow = prefs.getBoolean(KEY_SHARE_SHOW_EYEBROW, true),
+            showReference = prefs.getBoolean(KEY_SHARE_SHOW_REF, true),
+            showFootnote = prefs.getBoolean(KEY_SHARE_SHOW_FOOTNOTE, true),
+            showHijriDate = prefs.getBoolean(KEY_SHARE_SHOW_HIJRI, false)
+        )
+    }
+
+    fun saveShareOptions(context: Context, options: ShareCardOptions) {
+        val persistedBg = if (options.bgMode == ShareCardBackgroundMode.CUSTOM_PHOTO) {
+            ShareCardBackgroundMode.SOLID.id
+        } else {
+            options.bgMode.id
+        }
+        context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SHARE_STYLE, options.style.id)
+            .putString(KEY_SHARE_ASPECT, options.aspect.id)
+            .putString(KEY_SHARE_BG_MODE, persistedBg)
+            .putString(KEY_SHARE_GRADIENT, options.gradient.id)
+            .putString(KEY_SHARE_SCENIC, options.scenicArt.id)
+            .putFloat(KEY_SHARE_DIM, options.backdropDim)
+            .putFloat(KEY_SHARE_BLUR, options.backdropBlur)
+            .putString(KEY_SHARE_FONT_FAMILY, options.fontFamily.id)
+            .putString(KEY_SHARE_FONT_SIZE, options.fontSize.id)
+            .putString(KEY_SHARE_FONT_WEIGHT, options.fontWeight.id)
+            .putString(KEY_SHARE_LINE_SPACING, options.lineSpacing.id)
+            .putString(KEY_SHARE_ALIGNMENT, options.alignment.id)
+            .putString(KEY_SHARE_FRAME_STYLE, options.frameStyle.id)
+            .putBoolean(KEY_SHARE_ARTISTIC_FRAME, options.frameStyle == ShareCardFrameStyle.ARTISTIC_GOLD)
+            .putString(KEY_SHARE_ACCENT, options.accent.id)
+            .putBoolean(KEY_SHARE_SHOW_LOGO, options.showLogo)
+            .putBoolean(KEY_SHARE_SHOW_EYEBROW, options.showEyebrow)
+            .putBoolean(KEY_SHARE_SHOW_REF, options.showReference)
+            .putBoolean(KEY_SHARE_SHOW_FOOTNOTE, options.showFootnote)
+            .putBoolean(KEY_SHARE_SHOW_HIJRI, options.showHijriDate)
+            .apply()
     }
 
     private fun shareBitmapAsync(
@@ -449,89 +740,163 @@ object PosterCardExporter {
     }
 
     /**
-     * Ultra-simple editorial card renderer shared by Ayah, Hadith, and Dhikr.
-     * Uses generous breathing room, dynamic StaticLayout flow (zero text collisions),
-     * a single hairline divider, and IBM Plex Sans Arabic typography.
+     * Rich editorial card renderer shared by Ayah, Hadith, and Dhikr.
+     * Supports 7 palettes, 4 gradients, 8 Nano Banana scenic backdrops, custom photos
+     * with adjustable blur & dim scrim, IBM Plex Sans Arabic & Amiri Classic fonts,
+     * 4 frame styles, custom accent colors, element toggles, and Hijri date stamp.
      */
     fun renderMinimalEditorialCard(
         context: Context,
-        style: ShareCardStyle,
-        aspect: ShareCardAspect = ShareCardAspect.POST_4_5,
+        options: ShareCardOptions,
         eyebrow: String,
         bodyText: String,
         reference: String,
         footnote: String?,
         footerBrand: String,
         bodyFontSize: Float = 54f,
-        artisticFrame: Boolean = false
+        isArabic: Boolean = true
     ): Bitmap {
+        val aspect = options.aspect
         val w = aspect.widthPx
         val h = aspect.heightPx
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val cx = w / 2f
 
-        val bold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD
-        val medium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: Typeface.DEFAULT
-        val regular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
+        val plexBold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD
+        val plexMedium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_medium) ?: Typeface.DEFAULT
+        val plexRegular = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT
+        val amiriBold = ResourcesCompat.getFont(context, R.font.amiri_bold) ?: plexBold
+        val amiriRegular = ResourcesCompat.getFont(context, R.font.amiri_regular) ?: plexRegular
 
-        // Clean matte canvas (or bespoke Nano Banana artistic stationery frame!)
-        canvas.drawColor(style.bgColor)
-        if (artisticFrame) {
-            val frameRes = if (style == ShareCardStyle.OBSIDIAN) R.drawable.art_share_frame_dark else R.drawable.art_share_frame_light
-            val frameBmp = ThemeArtworkRenderer.loadCachedBitmap(context, frameRes)
-            if (frameBmp != null) {
-                val frameAlpha = if (style == ShareCardStyle.SAND) 185 else 245
-                canvas.drawBitmap(
-                    frameBmp,
-                    null,
-                    RectF(0f, 0f, w.toFloat(), h.toFloat()),
-                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = frameAlpha }
-                )
+        val bodyTypeface = when (options.fontFamily) {
+            ShareCardFontFamily.IBM_PLEX -> when (options.fontWeight) {
+                ShareCardFontWeight.REGULAR -> plexRegular
+                ShareCardFontWeight.MEDIUM -> plexMedium
+                ShareCardFontWeight.BOLD -> plexBold
             }
-        } else {
-            // Subtle inner hairline frame (barely-there gallery mat)
-            canvas.drawRoundRect(
-                RectF(56f, 56f, w - 56f, h - 56f),
-                36f, 36f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    this.style = Paint.Style.STROKE
-                    strokeWidth = 2f
-                    color = style.ruleColor
-                }
-            )
+            ShareCardFontFamily.AMIRI -> when (options.fontWeight) {
+                ShareCardFontWeight.REGULAR -> amiriRegular
+                ShareCardFontWeight.MEDIUM -> amiriRegular
+                ShareCardFontWeight.BOLD -> amiriBold
+            }
+        }
+        val uiTypeface = if (options.fontFamily == ShareCardFontFamily.AMIRI) amiriRegular else plexMedium
+        val noteTypeface = if (options.fontFamily == ShareCardFontFamily.AMIRI) amiriRegular else plexRegular
+
+        val isDarkCanvas = when (options.bgMode) {
+            ShareCardBackgroundMode.SOLID -> !options.style.isLight
+            ShareCardBackgroundMode.GRADIENT,
+            ShareCardBackgroundMode.SCENIC,
+            ShareCardBackgroundMode.CUSTOM_PHOTO -> true
         }
 
+        val primaryColor = if (options.bgMode == ShareCardBackgroundMode.SOLID) {
+            options.style.primaryColor
+        } else {
+            Color.parseColor("#F7F4EE")
+        }
+        val secondaryColor = if (options.bgMode == ShareCardBackgroundMode.SOLID) {
+            options.style.secondaryColor
+        } else {
+            Color.parseColor("#D4DCE8")
+        }
+        val baseAccent = if (options.bgMode == ShareCardBackgroundMode.SOLID) {
+            options.style.accentColor
+        } else {
+            Color.parseColor("#E4C584")
+        }
+        val accentColor = options.accent.colorInt?.let { chosen ->
+            if (!isDarkCanvas) darkenForLightCanvas(chosen) else chosen
+        } ?: baseAccent
+        val ruleColor = ThemeArtworkRenderer.withAlpha(accentColor, if (isDarkCanvas) 76 else 64)
+
+        // 1. Draw Background
+        when (options.bgMode) {
+            ShareCardBackgroundMode.SOLID -> {
+                canvas.drawColor(options.style.bgColor)
+            }
+            ShareCardBackgroundMode.GRADIENT -> {
+                val g = options.gradient
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, w * 0.35f, h.toFloat(),
+                        intArrayOf(g.topColor, g.midColor, g.bottomColor),
+                        floatArrayOf(0f, 0.52f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            }
+            ShareCardBackgroundMode.SCENIC -> {
+                canvas.drawColor(Color.parseColor("#0B0F18"))
+                val artBmp = ThemeArtworkRenderer.loadCachedBitmap(context, options.scenicArt.drawableRes)
+                if (artBmp != null) {
+                    drawCenterCroppedBlurred(canvas, artBmp, w, h, options.backdropBlur)
+                }
+                drawBackdropScrim(canvas, w, h, options.backdropDim)
+            }
+            ShareCardBackgroundMode.CUSTOM_PHOTO -> {
+                canvas.drawColor(Color.parseColor("#0B0F18"))
+                val photoBmp = options.customPhotoUri?.let { loadCustomPhotoBitmap(context, it, w, h) }
+                if (photoBmp != null) {
+                    drawCenterCroppedBlurred(canvas, photoBmp, w, h, options.backdropBlur)
+                    photoBmp.recycle()
+                } else {
+                    val fallback = ThemeArtworkRenderer.loadCachedBitmap(context, options.scenicArt.drawableRes)
+                    if (fallback != null) drawCenterCroppedBlurred(canvas, fallback, w, h, options.backdropBlur)
+                }
+                drawBackdropScrim(canvas, w, h, options.backdropDim)
+            }
+        }
+
+        // 2. Draw Frame
+        drawShareFrame(canvas, context, w, h, options.frameStyle, isDarkCanvas, accentColor, ruleColor, options.bgMode)
+
+        // 3. Typography metrics & layout
         val maxW = 840f
         val compactScale = if (aspect == ShareCardAspect.SQUARE_1_1) 0.88f else 1f
+        val amiriOpticalBoost = if (options.fontFamily == ShareCardFontFamily.AMIRI) 1.12f else 1.0f
         val adaptiveBodySize = (when {
             bodyText.length > 360 -> (bodyFontSize - 16f).coerceAtLeast(34f)
             bodyText.length > 220 -> (bodyFontSize - 10f).coerceAtLeast(38f)
             bodyText.length > 130 -> (bodyFontSize - 4f).coerceAtLeast(44f)
             else -> bodyFontSize
-        }) * compactScale
+        }) * compactScale * options.fontSize.multiplier * amiriOpticalBoost
+
+        val isRightAlign = options.alignment == ShareCardAlignment.RIGHT
+        val staticAlign = if (isRightAlign) {
+            if (isArabic) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
+        } else {
+            Layout.Alignment.ALIGN_CENTER
+        }
+        val paintAlign = if (isRightAlign) Paint.Align.RIGHT else Paint.Align.CENTER
+        val anchorX = if (isRightAlign) cx + maxW / 2f else cx
 
         val eyebrowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = medium
+            typeface = plexMedium
             textSize = 26f
-            color = style.accentColor
-            letterSpacing = 0.16f
-            textAlign = Paint.Align.CENTER
+            color = accentColor
+            letterSpacing = 0.14f
+            textAlign = paintAlign
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = bold
+            typeface = bodyTypeface
             textSize = adaptiveBodySize
-            color = style.primaryColor
+            color = primaryColor
+            if (options.bgMode == ShareCardBackgroundMode.SCENIC || options.bgMode == ShareCardBackgroundMode.CUSTOM_PHOTO) {
+                setShadowLayer(8f, 0f, 3f, Color.argb(115, 0, 0, 0))
+            }
         }
         val refPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = medium
+            typeface = uiTypeface
             textSize = 31f
-            color = style.accentColor
+            color = accentColor
         }
         val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = regular
+            typeface = noteTypeface
             textSize = 27f
-            color = style.secondaryColor
+            color = secondaryColor
         }
 
         val bodyMaxLines = when (aspect) {
@@ -539,25 +904,75 @@ object PosterCardExporter {
             ShareCardAspect.POST_4_5 -> 10
             ShareCardAspect.STORY_9_16 -> 14
         }
-        val bodyLayout = buildCenteredLayout(bodyText, maxW, bodyPaint, maxLines = bodyMaxLines)
-        val refLayout = buildCenteredLayout(reference, maxW, refPaint, maxLines = 2)
-        val noteLayout = if (!footnote.isNullOrBlank()) {
-            buildCenteredLayout(footnote.trim(), maxW - 40f, notePaint, maxLines = if (aspect == ShareCardAspect.SQUARE_1_1) 3 else 4)
+        val bodyLayout = buildAlignedLayout(
+            text = bodyText,
+            maxWidth = maxW,
+            paint = bodyPaint,
+            alignment = staticAlign,
+            lineSpacingMult = options.lineSpacing.multiplier,
+            maxLines = bodyMaxLines
+        )
+        val refLayout = if (options.showReference && reference.isNotBlank()) {
+            buildAlignedLayout(
+                text = reference,
+                maxWidth = maxW,
+                paint = refPaint,
+                alignment = staticAlign,
+                lineSpacingMult = 1.32f,
+                maxLines = 2
+            )
+        } else null
+        val noteLayout = if (options.showFootnote && !footnote.isNullOrBlank()) {
+            buildAlignedLayout(
+                text = footnote.trim(),
+                maxWidth = if (isRightAlign) maxW else maxW - 40f,
+                paint = notePaint,
+                alignment = staticAlign,
+                lineSpacingMult = 1.38f,
+                maxLines = if (aspect == ShareCardAspect.SQUARE_1_1) 3 else 4
+            )
         } else null
 
-        // Vertically center the entire editorial stack between top & bottom logo clearance
-        val eyebrowH = 42f
-        val gapAfterEyebrow = if (aspect == ShareCardAspect.SQUARE_1_1) 32f else 46f
-        val ruleGap = if (aspect == ShareCardAspect.SQUARE_1_1) 30f else 42f
-        val gapAfterRef = if (noteLayout != null) 24f else 0f
-        val totalBlockH = eyebrowH + gapAfterEyebrow + bodyLayout.height + ruleGap + 34f + refLayout.height + gapAfterRef + (noteLayout?.height ?: 0)
-        val usableTop = 115f
-        val usableBottom = h - 220f
+        // Optional Hijri date stamp at top
+        if (options.showHijriDate) {
+            val hijriOffset = runCatching { PrayerRepository.getInstance(context).readConfig().hijriOffsetDays }.getOrDefault(0)
+            val hijriText = if (isArabic) {
+                HijriCalendarHelper.formatHijriAr(System.currentTimeMillis(), hijriOffset)
+            } else {
+                HijriCalendarHelper.formatHijriEn(System.currentTimeMillis(), hijriOffset)
+            }
+            canvas.drawText(
+                hijriText,
+                cx,
+                114f,
+                TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = plexRegular
+                    textSize = 23f
+                    color = ThemeArtworkRenderer.withAlpha(secondaryColor, 200)
+                    textAlign = Paint.Align.CENTER
+                }
+            )
+        }
+
+        // Vertically center editorial stack
+        val showEyebrow = options.showEyebrow && eyebrow.isNotBlank()
+        val eyebrowH = if (showEyebrow) 42f else 0f
+        val gapAfterEyebrow = if (showEyebrow) (if (aspect == ShareCardAspect.SQUARE_1_1) 30f else 44f) else 0f
+        val hasBottomMeta = refLayout != null || noteLayout != null
+        val ruleGap = if (hasBottomMeta) (if (aspect == ShareCardAspect.SQUARE_1_1) 28f else 40f) else 0f
+        val ruleAfterGap = if (hasBottomMeta) 34f else 0f
+        val gapAfterRef = if (refLayout != null && noteLayout != null) 22f else 0f
+        val totalBlockH = eyebrowH + gapAfterEyebrow + bodyLayout.height + ruleGap + ruleAfterGap + (refLayout?.height ?: 0) + gapAfterRef + (noteLayout?.height ?: 0)
+
+        val usableTop = if (options.showHijriDate) 148f else 115f
+        val usableBottom = if (options.showLogo) (h - 220f) else (h - 115f)
         var cursorY = (usableTop + ((usableBottom - usableTop - totalBlockH).coerceAtLeast(0f) / 2f))
 
         // Eyebrow
-        canvas.drawText(eyebrow, cx, cursorY + 26f, eyebrowPaint)
-        cursorY += eyebrowH + gapAfterEyebrow
+        if (showEyebrow) {
+            canvas.drawText(eyebrow, anchorX, cursorY + 26f, eyebrowPaint)
+            cursorY += eyebrowH + gapAfterEyebrow
+        }
 
         // Main body
         canvas.save()
@@ -566,101 +981,372 @@ object PosterCardExporter {
         canvas.restore()
         cursorY += bodyLayout.height + ruleGap
 
-        // Minimalist short gold hairline divider
-        val ruleHalf = 48f
-        canvas.drawLine(
-            cx - ruleHalf, cursorY, cx + ruleHalf, cursorY,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = style.accentColor
-                strokeWidth = 3f
-                strokeCap = Paint.Cap.ROUND
-            }
-        )
-        cursorY += 34f
+        // Minimalist short accent hairline divider
+        if (hasBottomMeta) {
+            val ruleLen = 96f
+            val ruleStartX = if (isRightAlign) (cx + maxW / 2f - ruleLen) else (cx - ruleLen / 2f)
+            val ruleEndX = if (isRightAlign) (cx + maxW / 2f) else (cx + ruleLen / 2f)
+            canvas.drawLine(
+                ruleStartX, cursorY, ruleEndX, cursorY,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accentColor
+                    strokeWidth = 3f
+                    strokeCap = Paint.Cap.ROUND
+                }
+            )
+            cursorY += ruleAfterGap
+        }
 
         // Reference
-        canvas.save()
-        canvas.translate(cx - maxW / 2f, cursorY)
-        refLayout.draw(canvas)
-        canvas.restore()
-        cursorY += refLayout.height + gapAfterRef
+        if (refLayout != null) {
+            canvas.save()
+            canvas.translate(cx - maxW / 2f, cursorY)
+            refLayout.draw(canvas)
+            canvas.restore()
+            cursorY += refLayout.height + gapAfterRef
+        }
 
         // Optional tafsir / narrator note
         if (noteLayout != null) {
+            val noteWidth = if (isRightAlign) maxW else maxW - 40f
             canvas.save()
-            canvas.translate(cx - (maxW - 40f) / 2f, cursorY)
+            canvas.translate(cx - noteWidth / 2f, cursorY)
             noteLayout.draw(canvas)
             canvas.restore()
         }
 
         // Quiet editorial app logo + brand mark at bottom
-        val logoSize = 54
-        val logoTop = (h - 190f).toInt()
-        val logoLeft = (cx - logoSize / 2f).toInt()
-        runCatching {
-            val drawable = androidx.core.content.ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)
-                ?: androidx.core.content.ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
-            if (drawable != null) {
-                val logoRect = RectF(
-                    logoLeft.toFloat(),
-                    logoTop.toFloat(),
-                    (logoLeft + logoSize).toFloat(),
-                    (logoTop + logoSize).toFloat()
-                )
-                val clipPath = android.graphics.Path().apply {
-                    addOval(logoRect, android.graphics.Path.Direction.CW)
+        if (options.showLogo) {
+            val logoSize = 54
+            val logoTop = (h - 190f).toInt()
+            val logoLeft = (cx - logoSize / 2f).toInt()
+            runCatching {
+                val drawable = androidx.core.content.ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)
+                    ?: androidx.core.content.ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
+                if (drawable != null) {
+                    val logoRect = RectF(
+                        logoLeft.toFloat(),
+                        logoTop.toFloat(),
+                        (logoLeft + logoSize).toFloat(),
+                        (logoTop + logoSize).toFloat()
+                    )
+                    val clipPath = Path().apply {
+                        addOval(logoRect, Path.Direction.CW)
+                    }
+                    canvas.save()
+                    canvas.clipPath(clipPath)
+                    drawable.setBounds(logoLeft, logoTop, logoLeft + logoSize, logoTop + logoSize)
+                    drawable.draw(canvas)
+                    canvas.restore()
+                    canvas.drawOval(
+                        logoRect,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            this.style = Paint.Style.STROKE
+                            strokeWidth = 1.8f
+                            color = ruleColor
+                        }
+                    )
                 }
-                canvas.save()
-                canvas.clipPath(clipPath)
-                drawable.setBounds(logoLeft, logoTop, logoLeft + logoSize, logoTop + logoSize)
-                drawable.draw(canvas)
-                canvas.restore()
-                canvas.drawOval(
-                    logoRect,
+            }
+            canvas.drawText(
+                footerBrand,
+                cx, h - 98f,
+                TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = plexMedium
+                    textSize = 24f
+                    color = ThemeArtworkRenderer.withAlpha(secondaryColor, 195)
+                    letterSpacing = 0.14f
+                    textAlign = Paint.Align.CENTER
+                }
+            )
+        }
+
+        return bitmap
+    }
+
+    private fun darkenForLightCanvas(colorInt: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(colorInt, hsv)
+        hsv[2] = (hsv[2] * 0.68f).coerceAtMost(0.58f)
+        hsv[1] = (hsv[1] * 1.15f).coerceAtMost(0.85f)
+        return Color.HSVToColor(hsv)
+    }
+
+    private fun drawCenterCroppedBlurred(canvas: Canvas, src: Bitmap, dstW: Int, dstH: Int, blurAmount: Float) {
+        val srcRatio = src.width.toFloat() / src.height.toFloat().coerceAtLeast(1f)
+        val dstRatio = dstW.toFloat() / dstH.toFloat()
+        val cropRect = if (srcRatio > dstRatio) {
+            val newW = (src.height * dstRatio).toInt().coerceAtMost(src.width)
+            val left = (src.width - newW) / 2
+            Rect(left, 0, left + newW, src.height)
+        } else {
+            val newH = (src.width / dstRatio).toInt().coerceAtMost(src.height)
+            val top = (src.height - newH) / 2
+            Rect(0, top, src.width, top + newH)
+        }
+        val dstRect = RectF(0f, 0f, dstW.toFloat(), dstH.toFloat())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        if (blurAmount <= 0.03f) {
+            canvas.drawBitmap(src, cropRect, dstRect, paint)
+            return
+        }
+
+        // Fast, silky 2-pass bilinear downscale/upscale bokeh blur (zero RenderScript dependency)
+        val scaleDown = (1f - blurAmount.coerceIn(0f, 1f) * 0.91f).coerceIn(0.05f, 0.35f)
+        val smallW = (dstW * scaleDown).toInt().coerceIn(28, 260)
+        val smallH = (dstH * scaleDown).toInt().coerceIn(28, 360)
+        val pass1 = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
+        Canvas(pass1).drawBitmap(src, cropRect, RectF(0f, 0f, smallW.toFloat(), smallH.toFloat()), paint)
+
+        val midW = (smallW * 0.65f).toInt().coerceAtLeast(20)
+        val midH = (smallH * 0.65f).toInt().coerceAtLeast(20)
+        val pass2 = Bitmap.createBitmap(midW, midH, Bitmap.Config.ARGB_8888)
+        Canvas(pass2).drawBitmap(pass1, null, RectF(0f, 0f, midW.toFloat(), midH.toFloat()), paint)
+        pass1.recycle()
+
+        canvas.drawBitmap(pass2, null, dstRect, paint)
+        pass2.recycle()
+    }
+
+    private fun drawBackdropScrim(canvas: Canvas, w: Int, h: Int, dimAmount: Float) {
+        val d = dimAmount.coerceIn(0.10f, 0.85f)
+        val edgeAlpha = ((d + 0.14f).coerceAtMost(0.92f) * 255).toInt()
+        val midAlpha = (d * 255).toInt()
+        val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                intArrayOf(
+                    Color.argb(edgeAlpha, 7, 10, 18),
+                    Color.argb(midAlpha, 7, 10, 18),
+                    Color.argb(edgeAlpha, 7, 10, 18)
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
+    }
+
+    private fun loadCustomPhotoBitmap(context: Context, uriString: String, reqW: Int, reqH: Int): Bitmap? {
+        return runCatching {
+            val uri = Uri.parse(uriString)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var inSample = 1
+            while (bounds.outWidth / inSample > reqW * 2 || bounds.outHeight / inSample > reqH * 2) {
+                inSample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = inSample }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        }.getOrNull()
+    }
+
+    private fun drawShareFrame(
+        canvas: Canvas,
+        context: Context,
+        w: Int,
+        h: Int,
+        frameStyle: ShareCardFrameStyle,
+        isDarkCanvas: Boolean,
+        accentColor: Int,
+        ruleColor: Int,
+        bgMode: ShareCardBackgroundMode
+    ) {
+        when (frameStyle) {
+            ShareCardFrameStyle.BORDERLESS -> Unit
+            ShareCardFrameStyle.HAIRLINE -> {
+                canvas.drawRoundRect(
+                    RectF(54f, 54f, w - 54f, h - 54f),
+                    36f, 36f,
                     Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         this.style = Paint.Style.STROKE
-                        strokeWidth = 1.8f
-                        color = style.ruleColor
+                        strokeWidth = 2.2f
+                        color = ruleColor
                     }
                 )
             }
-        }
-        canvas.drawText(
-            footerBrand,
-            cx, h - 98f,
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = medium
-                textSize = 24f
-                color = ThemeArtworkRenderer.withAlpha(style.secondaryColor, 185)
-                letterSpacing = 0.14f
-                textAlign = Paint.Align.CENTER
-            }
-        )
+            ShareCardFrameStyle.DOUBLE_ARCH -> {
+                val outerStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = 2.2f
+                    color = ThemeArtworkRenderer.withAlpha(accentColor, 115)
+                }
+                val innerStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = 1.6f
+                    color = ThemeArtworkRenderer.withAlpha(accentColor, 72)
+                }
+                // Outer quiet hairline
+                canvas.drawRoundRect(RectF(44f, 44f, w - 44f, h - 44f), 32f, 32f, innerStroke)
 
-        return bitmap
+                // Inner architectural Islamic arch
+                val left = 64f
+                val right = w - 64f
+                val bottom = h - 64f
+                val topApex = 68f
+                val archShoulderY = 210f
+                val archPath = Path().apply {
+                    moveTo(left, bottom - 28f)
+                    lineTo(left, archShoulderY)
+                    quadTo(left, topApex + 24f, w / 2f, topApex)
+                    quadTo(right, topApex + 24f, right, archShoulderY)
+                    lineTo(right, bottom - 28f)
+                    quadTo(right, bottom, right - 28f, bottom)
+                    lineTo(left + 28f, bottom)
+                    quadTo(left, bottom, left, bottom - 28f)
+                    close()
+                }
+                canvas.drawPath(archPath, outerStroke)
+
+                // Delicate diamond finial at the arch apex
+                val d = 9f
+                val finial = Path().apply {
+                    moveTo(w / 2f, topApex - d)
+                    lineTo(w / 2f + d, topApex)
+                    lineTo(w / 2f, topApex + d)
+                    lineTo(w / 2f - d, topApex)
+                    close()
+                }
+                canvas.drawPath(finial, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.FILL
+                    color = ThemeArtworkRenderer.withAlpha(accentColor, 195)
+                })
+            }
+            ShareCardFrameStyle.ARTISTIC_GOLD -> {
+                val frameRes = if (isDarkCanvas) R.drawable.art_share_frame_dark else R.drawable.art_share_frame_light
+                val frameBmp = ThemeArtworkRenderer.loadCachedBitmap(context, frameRes)
+                if (frameBmp != null) {
+                    val frameAlpha = when {
+                        bgMode == ShareCardBackgroundMode.SCENIC || bgMode == ShareCardBackgroundMode.CUSTOM_PHOTO -> 95
+                        bgMode == ShareCardBackgroundMode.GRADIENT -> 115
+                        !isDarkCanvas -> 195
+                        else -> 235
+                    }
+                    canvas.drawBitmap(
+                        frameBmp,
+                        null,
+                        RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = frameAlpha }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildAlignedLayout(
+        text: String,
+        maxWidth: Float,
+        paint: TextPaint,
+        alignment: Layout.Alignment,
+        lineSpacingMult: Float,
+        maxLines: Int
+    ): StaticLayout {
+        return StaticLayout.Builder
+            .obtain(text, 0, text.length, paint, maxWidth.toInt().coerceAtLeast(100))
+            .setAlignment(alignment)
+            .setLineSpacing(0f, lineSpacingMult)
+            .setIncludePad(false)
+            .setMaxLines(maxLines)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .build()
+    }
+
+    fun buildShareCopyText(request: ShareCardPreviewRequest, options: ShareCardOptions): String {
+        return buildString {
+            if (options.showEyebrow && request.eyebrow.isNotBlank()) {
+                append(request.eyebrow).append("\n\n")
+            }
+            append(request.bodyText)
+            if (options.showReference && request.reference.isNotBlank()) {
+                append("\n\n— ").append(request.reference)
+            }
+            if (options.showFootnote && !request.footnote.isNullOrBlank()) {
+                append("\n\n").append(request.footnote.trim())
+            }
+            if (options.showLogo && request.footerBrand.isNotBlank()) {
+                append("\n\n").append(request.footerBrand)
+            }
+        }
     }
 
     fun exportEditorialCardNow(
         context: Context,
         request: ShareCardPreviewRequest,
-        style: ShareCardStyle,
-        aspect: ShareCardAspect,
-        showFootnote: Boolean,
-        artisticFrame: Boolean = false
+        options: ShareCardOptions
     ) {
         shareBitmapAsync(context, request.fileName, request.chooserTitle) { ctx ->
             renderMinimalEditorialCard(
                 context = ctx,
-                style = style,
-                aspect = aspect,
+                options = options,
                 eyebrow = request.eyebrow,
                 bodyText = request.bodyText,
                 reference = request.reference,
-                footnote = if (showFootnote) request.footnote else null,
+                footnote = request.footnote,
                 footerBrand = request.footerBrand,
                 bodyFontSize = request.bodyFontSize,
-                artisticFrame = artisticFrame
+                isArabic = request.isArabic
             )
+        }
+    }
+
+    fun saveEditorialCardToGallery(
+        context: Context,
+        request: ShareCardPreviewRequest,
+        options: ShareCardOptions,
+        onResult: (Boolean) -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        exportScope.launch {
+            val saved = runCatching {
+                val bitmap = renderMinimalEditorialCard(
+                    context = appCtx,
+                    options = options,
+                    eyebrow = request.eyebrow,
+                    bodyText = request.bodyText,
+                    reference = request.reference,
+                    footnote = request.footnote,
+                    footerBrand = request.footerBrand,
+                    bodyFontSize = request.bodyFontSize,
+                    isArabic = request.isArabic
+                )
+                val stamp = System.currentTimeMillis()
+                val baseName = request.fileName.removeSuffix(".png")
+                val displayName = "${baseName}_$stamp.png"
+                val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Miad")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val resolver = appCtx.contentResolver
+                    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        }
+                        values.clear()
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                        true
+                    } else false
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Miad").apply { mkdirs() }
+                    val file = File(dir, displayName)
+                    FileOutputStream(file).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    true
+                }
+                bitmap.recycle()
+                ok
+            }.getOrDefault(false)
+            withContext(Dispatchers.Main) {
+                onResult(saved)
+            }
         }
     }
 
