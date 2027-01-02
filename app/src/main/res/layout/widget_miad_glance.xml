@@ -11,114 +11,48 @@
         android:scaleType="fitXY"
         android:contentDescription="@string/glance_widget_name" />
 
-    <!-- COMPACT 4x1 overlay: Left 36% = Weather chip (top) + Prayer Check-in pill (bottom); Right 64% = Prayer Hero -->
+    <!-- Clean 3-band interactive tap zones: Top opens app, Mid-left checks in prayer (✓), Bottom shuffles Dhikr -->
     <LinearLayout
-        android:id="@+id/glance_overlay_4x1"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layoutDirection="ltr"
-        android:orientation="horizontal"
-        android:weightSum="1">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="0.36"
-            android:orientation="vertical"
-            android:weightSum="1">
-
-            <FrameLayout
-                android:id="@+id/glance_weather_4x1"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="0.42"
-                android:contentDescription="@string/weather_widget_name" />
-
-            <FrameLayout
-                android:id="@+id/glance_checkin_4x1"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="0.58"
-                android:contentDescription="@string/glance_widget_name" />
-        </LinearLayout>
+        android:orientation="vertical">
 
         <FrameLayout
-            android:id="@+id/glance_open_4x1"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="0.64"
-            android:contentDescription="@string/glance_widget_name" />
-    </LinearLayout>
-
-    <!-- SQUARE 2x2 overlay: Top 66% opens Prayer, Bottom 34% checks in prayer -->
-    <LinearLayout
-        android:id="@+id/glance_overlay_2x2"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:visibility="gone"
-        android:weightSum="1">
-
-        <FrameLayout
-            android:id="@+id/glance_open_2x2"
+            android:id="@+id/glance_top_open_zone"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="0.66"
-            android:contentDescription="@string/glance_widget_name" />
-
-        <FrameLayout
-            android:id="@+id/glance_checkin_2x2"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="0.34"
-            android:contentDescription="@string/glance_widget_name" />
-    </LinearLayout>
-
-    <!-- EXPANDED 4x2 overlay: Top opens Prayer/Weather, Mid-Left checks in prayer, Bottom opens Countdown -->
-    <LinearLayout
-        android:id="@+id/glance_overlay_4x2"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:visibility="gone"
-        android:weightSum="1">
-
-        <FrameLayout
-            android:id="@+id/glance_open_top_4x2"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="0.28"
+            android:layout_height="44dp"
             android:contentDescription="@string/glance_widget_name" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.48"
+            android:layout_weight="1"
             android:layoutDirection="ltr"
             android:orientation="horizontal"
             android:weightSum="1">
 
             <FrameLayout
-                android:id="@+id/glance_checkin_4x2"
+                android:id="@+id/glance_prayer_checkin_zone"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.34"
+                android:layout_weight="0.30"
                 android:contentDescription="@string/glance_widget_name" />
 
             <FrameLayout
-                android:id="@+id/glance_open_mid_4x2"
+                android:id="@+id/glance_mid_open_zone"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.66"
+                android:layout_weight="0.70"
                 android:contentDescription="@string/glance_widget_name" />
+
         </LinearLayout>
 
         <FrameLayout
-            android:id="@+id/glance_open_bottom_4x2"
+            android:id="@+id/glance_dhikr_tap_zone"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="0.24"
-            android:contentDescription="@string/widget_name" />
+            android:layout_height="34dp"
+            android:contentDescription="@string/shuffle_dhikr" />
+
     </LinearLayout>
 
 </FrameLayout>

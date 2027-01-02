@@ -1045,9 +1045,6 @@ private fun StudioScreen(
             var hadithDaily by remember { mutableStateOf(hadithRepo.isDailyNotificationEnabled()) }
             val ramadanRepo = remember { app.miad.countdown.data.RamadanRepository.getInstance(context) }
             var previewRamadan by remember { mutableStateOf(ramadanRepo.isPreviewEnabled()) }
-            var widgetArtBackdrop by remember {
-                mutableStateOf(app.miad.countdown.widget.WidgetEditorialCanvas.isArtBackdropEnabled(context))
-            }
             var shareStyle by remember { mutableStateOf(app.miad.countdown.widget.PosterCardExporter.readShareStyle(context)) }
 
             MiadStudioDialog(
@@ -1124,17 +1121,6 @@ private fun StudioScreen(
                                 subtitle = if (isArabic) "خلفية فنية ذكية تتغير حسب القسم والوقت" else "Smart painterly atmosphere per tab & time",
                                 checked = config.perCategoryWorlds,
                                 onCheckedChange = { onConfigChange(config.copy(perCategoryWorlds = it)) }
-                            )
-
-                            MiadStudioToggleRow(
-                                title = if (isArabic) "خلفيات فنية مميزة للويدجت" else "Artistic Widget Backdrops",
-                                subtitle = if (isArabic) "الإيقاف = زجاج داكن نقي متناسق على الشاشة الرئيسية" else "Off = Pure obsidian frosted glass across widgets",
-                                checked = widgetArtBackdrop,
-                                onCheckedChange = { enabled ->
-                                    widgetArtBackdrop = enabled
-                                    app.miad.countdown.widget.WidgetEditorialCanvas.setArtBackdropEnabled(context, enabled)
-                                    app.miad.countdown.widget.WidgetEditorialCanvas.refreshAllWidgets(context)
-                                }
                             )
 
                             MiadStudioToggleRow(

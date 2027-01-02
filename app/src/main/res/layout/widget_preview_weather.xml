@@ -2,60 +2,37 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0E121A"
-    android:padding="14dp">
+    android:background="#101B36"
+    android:padding="16dp">
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:alpha="0.45"
+        android:src="@drawable/art_ocean_night"
+        android:contentDescription="@string/weather_widget_name" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:gravity="center">
+        android:gravity="center_vertical">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="الزقازيق"
-            android:textColor="#F5F2EA"
-            android:textStyle="bold"
+            android:text="الزقازيق · غائم جزئياً"
+            android:textColor="#B8C7E8"
             android:textSize="12sp" />
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <ImageView
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:src="@drawable/ic_weather_partly"
-                android:contentDescription="@string/weather_widget_name" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="١٩°"
-                android:textColor="#F5F2EA"
-                android:textStyle="bold"
-                android:textSize="28sp" />
-        </LinearLayout>
-
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="غائم جزئياً"
-            android:textColor="#60A5FA"
-            android:textSize="11sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="ع ٢١° · ص ١٠°"
-            android:textColor="#A4ACB9"
-            android:textSize="10sp" />
+            android:text="١٩°  ·  ع ٢١° · ص ١٠°"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:textSize="24sp"
+            android:layout_marginTop="4dp" />
     </LinearLayout>
 </FrameLayout>

@@ -7,13 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.RemoteViews
 import app.miad.countdown.MainActivity
 import app.miad.countdown.R
 import app.miad.countdown.data.HadithRepository
 import app.miad.countdown.data.MiadPreferences
-import app.miad.countdown.widget.WidgetEditorialCanvas.WidgetFormFactor
 
 class MiadHadithWidgetProvider : AppWidgetProvider() {
 
@@ -64,58 +62,56 @@ class MiadHadithWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val spec = WidgetEditorialCanvas.resolveCanvasSpec(
-                context = context,
-                options = options,
-                defaultWidthDp = 300,
-                defaultHeightDp = 148
-            )
+            val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 290).coerceAtLeast(220)
+            val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130).coerceAtLeast(100)
+
+            val density = context.resources.displayMetrics.density
+            val maxDim = 960f
+            var widthPx = minWidthDp * density
+            var heightPx = minHeightDp * density
+            val scale = minOf(1f, maxDim / maxOf(widthPx, heightPx))
+            widthPx *= scale
+            heightPx *= scale
 
             val config = MiadPreferences.getInstance(context).readConfig()
             val hadith = HadithRepository.getInstance(context).dailyHadith()
             val bitmap = HadithWidgetRenderer.render(
                 context = context,
                 config = config,
-                widthPx = spec.widthPx,
-                heightPx = spec.heightPx,
-                density = spec.density,
-                formFactor = spec.formFactor
+                widthPx = widthPx.toInt(),
+                heightPx = heightPx.toInt(),
+                density = density * scale
             )
 
             val views = RemoteViews(context.packageName, R.layout.widget_miad_hadith)
             views.setImageViewBitmap(R.id.hadith_widget_canvas, bitmap)
 
-            val isCompact4x1 = spec.formFactor == WidgetFormFactor.COMPACT_4X1
-            views.setViewVisibility(R.id.hadith_overlay_4x1, if (isCompact4x1) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.hadith_overlay_tall, if (!isCompact4x1) View.VISIBLE else View.GONE)
-
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_START_DESTINATION, MainActivity.DEST_HADITH)
+                if (hadith != null) {
+                    putExtra(MainActivity.EXTRA_OPEN_HADITH_ID, hadith.id)
+                }
+            }
             val openPi = PendingIntent.getActivity(
                 context,
                 8900 + appWidgetId,
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    putExtra(MainActivity.EXTRA_START_DESTINATION, MainActivity.DEST_HADITH)
-                    if (hadith != null) {
-                        putExtra(MainActivity.EXTRA_OPEN_HADITH_ID, hadith.id)
-                    }
-                },
+                openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            views.setOnClickPendingIntent(R.id.hadith_open_zone_top, openPi)
+            views.setOnClickPendingIntent(R.id.hadith_open_zone_body, openPi)
+
+            val shuffleIntent = Intent(context, MiadHadithWidgetProvider::class.java).apply {
+                action = ACTION_HADITH_SHUFFLE
+            }
             val shufflePi = PendingIntent.getBroadcast(
                 context,
                 8950 + appWidgetId,
-                Intent(context, MiadHadithWidgetProvider::class.java).apply {
-                    action = ACTION_HADITH_SHUFFLE
-                },
+                shuffleIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-
-            views.setOnClickPendingIntent(R.id.hadith_shuffle_4x1, shufflePi)
-            views.setOnClickPendingIntent(R.id.hadith_open_4x1, openPi)
-
             views.setOnClickPendingIntent(R.id.hadith_shuffle_zone_left, shufflePi)
-            views.setOnClickPendingIntent(R.id.hadith_open_zone_top, openPi)
-            views.setOnClickPendingIntent(R.id.hadith_open_zone_body, openPi)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

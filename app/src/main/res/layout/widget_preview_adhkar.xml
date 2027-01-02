@@ -2,80 +2,45 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0E121A"
-    android:paddingHorizontal="14dp"
-    android:paddingVertical="10dp">
+    android:background="#131624"
+    android:padding="16dp">
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:alpha="0.42"
+        android:src="@drawable/art_zen_night"
+        android:contentDescription="@string/adhkar_widget_name" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layoutDirection="ltr"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:gravity="center_vertical">
 
-        <!-- Left compact gold Tasbih counter & next cue -->
-        <LinearLayout
-            android:layout_width="0dp"
+        <TextView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="0.36"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:text="أذكار ومسبحة ميعاد"
+            android:textColor="#FBBF24"
+            android:textSize="11sp" />
 
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="#191F2E"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="5dp"
-                android:orientation="vertical"
-                android:gravity="center">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="١٢"
-                    android:textColor="#F5F2EA"
-                    android:textStyle="bold"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="/ ٣٣"
-                    android:textColor="#D6B46C"
-                    android:textSize="9sp" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="#191F2E"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="6dp"
-                android:text="↻"
-                android:textColor="#818CF8"
-                android:textStyle="bold"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- Right crisp Dhikr text -->
-        <LinearLayout
-            android:layout_width="0dp"
+        <TextView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="0.64"
-            android:orientation="vertical"
-            android:gravity="end">
+            android:text="لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:textSize="14sp"
+            android:layout_marginTop="6dp" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="end"
-                android:maxLines="2"
-                android:text="سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ"
-                android:textColor="#F5F2EA"
-                android:textStyle="bold"
-                android:textSize="13sp" />
-        </LinearLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="المسبحة: ١٢ / ٣٣  ·  دعاء نبي الله يونس"
+            android:textColor="#CBD5E1"
+            android:textSize="11sp"
+            android:layout_marginTop="8dp" />
     </LinearLayout>
 </FrameLayout>

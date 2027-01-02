@@ -50,7 +50,6 @@ object MiadBackupManager {
         "miad_daily_intention_prefs",
         "miad_daily_ritual_prefs",
         "miad_dua_vault_prefs",
-        "miad_widget_prefs",
         "miad_companion_alerts_prefs",
         "miad_streaks_stats_prefs",
         "miad_ramadan_prefs"

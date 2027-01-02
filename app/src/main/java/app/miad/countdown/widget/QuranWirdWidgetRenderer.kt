@@ -3,588 +3,307 @@ package app.miad.countdown.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.text.TextPaint
+import android.text.TextUtils
+import androidx.core.content.res.ResourcesCompat
 import app.miad.countdown.R
 import app.miad.countdown.data.CountdownCalculator
-import app.miad.countdown.data.HabitTrack
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.QuranRepository
-import app.miad.countdown.data.StreakStatsRepository
-import app.miad.countdown.widget.WidgetEditorialCanvas.WidgetFormFactor
-import kotlin.math.min
 
 object QuranWirdWidgetRenderer {
+
+    @Volatile private var cachedBold: Typeface? = null
+    @Volatile private var cachedSemibold: Typeface? = null
+    @Volatile private var cachedRegular: Typeface? = null
+
+    private fun getFonts(context: Context): Triple<Typeface, Typeface, Typeface> {
+        val b = cachedBold ?: (ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_bold) ?: Typeface.DEFAULT_BOLD).also { cachedBold = it }
+        val sb = cachedSemibold ?: (ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_semibold) ?: b).also { cachedSemibold = it }
+        val r = cachedRegular ?: (ResourcesCompat.getFont(context, R.font.ibm_plex_sans_arabic_regular) ?: Typeface.DEFAULT).also { cachedRegular = it }
+        return Triple(b, sb, r)
+    }
 
     fun render(
         context: Context,
         config: MiadConfig,
         widthPx: Int,
         heightPx: Int,
-        density: Float,
-        formFactor: WidgetFormFactor = WidgetEditorialCanvas.inferFormFactorFromPx(widthPx, heightPx, density)
+        density: Float
     ): Bitmap {
-        val w = widthPx.coerceAtLeast(220)
-        val h = heightPx.coerceAtLeast(112)
-        val d = density.coerceIn(1.4f, 3.2f)
+        val w = widthPx.coerceAtLeast(240)
+        val h = heightPx.coerceAtLeast(110)
+        val d = density.coerceAtLeast(1.25f)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
 
-        val accent = config.customAccentArgb ?: WidgetEditorialCanvas.ACCENT_QURAN_EMERALD
-        val goldAccent = WidgetEditorialCanvas.ACCENT_GLANCE_GOLD
-        val cornerRadius = WidgetEditorialCanvas.resolveCornerRadius(config.cornerRadiusDp, w, h, d)
-        val useArt = WidgetEditorialCanvas.isArtBackdropEnabled(context)
+        val palette = config.theme.resolvePalette(context)
+        val accent = config.customAccentArgb ?: palette.defaultAccent
+        val radius = config.cornerRadiusDp.coerceIn(12f, 30f) * d
+        val clipPath = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
 
-        WidgetEditorialCanvas.drawEditorialGlassSurface(
-            canvas = canvas,
-            width = w,
-            height = h,
-            cornerRadius = cornerRadius,
-            accentColor = accent,
-            opacityFraction = config.glassOpacity,
-            artDrawableRes = if (useArt) R.drawable.art_quran_hub else null,
-            useArtBackdrop = useArt,
-            context = context,
-            density = d
-        )
+        val dayPhase = ThemeArtworkRenderer.currentDayPhase(context = context)
+        val topBg = ThemeArtworkRenderer.applyDaylightTint(palette.bgTop, palette.isLight, config.daylightAdaptive, dayPhase)
+        val bgAlpha = (config.glassOpacity.coerceIn(0.35f, 1.0f) * 255).toInt()
 
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        // Base surface matching Miad themes & glass opacity
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                ThemeArtworkRenderer.withAlpha(topBg, bgAlpha),
+                ThemeArtworkRenderer.withAlpha(palette.bgBottom, bgAlpha),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(rect, bgPaint)
+        ThemeArtworkRenderer.drawSurfaceFinish(canvas, rect, config.surfaceFinish, palette, accent, d)
+        val (bold, semibold, regular) = getFonts(context)
         val qRepo = QuranRepository.getInstance(context)
         val bm = qRepo.readBookmark()
         val wCfg = qRepo.readConfig()
         val pagesToday = qRepo.readPagesReadToday()
         val doneToday = qRepo.isWirdCompletedToday()
-        val pct = qRepo.khatmaProgress().coerceIn(0f, 1f)
-        val estDays = qRepo.estimatedDaysRemaining()
-        val quranStreak = StreakStatsRepository.getInstance(context)
-            .computeSnapshot(HabitTrack.QURAN).currentStreak
-
-        when (formFactor) {
-            WidgetFormFactor.COMPACT_4X1 -> drawCompact4x1(
-                context = context,
-                canvas = canvas,
-                w = w.toFloat(),
-                h = h.toFloat(),
-                d = d,
-                config = config,
-                accent = accent,
-                goldAccent = goldAccent,
-                surahName = if (config.isArabic) bm.surahNameAr else bm.surahNameEn,
-                page = bm.page,
-                pagesToday = pagesToday,
-                dailyGoal = wCfg.dailyPagesGoal,
-                doneToday = doneToday,
-                pct = pct
-            )
-            WidgetFormFactor.SQUARE_2X2 -> drawSquare2x2(
-                context = context,
-                canvas = canvas,
-                w = w.toFloat(),
-                h = h.toFloat(),
-                d = d,
-                config = config,
-                accent = accent,
-                goldAccent = goldAccent,
-                surahName = if (config.isArabic) bm.surahNameAr else bm.surahNameEn,
-                page = bm.page,
-                doneToday = doneToday,
-                pct = pct,
-                streak = quranStreak
-            )
-            WidgetFormFactor.EXPANDED_4X2 -> drawExpanded4x2(
-                context = context,
-                canvas = canvas,
-                w = w.toFloat(),
-                h = h.toFloat(),
-                d = d,
-                config = config,
-                accent = accent,
-                goldAccent = goldAccent,
-                surahName = if (config.isArabic) bm.surahNameAr else bm.surahNameEn,
-                ayahNumber = bm.ayahNumber,
-                page = bm.page,
-                pagesToday = pagesToday,
-                dailyGoal = wCfg.dailyPagesGoal,
-                doneToday = doneToday,
-                pct = pct,
-                estDays = estDays,
-                streak = quranStreak
-            )
-        }
-
-        return bitmap
-    }
-
-    /**
-     * COMPACT 4×1 Ribbon:
-     * - Physical Right (60%): Amiri Bold Surah title + "ص ٢٥ / ٦٠٤" + slim gold/emerald progress bar.
-     * - Physical Left (40%): Two sleek obsidian-gold frosted pills: "+١" (0..20%) & "✓" (20..40%).
-     */
-    private fun drawCompact4x1(
-        context: Context,
-        canvas: Canvas,
-        w: Float,
-        h: Float,
-        d: Float,
-        config: MiadConfig,
-        accent: Int,
-        goldAccent: Int,
-        surahName: String,
-        page: Int,
-        pagesToday: Int,
-        dailyGoal: Int,
-        doneToday: Boolean,
-        pct: Float
-    ) {
+        val pct = qRepo.khatmaProgress()
         val isAr = config.isArabic
-        val tfAmiriBold = WidgetEditorialCanvas.amiriBold(context)
-        val tfSemiBold = WidgetEditorialCanvas.plexSemiBold(context)
-        val tfMedium = WidgetEditorialCanvas.plexMedium(context)
 
-        val padH = 12f * d
-        val pillZoneW = w * 0.40f
-        val pillGap = 6f * d
-        val pillH = (h * 0.46f).coerceIn(24f * d, 32f * d)
-        val pillTop = (h - pillH) * 0.5f
-        val eachPillW = ((pillZoneW - padH - pillGap - 4f * d) * 0.5f).coerceAtLeast(32f * d)
-
-        val plusRect = RectF(padH, pillTop, padH + eachPillW, pillTop + pillH)
-        val doneRect = RectF(plusRect.right + pillGap, pillTop, plusRect.right + pillGap + eachPillW, pillTop + pillH)
-
-        val oneStr = CountdownCalculator.applyNumeralStyle("1", config.numeralStyle)
-        val pillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfSemiBold
-            textSize = (pillH * 0.45f).coerceIn(11f * d, 13.5f * d)
-            color = WidgetEditorialCanvas.INK_PRIMARY
-        }
-
-        WidgetEditorialCanvas.drawFrostedPill(
-            canvas = canvas,
-            rect = plusRect,
-            label = "+$oneStr",
-            textPaint = pillPaint,
-            accentColor = goldAccent,
-            isCompleted = false,
-            isHighlighted = false,
-            density = d
-        )
-        WidgetEditorialCanvas.drawFrostedPill(
-            canvas = canvas,
-            rect = doneRect,
-            label = "✓",
-            textPaint = pillPaint,
-            accentColor = accent,
-            isCompleted = doneToday,
-            isHighlighted = !doneToday,
-            density = d
+        ThemeArtworkRenderer.drawLivingMotif(
+            context, canvas, rect, config, palette, accent, pct.coerceIn(0.05f, 1f), d,
+            categoryWorld = ThemeArtworkRenderer.CategoryWorld.QURAN
         )
 
-        // Right 60%: Amiri Surah Title + Page meta + Slim emerald-gold progress bar
-        val rightStart = pillZoneW + 6f * d
-        val rightEnd = w - padH
-        val rightW = (rightEnd - rightStart).coerceAtLeast(70f * d)
-
-        val pageLabel = CountdownCalculator.applyNumeralStyle(
-            if (isAr) "ص $page / 604" else "p.$page / 604",
-            config.numeralStyle
-        )
-        val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfMedium
-            textSize = (h * 0.165f).coerceIn(9f * d, 10.8f * d)
-            color = if (doneToday) WidgetEditorialCanvas.EMERALD_DONE_TEXT else WidgetEditorialCanvas.INK_SECONDARY
-            textAlign = if (isAr) Paint.Align.LEFT else Paint.Align.RIGHT
-        }
-        val titleCy = h * 0.37f
-        val metaW = WidgetEditorialCanvas.drawFittedSingleLine(
-            canvas = canvas,
-            text = pageLabel,
-            x = if (isAr) rightStart else rightEnd,
-            baselineY = WidgetEditorialCanvas.verticalCenterBaseline(titleCy, metaPaint),
-            maxWidthPx = rightW * 0.44f,
-            paint = metaPaint,
-            minTextSizePx = 8f * d
-        )
-
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfAmiriBold
-            textSize = (h * 0.31f).coerceIn(15.5f * d, 21f * d)
-            color = WidgetEditorialCanvas.INK_PRIMARY
-            textAlign = if (isAr) Paint.Align.RIGHT else Paint.Align.LEFT
-        }
-        val titleMaxW = (rightW - metaW - 8f * d).coerceAtLeast(48f * d)
-        WidgetEditorialCanvas.drawFittedSingleLine(
-            canvas = canvas,
-            text = surahName,
-            x = if (isAr) rightEnd else rightStart,
-            baselineY = WidgetEditorialCanvas.verticalCenterBaseline(titleCy, titlePaint),
-            maxWidthPx = titleMaxW,
-            paint = titlePaint,
-            minTextSizePx = 12f * d
-        )
-
-        // Slim progress bar cleanly positioned below title
-        val barH = 3.6f * d
-        val barTop = h * 0.72f
-        val barRect = RectF(rightStart, barTop, rightEnd, barTop + barH)
-        WidgetEditorialCanvas.drawProgressBar(
-            canvas = canvas,
-            rect = barRect,
-            progress = pct.coerceAtLeast(0.02f),
-            isRtl = isAr,
-            activeColor = accent,
-            secondaryActiveColor = goldAccent
-        )
-    }
-
-    /**
-     * SQUARE 2×2 Hero Tile:
-     * - Top: Eyebrow + vector streak mark.
-     * - Center: Thin gold/emerald progress ring with current page + Amiri Surah title.
-     * - Bottom: Sleek obsidian-frosted "+١" & "✓" pills.
-     */
-    private fun drawSquare2x2(
-        context: Context,
-        canvas: Canvas,
-        w: Float,
-        h: Float,
-        d: Float,
-        config: MiadConfig,
-        accent: Int,
-        goldAccent: Int,
-        surahName: String,
-        page: Int,
-        doneToday: Boolean,
-        pct: Float,
-        streak: Int
-    ) {
-        val isAr = config.isArabic
-        val tfAmiriBold = WidgetEditorialCanvas.amiriBold(context)
-        val tfBold = WidgetEditorialCanvas.plexBold(context)
-        val tfSemiBold = WidgetEditorialCanvas.plexSemiBold(context)
-        val tfMedium = WidgetEditorialCanvas.plexMedium(context)
-
-        val pad = 11f * d
-        val availW = (w - pad * 2f).coerceAtLeast(60f * d)
-
-        // Top eyebrow + optional streak vector mark
-        val topCy = pad + 7f * d
-        val eyebrowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfSemiBold
-            textSize = 9.5f * d
-            color = accent
-            textAlign = if (isAr) Paint.Align.RIGHT else Paint.Align.LEFT
-        }
-        WidgetEditorialCanvas.drawFittedSingleLine(
-            canvas = canvas,
-            text = if (isAr) "ورد القرآن" else "QURAN WIRD",
-            x = if (isAr) w - pad else pad,
-            baselineY = WidgetEditorialCanvas.verticalCenterBaseline(topCy, eyebrowPaint),
-            maxWidthPx = availW * 0.65f,
-            paint = eyebrowPaint,
-            minTextSizePx = 8f * d
-        )
-        if (streak >= 1) {
-            val sStr = CountdownCalculator.applyNumeralStyle(streak.toString(), config.numeralStyle)
-            val sPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = tfSemiBold
-                textSize = 9.5f * d
-                color = goldAccent
-                textAlign = if (isAr) Paint.Align.LEFT else Paint.Align.RIGHT
-            }
-            if (isAr) {
-                WidgetEditorialCanvas.drawStreakMark(canvas, pad + 4.5f * d, topCy, 9f * d, goldAccent)
-                canvas.drawText(sStr, pad + 11f * d, WidgetEditorialCanvas.verticalCenterBaseline(topCy, sPaint), sPaint)
-            } else {
-                WidgetEditorialCanvas.drawStreakMark(canvas, w - pad - 4.5f * d, topCy, 9f * d, goldAccent)
-                canvas.drawText(sStr, w - pad - 11f * d, WidgetEditorialCanvas.verticalCenterBaseline(topCy, sPaint), sPaint)
-            }
-        }
-
-        // Bottom pills geometry first so center ring + title fit cleanly above
-        val pillH = (h * 0.195f).coerceIn(21f * d, 26f * d)
-        val pillTop = h - pad - pillH
-        val pillGap = 6f * d
-        val midX = w * 0.5f
-        val plusRect = RectF(pad, pillTop, midX - pillGap * 0.5f, h - pad)
-        val doneRect = RectF(midX + pillGap * 0.5f, pillTop, w - pad, h - pad)
-
-        // Center thin gold/emerald progress ring + Amiri Surah title below ring
-        val contentTop = topCy + 9f * d
-        val contentBottom = pillTop - 6f * d
-        val contentH = (contentBottom - contentTop).coerceAtLeast(48f * d)
-
-        val ringR = min(availW * 0.24f, contentH * 0.30f).coerceIn(18f * d, 28f * d)
-        val ringCx = w * 0.5f
-        val ringCy = contentTop + ringR + 2f * d
-        WidgetEditorialCanvas.drawProgressRing(
-            canvas = canvas,
-            cx = ringCx,
-            cy = ringCy,
-            radius = ringR,
-            strokeWidth = 2.8f * d,
-            progress = pct.coerceAtLeast(0.03f),
-            activeColor = if (doneToday) accent else goldAccent
-        )
-
-        val pageNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfBold
-            textSize = (ringR * 0.62f).coerceIn(11f * d, 16f * d)
-            color = WidgetEditorialCanvas.INK_PRIMARY
-            textAlign = Paint.Align.CENTER
-        }
-        val pageStr = CountdownCalculator.applyNumeralStyle(page.toString(), config.numeralStyle)
-        canvas.drawText(pageStr, ringCx, WidgetEditorialCanvas.verticalCenterBaseline(ringCy - ringR * 0.10f, pageNumPaint), pageNumPaint)
-
-        val ofPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfMedium
-            textSize = (ringR * 0.32f).coerceIn(7f * d, 8.8f * d)
-            color = WidgetEditorialCanvas.INK_SECONDARY
-            textAlign = Paint.Align.CENTER
-        }
-        val totalStr = CountdownCalculator.applyNumeralStyle("/604", config.numeralStyle)
-        canvas.drawText(totalStr, ringCx, ringCy + ringR * 0.46f, ofPaint)
-
-        val titleCy = (ringCy + ringR + contentBottom) * 0.5f
-        val surahPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfAmiriBold
-            textSize = 15.5f * d
-            color = WidgetEditorialCanvas.INK_PRIMARY
-            textAlign = Paint.Align.CENTER
-        }
-        WidgetEditorialCanvas.drawFittedSingleLine(
-            canvas = canvas,
-            text = surahName,
-            x = w * 0.5f,
-            baselineY = WidgetEditorialCanvas.verticalCenterBaseline(titleCy, surahPaint),
-            maxWidthPx = availW,
-            paint = surahPaint,
-            minTextSizePx = 11.5f * d
-        )
-
-        val oneStr = CountdownCalculator.applyNumeralStyle("1", config.numeralStyle)
-        val pillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfSemiBold
-            textSize = 11f * d
-            color = WidgetEditorialCanvas.INK_PRIMARY
-        }
-        WidgetEditorialCanvas.drawFrostedPill(
-            canvas = canvas,
-            rect = plusRect,
-            label = "+$oneStr",
-            textPaint = pillPaint,
-            accentColor = goldAccent,
-            density = d
-        )
-        WidgetEditorialCanvas.drawFrostedPill(
-            canvas = canvas,
-            rect = doneRect,
-            label = "✓",
-            textPaint = pillPaint,
-            accentColor = accent,
-            isCompleted = doneToday,
-            isHighlighted = !doneToday,
-            density = d
-        )
-    }
-
-    /**
-     * EXPANDED 4×2 Editorial Wird Card:
-     * - Top: Emerald eyebrow (right) + Today's progress & crisp vector streak mark (left).
-     * - Middle: Generous Amiri Bold Surah Hero + Ayah/Page/Khatma ETA subtitle + slim emerald/gold progress bar.
-     * - Bottom: Crisp obsidian-frosted "+١ صفحة" & "تم الورد ✓" pills (zero muddy gradient!).
-     */
-    private fun drawExpanded4x2(
-        context: Context,
-        canvas: Canvas,
-        w: Float,
-        h: Float,
-        d: Float,
-        config: MiadConfig,
-        accent: Int,
-        goldAccent: Int,
-        surahName: String,
-        ayahNumber: Int,
-        page: Int,
-        pagesToday: Int,
-        dailyGoal: Int,
-        doneToday: Boolean,
-        pct: Float,
-        estDays: Int,
-        streak: Int
-    ) {
-        val isAr = config.isArabic
-        val tfAmiriBold = WidgetEditorialCanvas.amiriBold(context)
-        val tfBold = WidgetEditorialCanvas.plexBold(context)
-        val tfSemiBold = WidgetEditorialCanvas.plexSemiBold(context)
-        val tfRegular = WidgetEditorialCanvas.plexRegular(context)
-
-        val padH = 16f * d
-        val padTop = 12f * d
-        val padBottom = 10f * d
-        val availW = (w - padH * 2f).coerceAtLeast(100f * d)
+        val isCompact = h < 118f * d
+        val padH = 14f * d
+        val padTop = if (isCompact) 9f * d else 11f * d
+        val padBottom = if (isCompact) 7f * d else 9f * d
+        val availW = (w - padH * 2).coerceAtLeast(100f)
         val align = if (isAr) Paint.Align.RIGHT else Paint.Align.LEFT
         val anchorX = if (isAr) w - padH else padH
+        val oppAnchorX = if (isAr) padH else w - padH
+        val oppAlign = if (isAr) Paint.Align.LEFT else Paint.Align.RIGHT
 
-        // Top row: Eyebrow + Status & Vector Streak Mark
-        val topCy = padTop + 7f * d
-        val statusLabel = if (doneToday) {
-            if (isAr) "تم اليوم ✓" else "Done ✓"
+        val eyebrowY = padTop + 11f * d
+
+        // Completion status + today's pages + subtle 🔥 streak badge on opposite side
+        val quranStreak = app.miad.countdown.data.StreakStatsRepository.getInstance(context)
+            .computeSnapshot(app.miad.countdown.data.HabitTrack.QURAN).currentStreak
+        val streakSuffix = if (quranStreak >= 1) {
+            " · 🔥${CountdownCalculator.applyNumeralStyle(quranStreak.toString(), config.numeralStyle)}"
+        } else ""
+        val statusText = if (doneToday) {
+            (if (isAr) "تم اليوم ✓" else "Done ✓") + streakSuffix
         } else {
-            val todayStr = CountdownCalculator.applyNumeralStyle("$pagesToday/$dailyGoal", config.numeralStyle)
-            if (isAr) "$todayStr ص" else "$todayStr p"
+            val todayStr = CountdownCalculator.applyNumeralStyle("$pagesToday/${wCfg.dailyPagesGoal}", config.numeralStyle)
+            (if (isAr) "$todayStr ص" else "$todayStr p") + streakSuffix
         }
         val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfBold
-            textSize = 11f * d
-            color = if (doneToday) WidgetEditorialCanvas.EMERALD_DONE_TEXT else WidgetEditorialCanvas.INK_PRIMARY
-            textAlign = if (isAr) Paint.Align.LEFT else Paint.Align.RIGHT
+            typeface = bold
+            textSize = if (isCompact) 11f * d else 11.8f * d
+            color = if (doneToday) (if (palette.isLight) Color.parseColor("#15803D") else Color.parseColor("#4ADE80")) else palette.primaryText
+            textAlign = oppAlign
         }
-        var oppEdgeX = if (isAr) padH else w - padH
-        var oppUsedW = 0f
-        if (streak >= 1) {
-            val markSize = 10f * d
-            val sStr = CountdownCalculator.applyNumeralStyle(streak.toString(), config.numeralStyle)
-            val sPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = tfSemiBold
-                textSize = 10.5f * d
-                color = goldAccent
-                textAlign = if (isAr) Paint.Align.LEFT else Paint.Align.RIGHT
-            }
-            val sTextW = sPaint.measureText(sStr)
-            if (isAr) {
-                WidgetEditorialCanvas.drawStreakMark(canvas, oppEdgeX + markSize * 0.5f, topCy, markSize, goldAccent)
-                canvas.drawText(sStr, oppEdgeX + markSize + 3.5f * d, WidgetEditorialCanvas.verticalCenterBaseline(topCy, sPaint), sPaint)
-                oppEdgeX += markSize + 3.5f * d + sTextW + 8f * d
-                oppUsedW += markSize + 3.5f * d + sTextW + 8f * d
-            } else {
-                WidgetEditorialCanvas.drawStreakMark(canvas, oppEdgeX - markSize * 0.5f, topCy, markSize, goldAccent)
-                canvas.drawText(sStr, oppEdgeX - markSize - 3.5f * d, WidgetEditorialCanvas.verticalCenterBaseline(topCy, sPaint), sPaint)
-                oppEdgeX -= markSize + 3.5f * d + sTextW + 8f * d
-                oppUsedW += markSize + 3.5f * d + sTextW + 8f * d
-            }
-        }
-        val statusW = WidgetEditorialCanvas.drawFittedSingleLine(
-            canvas = canvas,
-            text = statusLabel,
-            x = oppEdgeX,
-            baselineY = WidgetEditorialCanvas.verticalCenterBaseline(topCy, statusPaint),
-            maxWidthPx = availW * 0.42f,
-            paint = statusPaint,
-            minTextSizePx = 9f * d
-        )
-        oppUsedW += statusW + 10f * d
+        canvas.drawText(statusText, oppAnchorX, eyebrowY, statusPaint)
 
+        // Top eyebrow label (ellipsized cleanly to avoid colliding with status text)
         val eyebrowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfSemiBold
-            textSize = 10.5f * d
+            typeface = semibold
+            textSize = if (isCompact) 10.5f * d else 11.2f * d
             color = accent
             textAlign = align
         }
-        WidgetEditorialCanvas.drawFittedSingleLine(
-            canvas = canvas,
-            text = if (isAr) "ورد القرآن اليومي" else "DAILY QURAN WIRD",
-            x = anchorX,
-            baselineY = WidgetEditorialCanvas.verticalCenterBaseline(topCy, eyebrowPaint),
-            maxWidthPx = (availW - oppUsedW).coerceAtLeast(60f * d),
-            paint = eyebrowPaint,
-            minTextSizePx = 9f * d
-        )
+        val maxEyebrowW = (availW - statusPaint.measureText(statusText) - 8f * d).coerceAtLeast(48f * d)
+        val eyebrowLabel = TextUtils.ellipsize(
+            if (isAr) "ورد القرآن اليومي" else "DAILY QURAN WIRD",
+            eyebrowPaint,
+            maxEyebrowW,
+            TextUtils.TruncateAt.END
+        ).toString()
+        canvas.drawText(eyebrowLabel, anchorX, eyebrowY, eyebrowPaint)
 
-        // Bottom frosted action pills
-        val pillH = (h * 0.21f).coerceIn(24f * d, 29f * d)
+        // Bottom interactive frosted pills (matching wird_plus_page_zone left 50% & wird_done_zone right 50%)
+        val pillH = (h * 0.19f).coerceIn(21f * d, 25f * d)
         val pillBottom = h - padBottom
         val pillTop = pillBottom - pillH
-        val pillGap = 9f * d
-        val midX = w * 0.5f
+        val pillRadius = pillH / 2f
+        val pillGap = 8f * d
+        val midX = w / 2f
 
-        // Slim emerald-gold progress bar cleanly above pills
-        val barH = 3.8f * d
-        val barY = pillTop - 9f * d - barH
+        // Sleek Khatma progress bar cleanly above the bottom action pills
+        val barH = 4f * d
+        val barY = pillTop - (if (isCompact) 6f * d else 8f * d) - barH
         val barRect = RectF(padH, barY, w - padH, barY + barH)
-        WidgetEditorialCanvas.drawProgressBar(
-            canvas = canvas,
-            rect = barRect,
-            progress = pct.coerceAtLeast(0.02f),
-            isRtl = isAr,
-            activeColor = accent,
-            secondaryActiveColor = goldAccent
-        )
 
-        // Middle band: Generous Amiri Surah Hero + Ayah/Page/Khatma ETA subtitle
-        val midTop = topCy + 10f * d
-        val midBottom = barY - 6f * d
-        val midH = (midBottom - midTop).coerceAtLeast(32f * d)
+        // Middle band between eyebrow and progress bar (guarantees zero overlap at any height)
+        val midTop = eyebrowY + 4f * d
+        val midBottom = barY - 4f * d
+        val midH = (midBottom - midTop).coerceAtLeast(24f * d)
 
+        // Main Surah title (ellipsized cleanly for narrow widths)
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfAmiriBold
-            textSize = (h * 0.165f).coerceIn(19f * d, 24f * d)
-            color = WidgetEditorialCanvas.INK_PRIMARY
+            typeface = bold
+            textSize = if (isCompact) 16f * d else 19.5f * d
+            color = palette.primaryText
             textAlign = align
         }
-        WidgetEditorialCanvas.drawFittedSingleLine(
-            canvas = canvas,
-            text = surahName,
-            x = anchorX,
-            baselineY = WidgetEditorialCanvas.verticalCenterBaseline(midTop + midH * 0.34f, titlePaint),
-            maxWidthPx = availW,
-            paint = titlePaint,
-            minTextSizePx = 14f * d
-        )
+        val surahTitle = TextUtils.ellipsize(
+            if (isAr) bm.surahNameAr else bm.surahNameEn,
+            titlePaint,
+            availW,
+            TextUtils.TruncateAt.END
+        ).toString()
+        canvas.drawText(surahTitle, anchorX, midTop + midH * 0.45f, titlePaint)
 
-        val ayStr = CountdownCalculator.applyNumeralStyle(ayahNumber.toString(), config.numeralStyle)
-        val pStr = CountdownCalculator.applyNumeralStyle(page.toString(), config.numeralStyle)
+        // Subtitle: Ayah · Page · Days to Khatma (ellipsized cleanly)
+        val ayStr = CountdownCalculator.applyNumeralStyle(bm.ayahNumber.toString(), config.numeralStyle)
+        val pStr = CountdownCalculator.applyNumeralStyle(bm.page.toString(), config.numeralStyle)
         val tStr = CountdownCalculator.applyNumeralStyle("604", config.numeralStyle)
-        val estStr = CountdownCalculator.applyNumeralStyle(estDays.toString(), config.numeralStyle)
-        val subText = if (isAr) {
-            "آية $ayStr · ص $pStr من $tStr · باقي ~$estStr يوم للختمة"
+        val estStr = CountdownCalculator.applyNumeralStyle(qRepo.estimatedDaysRemaining().toString(), config.numeralStyle)
+        val rawSubText = if (isAr) {
+            "آية $ayStr  ·  ص $pStr من $tStr  ·  باقي ~$estStr يوم للختمة"
         } else {
-            "Ayah $ayStr · p.$pStr/$tStr · ~$estStr days left"
+            "Ayah $ayStr  ·  p.$pStr/$tStr  ·  ~$estStr days left"
         }
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfRegular
-            textSize = 10.8f * d
-            color = WidgetEditorialCanvas.INK_SECONDARY
+            typeface = regular
+            textSize = if (isCompact) 10.2f * d else 11.2f * d
+            color = palette.secondaryText
             textAlign = align
         }
-        WidgetEditorialCanvas.drawFittedSingleLine(
-            canvas = canvas,
-            text = subText,
-            x = anchorX,
-            baselineY = WidgetEditorialCanvas.verticalCenterBaseline(midTop + midH * 0.80f, subPaint),
-            maxWidthPx = availW,
-            paint = subPaint,
-            minTextSizePx = 8.8f * d
+        val subText = TextUtils.ellipsize(rawSubText, subPaint, availW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(subText, anchorX, midTop + midH * 0.88f, subPaint)
+
+        // Draw Khatma progress bar
+        canvas.drawRoundRect(
+            barRect, barH / 2f, barH / 2f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 38) }
         )
-
-        // Draw bottom pills (matching wird_plus_4x2 left & wird_done_4x2 right)
-        val oneStr = CountdownCalculator.applyNumeralStyle("1", config.numeralStyle)
-        val plusRect = RectF(padH, pillTop, midX - pillGap * 0.5f, pillBottom)
-        val doneRect = RectF(midX + pillGap * 0.5f, pillTop, w - padH, pillBottom)
-
-        val pillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfSemiBold
-            textSize = 11f * d
-            color = WidgetEditorialCanvas.INK_PRIMARY
+        val fillW = (barRect.width() * pct.coerceIn(0.03f, 1f))
+        val fillRect = if (isAr) {
+            RectF(barRect.right - fillW, barY, barRect.right, barY + barH)
+        } else {
+            RectF(barRect.left, barY, barRect.left + fillW, barY + barH)
         }
-        WidgetEditorialCanvas.drawFrostedPill(
-            canvas = canvas,
-            rect = plusRect,
-            label = if (isAr) "+$oneStr صفحة" else "+${oneStr} Page",
-            textPaint = pillPaint,
-            accentColor = goldAccent,
-            isCompleted = false,
-            isHighlighted = false,
-            density = d
+        canvas.drawRoundRect(
+            fillRect, barH / 2f, barH / 2f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
         )
-        WidgetEditorialCanvas.drawFrostedPill(
-            canvas = canvas,
-            rect = doneRect,
-            label = if (isAr) "تم الورد ✓" else "Done ✓",
-            textPaint = pillPaint,
-            accentColor = accent,
-            isCompleted = doneToday,
-            isHighlighted = !doneToday,
-            density = d
+
+        // Left pill: +١ صفحة / +1p (aligned to wird_plus_page_zone)
+        val plusRect = RectF(padH, pillTop, midX - pillGap / 2f, pillBottom)
+        val frostedBgColor = if (palette.isLight) Color.argb(158, 255, 255, 255) else Color.argb(42, 255, 255, 255)
+        val frostedStrokeColor = if (palette.isLight) ThemeArtworkRenderer.withAlpha(accent, 115) else Color.argb(102, 255, 255, 255)
+
+        if (!palette.isLight) {
+            canvas.drawRoundRect(
+                plusRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(56, 8, 12, 22) }
+            )
+        }
+        canvas.drawRoundRect(
+            plusRect, pillRadius, pillRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = frostedBgColor }
         )
+        canvas.drawRoundRect(
+            plusRect, pillRadius, pillRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.9f * d
+                color = frostedStrokeColor
+            }
+        )
+        val oneStr = CountdownCalculator.applyNumeralStyle("1", config.numeralStyle)
+        val plusLabelRaw = if (isAr) "+$oneStr صفحة" else "+${oneStr}p"
+        val plusTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = semibold
+            textSize = if (isCompact) 10.2f * d else 11f * d
+            color = palette.primaryText
+            textAlign = Paint.Align.CENTER
+        }
+        val plusLabel = TextUtils.ellipsize(plusLabelRaw, plusTextPaint, (plusRect.width() - 10f * d).coerceAtLeast(24f * d), TextUtils.TruncateAt.END).toString()
+        val plusBaseY = plusRect.centerY() - (plusTextPaint.fontMetrics.ascent + plusTextPaint.fontMetrics.descent) / 2f
+        canvas.drawText(plusLabel, plusRect.centerX(), plusBaseY, plusTextPaint)
+
+        // Right pill: تم الورد ✓ / Done ✓ (aligned to wird_done_zone; gold/emerald active state when done!)
+        val doneRect = RectF(midX + pillGap / 2f, pillTop, w - padH, pillBottom)
+        if (doneToday) {
+            canvas.drawRoundRect(
+                doneRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        doneRect.left, doneRect.top, doneRect.right, doneRect.bottom,
+                        if (palette.isLight) Color.argb(56, 22, 163, 74) else Color.argb(72, 52, 211, 153),
+                        if (palette.isLight) Color.argb(52, 202, 138, 4) else Color.argb(66, 245, 206, 102),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+            canvas.drawRoundRect(
+                doneRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.05f * d
+                    color = if (palette.isLight) Color.argb(170, 21, 128, 61) else Color.argb(195, 74, 222, 128)
+                }
+            )
+        } else {
+            if (!palette.isLight) {
+                canvas.drawRoundRect(
+                    doneRect, pillRadius, pillRadius,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(56, 8, 12, 22) }
+                )
+            }
+            canvas.drawRoundRect(
+                doneRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = frostedBgColor }
+            )
+            canvas.drawRoundRect(
+                doneRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 0.9f * d
+                    color = ThemeArtworkRenderer.withAlpha(accent, if (palette.isLight) 125 else 135)
+                }
+            )
+        }
+        val doneLabelRaw = if (isAr) "تم الورد ✓" else "Done ✓"
+        val doneTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (doneToday) bold else semibold
+            textSize = if (isCompact) 10.2f * d else 11f * d
+            color = if (doneToday) {
+                if (palette.isLight) Color.parseColor("#14532D") else Color.parseColor("#6EE7B7")
+            } else {
+                palette.primaryText
+            }
+            textAlign = Paint.Align.CENTER
+        }
+        val doneLabel = TextUtils.ellipsize(doneLabelRaw, doneTextPaint, (doneRect.width() - 10f * d).coerceAtLeast(24f * d), TextUtils.TruncateAt.END).toString()
+        val doneBaseY = doneRect.centerY() - (doneTextPaint.fontMetrics.ascent + doneTextPaint.fontMetrics.descent) / 2f
+        canvas.drawText(doneLabel, doneRect.centerX(), doneBaseY, doneTextPaint)
+
+        // Unified luminous gradient hairline border
+        canvas.restore()
+        canvas.drawRoundRect(
+            RectF(0.75f * d, 0.75f * d, w - 0.75f * d, h - 0.75f * d),
+            radius, radius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.1f * d
+                shader = LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    palette.borderTop, palette.borderBottom, Shader.TileMode.CLAMP
+                )
+            }
+        )
+        return bitmap
     }
 }

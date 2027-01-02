@@ -223,20 +223,20 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• ويدجت 3.0 — زجاج داكن تحريري مدمج: أحجام متكيّفة (4×1 و 2×2 و 4×2) بخلفية زجاج داكن نقي افتراضياً (مع خيار تفعيل الخلفيات الفنية المميّزة لكل قسم من الإعدادات)، خطوط IBM Plex و Amiri الأصلية، أيقونات طقس مرسومة خصيصاً، وشريط نقاط الصلوات الخمس دون أي إيموجي عشوائي.",
+            "• استعادة تصميم الويدجت الكلاسيكي المحبوب (v39) لجميع الويدجت الستة بنفس مظهرها المألوف مع الحفاظ على جميع مزايا التحديث الأربعين.",
             "• درع الغبار والخماسين والطقس الذكي: تنبيه تلقائي للغبار وموجات الخماسين مع توقّع ساعة صفاء الجو، مقارنة حرارة اليوم بالأمس ونقطة الندى، ومخطط أمطار الساعتين القادمتين كل ١٥ دقيقة.",
-            "• عدّاد الإقامة الحي ودرع السلسلة وخطة القضاء: عدّاد إقامة حي بعد الأذان (MM:SS) على شاشة الصلاة والويدجت والإشعار الحي وكبسولة الرئيسية، حالة «معذور» الحامية لسلسلة الصلوات دون إخلال بالإحصاءات، ومُقدّر خطة قضاء الفوائت.",
+            "• عدّاد الإقامة الحي ودرع السلسلة وخطة القضاء: عدّاد إقامة حي بعد الأذان (MM:SS) على شاشة الصلاة والإشعار الحي وكبسولة الرئيسية، حالة «معذور» الحامية لسلسلة الصلوات دون إخلال بالإحصاءات، ومُقدّر خطة قضاء الفوائت.",
             "• سنن المطر والرعد والرياح وخزنة الدعاء: ظهور تلقائي لأدعية المطر والرعد والرياح المأثورة وقت حدوثها مع إبراز خزنة أدعيتك الشخصية فور نزول المطر كساعة إجابة.",
-            "• كبسولة «الآن» الذكية ونسخ احتياطي مكتمل: بطاقة سياقية هادئة أعلى الرئيسية لأهم عمل فوري الآن (إقامة الصلاة، المطر، سورة الكهف، الورد، موعد قريب) وتختفي تلقائياً عند الإنجاز، مع شمول الروتين اليومي وخزنة الدعاء وإعدادات الويدجت في النسخ الاحتياطي.",
+            "• كبسولة «الآن» الذكية ونسخ احتياطي مكتمل: بطاقة سياقية هادئة أعلى الرئيسية لأهم عمل فوري الآن (إقامة الصلاة، المطر، سورة الكهف، الورد، موعد قريب) وتختفي تلقائياً عند الإنجاز، مع شمول الروتين اليومي وخزنة الدعاء في النسخ الاحتياطي.",
             "• رفيق تدبّر القرآن في المصحف: بطاقة «مقاصد السورة» عند النقر على عنوان السورة داخل المصحف (المحور والأهداف والفضل)، وتبويب «المتشابهات» دون إنترنت داخل التفسير مع إبراز الفروق اللفظية وضوابط التفريق والانتقال المباشر للآية الشبيهة."
         )
     } else {
         listOf(
-            "• Widgets 3.0 — Compact Editorial Glass: adaptive 4×1 / 2×2 / 4×2 home widgets with Pure Obsidian Frosted Glass by default (plus an optional Artistic Backdrops toggle in Settings), crisp IBM Plex & Amiri typography, bespoke weather icons, and a 5-prayer dot strip with zero raw emojis.",
+            "• Restored Classic Widgets (v39): reverted all 6 home-screen widgets back to the classic v39.0.0 design while keeping every v40.0.0 in-app upgrade.",
             "• Dust & Khamsin Shield, Yesterday Delta & Rain Timeline: automatic Dust/PM10/AOD alert with clearing ETA, warmer/cooler vs. yesterday badge, Dew Point in Humidity metrics, and a 15-min Next-2h Rain timeline.",
-            "• Live Post-Adhan Iqama, Streak Shield & Qada Pace: emerald live Iqama countdown (MM:SS) across Prayer, Live Notification, Today Glance widget, and Home Now Capsule; Excused-Days Streak Shield preserving streaks cleanly; and a Qada Payoff Pace planner.",
+            "• Live Post-Adhan Iqama, Streak Shield & Qada Pace: emerald live Iqama countdown (MM:SS) across Prayer, Live Notification, and Home Now Capsule; Excused-Days Streak Shield preserving streaks cleanly; and a Qada Payoff Pace planner.",
             "• Weather & Blessed-Moment Sunnah Du'as: authentic Rain, Thunder & Strong Wind Sunnah du'as surfaced automatically in Adhkar, with active rainfall surfacing your Personal Du'a Vault.",
-            "• Smart \"Now\" Action Capsule & Complete Offline Backup: quiet Home action capsule for what matters right now (Iqama/Prayer, Rainfall Du'a, Friday Al-Kahf, Daily Wird, Arriving Event) that hides when caught up, plus full backup of Daily Rituals, Du'a Vault & Widget prefs.",
+            "• Smart \"Now\" Action Capsule & Complete Offline Backup: quiet Home action capsule for what matters right now (Iqama/Prayer, Rainfall Du'a, Friday Al-Kahf, Daily Wird, Arriving Event) that hides when caught up, plus full backup of Daily Rituals & Du'a Vault.",
             "• Quran Study Companion: tappable Mushaf Surah Essence card (axis, thematic outline & virtues) and an offline Mutashabihat tab inside Tafsir with word-level diff highlights and 1-tap jump to sibling verses."
         )
     }

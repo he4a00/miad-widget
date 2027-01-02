@@ -78,6 +78,7 @@ class MiadWeatherWidgetProvider : AppWidgetProvider() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // Never overwrite an accurate GPS city with an ISP IP fallback during background refreshes
                 val report = repo.fetchFullReport(city, force = force, allowIpFallback = false)
                 updateAllWidgets(appContext)
                 MiadWidgetProvider.updateAllWidgets(appContext)
@@ -111,13 +112,19 @@ class MiadWeatherWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val spec = WidgetEditorialCanvas.resolveCanvasSpec(
-                context = context,
-                options = options,
-                defaultWidthDp = 156,
-                defaultHeightDp = 156
-            )
-            val sizeMode = WeatherWidgetSizeMode.fromDp(spec.widthDp, spec.heightDp)
+            val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 290)
+                .coerceAtLeast(110)
+            val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130)
+                .coerceAtLeast(56)
+
+            val sizeMode = WeatherWidgetSizeMode.fromDp(minWidthDp, minHeightDp)
+            val density = context.resources.displayMetrics.density
+            val maxDim = 980f
+            var widthPx = minWidthDp * density
+            var heightPx = minHeightDp * density
+            val scale = minOf(1f, maxDim / maxOf(widthPx, heightPx))
+            widthPx *= scale
+            heightPx *= scale
 
             val countdownConfig = MiadPreferences.getInstance(context).readConfig()
             val repo = WeatherRepository.getInstance(context)
@@ -129,10 +136,10 @@ class MiadWeatherWidgetProvider : AppWidgetProvider() {
                 countdownConfig = countdownConfig,
                 weatherConfig = weatherConfig,
                 report = report,
-                widthPx = spec.widthPx,
-                heightPx = spec.heightPx,
+                widthPx = widthPx.toInt(),
+                heightPx = heightPx.toInt(),
                 sizeMode = sizeMode,
-                density = spec.density
+                density = density * scale
             )
 
             val views = RemoteViews(context.packageName, R.layout.widget_miad_weather)

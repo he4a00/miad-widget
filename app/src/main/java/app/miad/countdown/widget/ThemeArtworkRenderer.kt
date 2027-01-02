@@ -378,17 +378,17 @@ object ThemeArtworkRenderer {
                         drawCenterCrop(canvas, tBmp, rect, (opacityFactor * 255).toInt())
                     }
                 }
-                // Intelligent live weather & sky-phase atmospheric cross-blend (never double-layer night moon art!)
+                // Intelligent live weather & sky-phase atmospheric cross-blend
                 if (config.daylightAdaptive) {
                     val blendWeight = when (effectiveWeather?.condition) {
-                        WeatherCondition.RAIN, WeatherCondition.STORM, WeatherCondition.SNOW -> if (themeRes != null) 0.45f else 0.34f
-                        WeatherCondition.FOG, WeatherCondition.CLOUDY -> if (themeRes != null) 0.30f else 0.26f
+                        WeatherCondition.RAIN, WeatherCondition.STORM, WeatherCondition.SNOW -> if (themeRes != null) 0.48f else 0.34f
+                        WeatherCondition.FOG, WeatherCondition.CLOUDY -> if (themeRes != null) 0.32f else 0.26f
                         WeatherCondition.CLEAR, WeatherCondition.PARTLY_CLOUDY -> when (phase) {
-                            DayPhase.DAWN, DayPhase.SUNSET -> if (themeRes != null) 0.30f else 0.28f
-                            DayPhase.DAY -> if (themeRes != null) 0.24f else 0.22f
-                            DayPhase.NIGHT -> if (themeRes != null) 0f else 0.24f
+                            DayPhase.DAWN, DayPhase.SUNSET -> if (themeRes != null) 0.36f else 0.28f
+                            DayPhase.DAY -> if (themeRes != null) 0.30f else 0.22f
+                            DayPhase.NIGHT -> if (themeRes != null) 0.22f else 0.24f
                         }
-                        null -> if (phase == DayPhase.DAWN || phase == DayPhase.SUNSET) 0.24f else 0f
+                        null -> if (phase == DayPhase.DAWN || phase == DayPhase.SUNSET) 0.26f else 0f
                     }
                     if (blendWeight > 0.01f) {
                         val wBmp = loadCachedBitmap(context, weatherRes)
@@ -525,9 +525,9 @@ object ThemeArtworkRenderer {
                     // Intelligent weather overlay blend on non-weather themes during dramatic weather
                     if (!preferWeatherArtwork && themeRes != null && config.daylightAdaptive && effectiveWeather != null) {
                         val blendW = when (effectiveWeather.condition) {
-                            WeatherCondition.RAIN, WeatherCondition.STORM, WeatherCondition.SNOW -> 0.45f
-                            WeatherCondition.FOG, WeatherCondition.CLOUDY -> 0.28f
-                            WeatherCondition.CLEAR -> if (phase == DayPhase.DAWN || phase == DayPhase.SUNSET) 0.30f else 0f
+                            WeatherCondition.RAIN, WeatherCondition.STORM, WeatherCondition.SNOW -> 0.50f
+                            WeatherCondition.FOG, WeatherCondition.CLOUDY -> 0.30f
+                            WeatherCondition.CLEAR -> if (phase == DayPhase.DAWN || phase == DayPhase.SUNSET) 0.35f else 0.25f
                             else -> 0f
                         }
                         if (blendW > 0.01f) {
