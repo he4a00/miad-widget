@@ -20,7 +20,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -130,20 +132,34 @@ import app.miad.countdown.data.MushafDownloadState
 import app.miad.countdown.data.MushafFontManager
 import app.miad.countdown.data.MushafLayoutLine
 import app.miad.countdown.data.NumeralStyle
+import app.miad.countdown.data.PrayerRepository
 import app.miad.countdown.data.QuranAudioEngine
 import app.miad.countdown.data.QuranAudioState
 import app.miad.countdown.data.QuranAyah
 import app.miad.countdown.data.QuranBookmark
+import app.miad.countdown.data.QuranGlossaryRepository
 import app.miad.countdown.data.QuranReaderMode
 import app.miad.countdown.data.QuranReciter
 import app.miad.countdown.data.QuranRepository
 import app.miad.countdown.data.QuranSavedBookmark
 import app.miad.countdown.data.QuranWirdConfig
+import app.miad.countdown.data.QuranWordMeaning
 import app.miad.countdown.data.SleepTimerMode
+import app.miad.countdown.widget.MiadQuranWirdWidgetProvider
 import app.miad.countdown.widget.PosterCardExporter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.min
+
+private enum class MushafAutoScrollPace(
+    val labelAr: String,
+    val labelEn: String,
+    val secondsPerPage: Int
+) {
+    SLOW("بطيء", "Slow", 45),
+    MEDIUM("متوسط", "Medium", 30),
+    FAST("سريع", "Fast", 18)
+}
 
 private val JUZ_NAMES_AR = listOf(
     "", "الجزء الأول", "الجزء الثاني", "الجزء الثالث", "الجزء الرابع", "الجزء الخامس",
@@ -297,7 +313,77 @@ fun MushafReaderScreen(
     var wirdRibbonPage by remember { mutableIntStateOf(repo.readWirdRibbonPage()) }
     var sliderPage by remember(currentPage) { mutableFloatStateOf(currentPage.toFloat()) }
 
+    // Page 604 Khatma celebration state (Wird Mode)
+    var khatmaBannerDismissed by remember { mutableStateOf(false) }
+    var showKhatmaCelebrateDialog by remember { mutableStateOf(false) }
+
+    // Mushaf Auto-Scroll state (pauses automatically on tap or drag)
+    var autoScrollEnabled by remember { mutableStateOf(false) }
+    var autoScrollPaused by remember { mutableStateOf(false) }
+    var autoScrollPace by remember { mutableStateOf(MushafAutoScrollPace.MEDIUM) }
+    var autoScrollProgress by remember { mutableFloatStateOf(0f) }
+
     val pal = remember(wirdConfig.readerMode) { resolveMushafPalette(wirdConfig.readerMode) }
+
+    val isUserDragging by pagerState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(isUserDragging) {
+        if (isUserDragging && autoScrollEnabled && !autoScrollPaused) {
+            autoScrollPaused = true
+        }
+    }
+
+    LaunchedEffect(currentPage, autoScrollPace) {
+        autoScrollProgress = 0f
+        if (currentPage < QuranRepository.TOTAL_PAGES) {
+            khatmaBannerDismissed = false
+        }
+    }
+
+    // Live Auto-Scroll page turner
+    LaunchedEffect(
+        autoScrollEnabled,
+        autoScrollPaused,
+        autoScrollPace,
+        currentPage,
+        audioState.isActive,
+        showControls,
+        showReaderStudio,
+        tafsirAyah,
+        selectedAyah,
+        showBookmarksSheet,
+        showJumpIndex,
+        showReciterDialog,
+        showHifzLoopDialog,
+        showKhatmaCelebrateDialog
+    ) {
+        val blockedByOverlay = showControls || showReaderStudio || tafsirAyah != null ||
+            selectedAyah != null || showBookmarksSheet || showJumpIndex ||
+            showReciterDialog || showHifzLoopDialog || showKhatmaCelebrateDialog ||
+            audioState.isActive
+        if (!autoScrollEnabled || autoScrollPaused || blockedByOverlay) {
+            return@LaunchedEffect
+        }
+        if (currentPage >= QuranRepository.TOTAL_PAGES) {
+            autoScrollEnabled = false
+            autoScrollPaused = false
+            autoScrollProgress = 0f
+            return@LaunchedEffect
+        }
+        val totalMs = autoScrollPace.secondsPerPage * 1000L
+        val stepMs = 100L
+        var elapsed = (autoScrollProgress * totalMs).toLong().coerceIn(0L, totalMs)
+        while (elapsed < totalMs) {
+            delay(stepMs)
+            elapsed += stepMs
+            autoScrollProgress = (elapsed.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+        }
+        autoScrollProgress = 0f
+        if (currentPage < QuranRepository.TOTAL_PAGES) {
+            pagerState.animateScrollToPage(currentPage.coerceAtMost(QuranRepository.TOTAL_PAGES - 1))
+        } else {
+            autoScrollEnabled = false
+        }
+    }
 
     // Auto-turn Mushaf page seamlessly as recitation advances across pages!
     LaunchedEffect(audioState.pageNumber, audioState.isActive) {
@@ -322,7 +408,9 @@ fun MushafReaderScreen(
 
     BackHandler {
         when {
+            showKhatmaCelebrateDialog -> showKhatmaCelebrateDialog = false
             tafsirAyah != null -> tafsirAyah = null
+            showReaderStudio -> showReaderStudio = false
             showHifzLoopDialog -> showHifzLoopDialog = false
             showReciterDialog -> showReciterDialog = false
             showBookmarksSheet -> showBookmarksSheet = false
@@ -376,6 +464,9 @@ fun MushafReaderScreen(
                     isArabic = isArabic,
                     onTapAyah = { sNum, aNum ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (autoScrollEnabled && !autoScrollPaused) {
+                            autoScrollPaused = true
+                        }
                         if (hifzHideMode) {
                             val key = sNum to aNum
                             revealedAyahs = if (key in revealedAyahs) revealedAyahs - key else revealedAyahs + key
@@ -386,6 +477,9 @@ fun MushafReaderScreen(
                         }
                     },
                     onTapEmpty = {
+                        if (autoScrollEnabled && !autoScrollPaused) {
+                            autoScrollPaused = true
+                        }
                         if (selectedAyah != null) {
                             selectedAyah = null
                         } else {
@@ -406,6 +500,55 @@ fun MushafReaderScreen(
                             scope.launch { pagerState.animateScrollToPage(pageIdx + 1) }
                         }
                     }
+                )
+            }
+        }
+
+        // Gentle Page 604 Khatma Celebration Banner in Wird Mode
+        AnimatedVisibility(
+            visible = currentPage == QuranRepository.TOTAL_PAGES && isWirdMode && !khatmaBannerDismissed && !showControls && !hifzHideMode,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 8.dp, start = 14.dp, end = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .shadow(10.dp, RoundedCornerShape(100.dp))
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(pal.chromeBg)
+                    .border(1.dp, pal.gold.copy(alpha = 0.65f), RoundedCornerShape(100.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showKhatmaCelebrateDialog = true
+                    }
+                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (isArabic) "أتممت الختمة! 🎉" else "Khatma Complete! 🎉",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = pal.chromeText
+                )
+                Text(
+                    text = if (isArabic) "تسجيل ومشاركة الشهادة" else "Log & Share",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = pal.gold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(pal.gold.copy(alpha = 0.16f))
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                )
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "Dismiss",
+                    tint = pal.muted,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable { khatmaBannerDismissed = true }
                 )
             }
         }
@@ -935,6 +1078,76 @@ fun MushafReaderScreen(
                 }
             }
         }
+
+        // Subtle live Auto-Scroll progress indicator at bottom edge of the Mushaf when active
+        if (autoScrollEnabled) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                AnimatedVisibility(
+                    visible = autoScrollPaused && !showControls && selectedAyah == null && !audioState.isActive,
+                    enter = fadeIn() + slideInVertically { it / 2 },
+                    exit = fadeOut() + slideOutVertically { it / 2 },
+                    modifier = Modifier.padding(bottom = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .shadow(8.dp, RoundedCornerShape(100.dp))
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(pal.chromeBg)
+                            .border(1.dp, pal.gold.copy(alpha = 0.45f), RoundedCornerShape(100.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                autoScrollPaused = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.PlayArrow,
+                            contentDescription = "Resume Auto-Scroll",
+                            tint = pal.gold,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (isArabic) "التمرير التلقائي متوقف · متابعة" else "Auto-Scroll paused · Resume",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = pal.chromeText
+                        )
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Stop Auto-Scroll",
+                            tint = pal.muted,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clickable {
+                                    autoScrollEnabled = false
+                                    autoScrollPaused = false
+                                    autoScrollProgress = 0f
+                                }
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(pal.gold.copy(alpha = 0.14f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(autoScrollProgress.coerceIn(0f, 1f))
+                            .height(3.dp)
+                            .background(if (autoScrollPaused) pal.muted else pal.gold)
+                    )
+                }
+            }
+        }
     }
 
     // Offline Tafsir Al-Muyassar Dialog
@@ -1083,9 +1296,25 @@ fun MushafReaderScreen(
             audioState = audioState,
             downloadState = downloadState,
             hifzHideMode = hifzHideMode,
+            autoScrollEnabled = autoScrollEnabled,
+            autoScrollPace = autoScrollPace,
             isArabic = isArabic,
             onSelectReaderMode = { mode -> onConfigChange(wirdConfig.copy(readerMode = mode)) },
             onToggleKeepScreenOn = { enabled -> onConfigChange(wirdConfig.copy(keepScreenOn = enabled)) },
+            onToggleAutoScroll = { enabled ->
+                autoScrollEnabled = enabled
+                autoScrollPaused = false
+                autoScrollProgress = 0f
+                if (enabled) {
+                    showReaderStudio = false
+                    showControls = false
+                }
+            },
+            onSelectAutoScrollPace = { pace ->
+                autoScrollPace = pace
+                autoScrollProgress = 0f
+                if (autoScrollEnabled) autoScrollPaused = false
+            },
             onOfflineAction = {
                 when {
                     downloadState.isFullyOffline -> {
@@ -1123,6 +1352,73 @@ fun MushafReaderScreen(
             onClearHifzLoop = { QuranAudioEngine.clearHifzLoop() },
             onDismiss = { showReaderStudio = false }
         )
+    }
+
+    // Page 604 Khatma Celebration Modal (Wird Mode)
+    if (showKhatmaCelebrateDialog) {
+        val hijriOffset = remember {
+            runCatching { PrayerRepository.getInstance(context).readConfig().hijriOffsetDays }.getOrDefault(0)
+        }
+        MiadStudioDialog(
+            title = if (isArabic) "أتممت الختمة! 🎉" else "Khatma Completed! 🎉",
+            subtitle = if (isArabic) "الحمد لله الذي بنعمته تتم الصالحات" else "Alhamdulillah — Praise be to Allah",
+            isArabic = isArabic,
+            onDismiss = { showKhatmaCelebrateDialog = false },
+            footer = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiadStudioPrimaryButton(
+                        label = if (isArabic) "تسجيل الختمة ومشاركة الشهادة ✨" else "Log Khatma & Share Certificate ✨",
+                        icon = Icons.Rounded.Share,
+                        onClick = {
+                            val record = repo.recordCompletedKhatma(hijriOffsetDays = hijriOffset)
+                            MiadQuranWirdWidgetProvider.updateAllWidgets(context)
+                            showKhatmaCelebrateDialog = false
+                            khatmaBannerDismissed = true
+                            openKhatmaCertificatePreview(record, config, hijriOffset)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MiadStudioSecondaryButton(
+                            label = if (isArabic) "تسجيل وبدء من الفاتحة" else "Log & Start Page 1",
+                            onClick = {
+                                repo.recordCompletedKhatma(hijriOffsetDays = hijriOffset)
+                                repo.resetWirdToStart()
+                                onBookmarkSaved(repo.readBookmark())
+                                MiadQuranWirdWidgetProvider.updateAllWidgets(context)
+                                showKhatmaCelebrateDialog = false
+                                khatmaBannerDismissed = true
+                                scope.launch { pagerState.scrollToPage(0) }
+                                Toast.makeText(
+                                    context,
+                                    if (isArabic) "تم تسجيل الختمة وبدء ختمة جديدة ✓" else "Khatma logged & restarted at Page 1 ✓",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            modifier = Modifier.weight(1.25f)
+                        )
+                        MiadStudioSecondaryButton(
+                            label = if (isArabic) "لاحقاً" else "Later",
+                            onClick = { showKhatmaCelebrateDialog = false },
+                            modifier = Modifier.weight(0.75f)
+                        )
+                    }
+                }
+            }
+        ) {
+            Text(
+                text = if (isArabic) {
+                    "مبارك لك الوصول إلى خاتمة المصحف الشريف في وضع الورد. يمكنك توثيق ختمتك الآن في سجل الختمات ومشاركة شهادتها، أو بدء ختمة جديدة من سورة الفاتحة."
+                } else {
+                    "Congratulations on reaching the final page of the Mushaf in Wird Mode! Log this Khatma to your archive and share your certificate, or begin a fresh Khatma from Al-Fatihah."
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp),
+                color = Color(0xFFD5DCE8)
+            )
+        }
     }
 }
 
@@ -1170,9 +1466,13 @@ private fun MushafReaderStudioDialog(
     audioState: QuranAudioState,
     downloadState: MushafDownloadState,
     hifzHideMode: Boolean,
+    autoScrollEnabled: Boolean,
+    autoScrollPace: MushafAutoScrollPace,
     isArabic: Boolean,
     onSelectReaderMode: (QuranReaderMode) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
+    onToggleAutoScroll: (Boolean) -> Unit,
+    onSelectAutoScrollPace: (MushafAutoScrollPace) -> Unit,
     onOfflineAction: () -> Unit,
     onPlayCurrentPage: () -> Unit,
     onSelectReciter: (QuranReciter) -> Unit,
@@ -1207,7 +1507,7 @@ private fun MushafReaderStudioDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 210.dp, max = 340.dp)
+                .heightIn(min = 210.dp, max = 360.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1256,6 +1556,35 @@ private fun MushafReaderStudioDialog(
                         checked = wirdConfig.keepScreenOn,
                         onCheckedChange = onToggleKeepScreenOn
                     )
+
+                    MiadStudioToggleRow(
+                        title = if (isArabic) "التمرير التلقائي للصفحات" else "Auto-Scroll Pages",
+                        subtitle = if (isArabic) {
+                            "يقلب الصفحة كل ${toArabicIndicDigits(autoScrollPace.secondsPerPage)} ثانية · يتوقف باللمس أو السحب"
+                        } else {
+                            "Turns page every ${autoScrollPace.secondsPerPage}s · Pauses on tap/drag"
+                        },
+                        checked = autoScrollEnabled,
+                        onCheckedChange = onToggleAutoScroll
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MushafAutoScrollPace.entries.forEach { pace ->
+                            val paceLabel = if (isArabic) {
+                                "${pace.labelAr} · ${toArabicIndicDigits(pace.secondsPerPage)}ث"
+                            } else {
+                                "${pace.labelEn} · ${pace.secondsPerPage}s"
+                            }
+                            MiadStudioPill(
+                                label = paceLabel,
+                                selected = autoScrollPace == pace,
+                                onClick = { onSelectAutoScrollPace(pace) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
 
                     MiadStudioSectionLabel(if (isArabic) "المصحف دون إنترنت (٦٠٤ صفحة)" else "Offline 604-Page Pack")
                     MiadStudioSecondaryButton(
@@ -2798,14 +3127,21 @@ private fun MushafTafsirDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val glossaryRepo = remember { QuranGlossaryRepository.getInstance(context) }
     var noteDraft by remember(initialNote) { mutableStateOf(initialNote) }
     var showNoteBox by remember(initialNote) { mutableStateOf(initialNote.isNotBlank()) }
     var selectedEdition by remember(surahNumber, ayahNumber) { mutableStateOf(TafsirEdition.MUYASSAR) }
+    var showWordsTab by remember(surahNumber, ayahNumber) { mutableStateOf(false) }
     var displayedTafsir by remember(surahNumber, ayahNumber, tafsirText) { mutableStateOf(tafsirText) }
     var isLoadingEdition by remember { mutableStateOf(false) }
     var editionError by remember { mutableStateOf(false) }
+    var wordMeanings by remember(surahNumber, ayahNumber, ayahText) {
+        mutableStateOf(glossaryRepo.lookupOfflineInstant(ayahText))
+    }
+    var isLoadingWords by remember(surahNumber, ayahNumber) { mutableStateOf(false) }
 
-    LaunchedEffect(selectedEdition, surahNumber, ayahNumber) {
+    LaunchedEffect(selectedEdition, showWordsTab, surahNumber, ayahNumber) {
+        if (showWordsTab) return@LaunchedEffect
         editionError = false
         if (selectedEdition == TafsirEdition.MUYASSAR) {
             displayedTafsir = tafsirText
@@ -2829,6 +3165,16 @@ private fun MushafTafsirDialog(
         }
     }
 
+    LaunchedEffect(showWordsTab, surahNumber, ayahNumber) {
+        if (!showWordsTab) return@LaunchedEffect
+        isLoadingWords = true
+        val fetched = glossaryRepo.lookupWordsForAyah(surahNumber, ayahNumber, ayahText)
+        if (fetched.isNotEmpty()) {
+            wordMeanings = fetched
+        }
+        isLoadingWords = false
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -2848,11 +3194,17 @@ private fun MushafTafsirDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isArabic) selectedEdition.subtitleAr else selectedEdition.subtitleEn,
+                        text = if (showWordsTab) {
+                            if (isArabic) "غريب القرآن ومعاني الكلمات" else "Word-by-Word & Quran Glossary"
+                        } else {
+                            if (isArabic) selectedEdition.subtitleAr else selectedEdition.subtitleEn
+                        },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = palette.gold
+                        color = palette.gold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "$surahNameAr · آية ${toArabicIndicDigits(ayahNumber)}",
@@ -2884,21 +3236,25 @@ private fun MushafTafsirDialog(
                 }
             }
 
-            // Switchable Tafsir & Translation pills (Muyassar offline | Al-Sa'di AR | Sahih EN)
+            // Switchable Tafsir & Deep Study pills (Muyassar | Al-Sa'di | Sahih EN | غريب الكلمات)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 TafsirEdition.entries.forEach { ed ->
-                    val active = selectedEdition == ed
+                    val active = !showWordsTab && selectedEdition == ed
                     Box(
                         modifier = Modifier
-                            .weight(1f)
                             .clip(RoundedCornerShape(100.dp))
                             .background(if (active) palette.gold.copy(alpha = 0.22f) else palette.bg)
                             .border(1.dp, if (active) palette.gold else palette.chromeBorder, RoundedCornerShape(100.dp))
-                            .clickable { selectedEdition = ed }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .clickable {
+                                showWordsTab = false
+                                selectedEdition = ed
+                            }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -2907,10 +3263,27 @@ private fun MushafTafsirDialog(
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = if (active) palette.gold else palette.muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
                     }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(if (showWordsTab) palette.gold.copy(alpha = 0.22f) else palette.bg)
+                        .border(1.dp, if (showWordsTab) palette.gold else palette.chromeBorder, RoundedCornerShape(100.dp))
+                        .clickable { showWordsTab = true }
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isArabic) "غريب الكلمات" else "Words",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (showWordsTab) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (showWordsTab) palette.gold else palette.muted,
+                        maxLines = 1
+                    )
                 }
             }
 
@@ -2938,7 +3311,123 @@ private fun MushafTafsirDialog(
                     )
                 }
 
-                if (isLoadingEdition) {
+                if (showWordsTab) {
+                    if (isLoadingWords && wordMeanings.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                color = palette.gold,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isArabic) "جاري جلب معاني الكلمات..." else "Loading word-by-word meanings...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                    } else if (wordMeanings.isEmpty()) {
+                        Text(
+                            text = if (isArabic) {
+                                "لا توجد كلمات غريبة مسجّلة أوفلاين لهذه الآية — اتصل بالإنترنت مرة واحدة لحفظ الشرح كلمة بكلمة."
+                            } else {
+                                "No offline glossary entries for this ayah — connect once to cache full word-by-word meanings."
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 24.sp),
+                            color = palette.muted,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (isLoadingWords) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = palette.gold,
+                                        strokeWidth = 1.8.dp,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = if (isArabic) "تحديث معاني باقي الكلمات..." else "Loading full word-by-word...",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted
+                                    )
+                                }
+                            }
+                            wordMeanings.forEach { item: QuranWordMeaning ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(palette.bg)
+                                        .border(1.dp, palette.chromeBorder, RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = item.wordAr,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontSize = 17.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = palette.gold
+                                        )
+                                        if (item.meaningAr.isNotBlank() && item.meaningEn.isNotBlank()) {
+                                            Text(
+                                                text = if (isArabic) "غريب القرآن" else "Glossary",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.gold.copy(alpha = 0.85f),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(100.dp))
+                                                    .background(palette.gold.copy(alpha = 0.12f))
+                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    if (item.meaningAr.isNotBlank()) {
+                                        Text(
+                                            text = item.meaningAr,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = 14.sp,
+                                                lineHeight = 22.sp
+                                            ),
+                                            color = palette.chromeText
+                                        )
+                                    }
+                                    if (item.meaningEn.isNotBlank()) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Text(
+                                                text = item.meaningEn,
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontSize = if (item.meaningAr.isBlank() || !isArabic) 14.sp else 12.5.sp,
+                                                    lineHeight = 20.sp
+                                                ),
+                                                color = if (item.meaningAr.isBlank() || !isArabic) palette.chromeText else palette.muted,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (isLoadingEdition) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

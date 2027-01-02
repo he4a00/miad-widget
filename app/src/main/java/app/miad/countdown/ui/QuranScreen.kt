@@ -95,7 +95,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.miad.countdown.data.CountdownCalculator
+import app.miad.countdown.data.HijriCalendarHelper
+import app.miad.countdown.data.KhatmaRecord
 import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.data.PrayerRepository
 import app.miad.countdown.data.QuranAyah
 import app.miad.countdown.data.QuranReaderMode
 import app.miad.countdown.data.QuranRepository
@@ -134,6 +137,9 @@ fun QuranScreen(
     var ayahSearchHits by remember { mutableStateOf<List<QuranSearchHit>>(emptyList()) }
     var listTab by remember { mutableIntStateOf(0) } // 0 = Surahs, 1 = Juz
     var showWirdDialog by remember { mutableStateOf(false) }
+    var khatmaArchive by remember { mutableStateOf(repo.readKhatmaArchive()) }
+    var showKhatmaArchive by remember { mutableStateOf(false) }
+    var newlyLoggedKhatma by remember { mutableStateOf<KhatmaRecord?>(null) }
 
     val fontManager = remember { app.miad.countdown.data.MushafFontManager.getInstance(context) }
     val downloadState by fontManager.downloadState.collectAsState()
@@ -154,6 +160,7 @@ fun QuranScreen(
             freeReadBookmark = repo.readFreeReadBookmark()
             pagesToday = repo.readPagesReadToday()
             wirdDoneToday = repo.isWirdCompletedToday()
+            khatmaArchive = repo.readKhatmaArchive()
         }
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -510,17 +517,42 @@ fun QuranScreen(
                                 Text(
                                     text = if (isArabic) "صفحة $pageStr من $totalPageStr" else "Page $pageStr / $totalPageStr",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = secondaryText
+                                    color = secondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
-                                Text(
-                                    text = if (isArabic) "دعاء ختم القرآن ›" else "Khatm Du'a ›",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = accent,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(100.dp))
-                                        .miadPressable(scaleDown = 0.95f) { showKhatmDua = true }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val archiveCountStr = CountdownCalculator.applyNumeralStyle(
+                                        khatmaArchive.size.toString(),
+                                        config.numeralStyle
+                                    )
+                                    Text(
+                                        text = if (isArabic) "سجل الختمات ($archiveCountStr)" else "Archive ($archiveCountStr)",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = accent,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(accent.copy(alpha = 0.14f))
+                                            .border(0.8.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(100.dp))
+                                            .miadPressable(scaleDown = 0.95f) { showKhatmaArchive = true }
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                    Text(
+                                        text = if (isArabic) "دعاء ختم القرآن ›" else "Khatm Du'a ›",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = accent,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .miadPressable(scaleDown = 0.95f) { showKhatmDua = true }
+                                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
 
                             Row(
@@ -1138,6 +1170,274 @@ fun QuranScreen(
             }
         }
 
+        // Khatma Archive & Certificates Dialog (Obsidian + Gold MiadStudioDialog)
+        if (showKhatmaArchive) {
+            val hijriOffset = remember {
+                runCatching { PrayerRepository.getInstance(context).readConfig().hijriOffsetDays }.getOrDefault(0)
+            }
+            val startHijri = remember(showKhatmaArchive, bookmark.page) { repo.readCurrentKhatmaStartHijriAr() }
+            val archiveCountStr = CountdownCalculator.applyNumeralStyle(
+                khatmaArchive.size.toString(),
+                config.numeralStyle
+            )
+            MiadStudioDialog(
+                title = if (isArabic) "سجل الختمات" else "Khatma Archive",
+                subtitle = if (khatmaArchive.isNotEmpty()) {
+                    if (isArabic) "أتممت $archiveCountStr ختمة بحمد الله" else "$archiveCountStr completed Khatmas"
+                } else {
+                    if (isArabic) "وثّق ختماتك للقرآن الكريم وشارك شهادتك" else "Track your completed Khatmas & share certificates"
+                },
+                isArabic = isArabic,
+                onDismiss = { showKhatmaArchive = false },
+                footer = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiadStudioPrimaryButton(
+                            label = if (isArabic) "أتممت ختمة جديدة ✨" else "Complete New Khatma ✨",
+                            onClick = {
+                                val logged = repo.recordCompletedKhatma(hijriOffsetDays = hijriOffset)
+                                khatmaArchive = repo.readKhatmaArchive()
+                                wirdDoneToday = repo.isWirdCompletedToday()
+                                MiadQuranWirdWidgetProvider.updateAllWidgets(context)
+                                showKhatmaArchive = false
+                                newlyLoggedKhatma = logged
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (khatmaArchive.isNotEmpty()) {
+                            val latest = khatmaArchive.first()
+                            MiadStudioSecondaryButton(
+                                label = if (isArabic) "مشاركة شهادة آخر ختمة" else "Share Latest Certificate",
+                                icon = Icons.Rounded.Share,
+                                onClick = {
+                                    showKhatmaArchive = false
+                                    openKhatmaCertificatePreview(latest, config, hijriOffset)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            ) {
+                if (!startHijri.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MiadStudioGold.copy(alpha = 0.12f))
+                            .border(1.dp, MiadStudioGold.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isArabic) "الختمة الحالية بدأت في $startHijri" else "Current Khatma started $startHijri",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MiadStudioGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = khatmaPctStr,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MiadStudioInk
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 310.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (khatmaArchive.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MiadStudioCard)
+                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 16.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "✨",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                text = if (isArabic) "لم تُسجَّل ختمة بعد" else "No completed Khatmas yet",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MiadStudioInk
+                            )
+                            Text(
+                                text = if (isArabic) {
+                                    "واصل وردك اليومي وعند إتمام المصحف سجّل ختمتك واحفظ شهادتها."
+                                } else {
+                                    "Keep up your daily Wird and log your Khatma upon completion to save a shareable certificate."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MiadStudioMuted,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        khatmaArchive.forEach { rec ->
+                            val numStr = CountdownCalculator.applyNumeralStyle(
+                                rec.number.toString(),
+                                config.numeralStyle
+                            )
+                            val dateLine = if (isArabic) {
+                                if (rec.startedHijriAr.isNotBlank() && rec.startedHijriAr != rec.finishedHijriAr) {
+                                    "من ${rec.startedHijriAr} إلى ${rec.finishedHijriAr}"
+                                } else {
+                                    rec.finishedHijriAr
+                                }
+                            } else {
+                                val finishedEn = if (rec.finishedEpochMillis > 0L) {
+                                    HijriCalendarHelper.formatHijriEn(rec.finishedEpochMillis, hijriOffset)
+                                } else {
+                                    rec.finishedHijriAr
+                                }
+                                "Completed $finishedEn"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MiadStudioCard)
+                                    .border(1.dp, MiadStudioGold.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(MiadStudioGold.copy(alpha = 0.18f))
+                                            .border(1.dp, MiadStudioGold.copy(alpha = 0.55f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = numStr,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MiadStudioGold
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = if (isArabic) "الختمة رقم $numStr" else "Khatma #$numStr",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = MiadStudioInk
+                                        )
+                                        Text(
+                                            text = dateLine,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MiadStudioMuted,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(MiadStudioGold.copy(alpha = 0.16f))
+                                        .border(1.dp, MiadStudioGold.copy(alpha = 0.42f), CircleShape)
+                                        .clickable {
+                                            showKhatmaArchive = false
+                                            openKhatmaCertificatePreview(rec, config, hijriOffset)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Share,
+                                        contentDescription = if (isArabic) "مشاركة الشهادة" else "Share Certificate",
+                                        tint = MiadStudioGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Celebration & Restart Dialog immediately after logging a new Khatma
+        val celebrated = newlyLoggedKhatma
+        if (celebrated != null) {
+            val hijriOffset = remember {
+                runCatching { PrayerRepository.getInstance(context).readConfig().hijriOffsetDays }.getOrDefault(0)
+            }
+            val numStr = CountdownCalculator.applyNumeralStyle(celebrated.number.toString(), config.numeralStyle)
+            MiadStudioDialog(
+                title = if (isArabic) "تقبّل الله ختمتك! ✨" else "Khatma Logged! ✨",
+                subtitle = if (isArabic) "تم تسجيل الختمة رقم $numStr في سجلك (${celebrated.finishedHijriAr})"
+                else "Khatma #$numStr saved to your archive",
+                isArabic = isArabic,
+                onDismiss = { newlyLoggedKhatma = null },
+                footer = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiadStudioPrimaryButton(
+                            label = if (isArabic) "مشاركة شهادة الختمة" else "Share Khatma Certificate",
+                            icon = Icons.Rounded.Share,
+                            onClick = {
+                                newlyLoggedKhatma = null
+                                openKhatmaCertificatePreview(celebrated, config, hijriOffset)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MiadStudioSecondaryButton(
+                                label = if (isArabic) "بدء ختمة من الفاتحة" else "Restart Page 1",
+                                onClick = {
+                                    repo.resetWirdToStart()
+                                    bookmark = repo.readBookmark()
+                                    MiadQuranWirdWidgetProvider.updateAllWidgets(context)
+                                    newlyLoggedKhatma = null
+                                    Toast.makeText(
+                                        context,
+                                        if (isArabic) "تم تصفير الورد لبداية الفاتحة — تقبّل الله ✓"
+                                        else "Wird reset to Al-Fatihah (Page 1) ✓",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                modifier = Modifier.weight(1.2f)
+                            )
+                            MiadStudioSecondaryButton(
+                                label = if (isArabic) "لاحقاً" else "Later",
+                                onClick = { newlyLoggedKhatma = null },
+                                modifier = Modifier.weight(0.8f)
+                            )
+                        }
+                    }
+                }
+            ) {
+                Text(
+                    text = if (isArabic) {
+                        "الحمد لله الذي بنعمته تتم الصالحات. هل ترغب في بدء ختمة جديدة من سورة الفاتحة ومشاركة شهادة ختمتك؟"
+                    } else {
+                        "Alhamdulillah! Would you like to share your Khatma certificate and reset your Wird bookmark to Al-Fatihah for a fresh Khatma?"
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp),
+                    color = Color(0xFFD5DCE8)
+                )
+            }
+        }
+
         // Persistent Floating Audio Mini-Player when reciting outside MushafReaderScreen
         val miniAudio by app.miad.countdown.data.QuranAudioEngine.state.collectAsState()
         if (miniAudio.isActive) {
@@ -1209,6 +1509,50 @@ fun QuranScreen(
             }
         }
     }
+}
+
+internal fun openKhatmaCertificatePreview(
+    record: KhatmaRecord,
+    config: MiadConfig,
+    hijriOffsetDays: Int = 0
+) {
+    val isAr = config.isArabic
+    val numStr = CountdownCalculator.applyNumeralStyle(record.number.toString(), config.numeralStyle)
+    val bodyText = if (isAr) {
+        "الحمد لله الذي بنعمته تتم الصالحات\nأتممت بفضل الله الختمة رقم $numStr للقرآن الكريم"
+    } else {
+        "Alhamdulillah — By the grace of Allah,\nCompleted Khatma #$numStr of the Noble Quran"
+    }
+    val reference = if (isAr) {
+        if (record.startedHijriAr.isNotBlank() && record.startedHijriAr != record.finishedHijriAr) {
+            "من ${record.startedHijriAr}  ·  إلى ${record.finishedHijriAr}"
+        } else {
+            "بتاريخ ${record.finishedHijriAr}"
+        }
+    } else {
+        val finishedEn = if (record.finishedEpochMillis > 0L) {
+            HijriCalendarHelper.formatHijriEn(record.finishedEpochMillis, hijriOffsetDays)
+        } else {
+            record.finishedHijriAr
+        }
+        "Completed on $finishedEn"
+    }
+    val footnote = if (isAr) {
+        "«اللَّهُمَّ ارْحَمْنِي بِالْقُرْآنِ وَاجْعَلْهُ لِي إِمَامًا وَنُورًا وَهُدًى وَرَحْمَةً»"
+    } else {
+        "“O Allah, have mercy on me through the Quran and make it my guide, light, and mercy.”"
+    }
+    PosterCardExporter.openEditorialPreview(
+        fileName = "miad_khatma_certificate_${record.number}.png",
+        chooserTitle = if (isAr) "مشاركة شهادة ختم القرآن" else "Share Khatma Certificate",
+        eyebrow = if (isAr) "شَهَادَةُ خَتْمِ الْقُرْآنِ الْكَرِيمِ ✨" else "QURAN KHATMA CERTIFICATE ✨",
+        bodyText = bodyText,
+        reference = reference,
+        footnote = footnote,
+        footerBrand = if (isAr) "ميعاد · سجل الختمات" else "MIAD · KHATMA ARCHIVE",
+        isArabic = isAr,
+        bodyFontSize = 48f
+    )
 }
 
 private fun quranSpecularBorder(isLight: Boolean, accentColor: Color? = null): Brush {

@@ -82,24 +82,17 @@ object QuranWirdWidgetRenderer {
             categoryWorld = ThemeArtworkRenderer.CategoryWorld.QURAN
         )
 
-        val padH = 16f * d
+        val isCompact = h < 118f * d
+        val padH = 14f * d
+        val padTop = if (isCompact) 9f * d else 11f * d
+        val padBottom = if (isCompact) 7f * d else 9f * d
         val availW = (w - padH * 2).coerceAtLeast(100f)
         val align = if (isAr) Paint.Align.RIGHT else Paint.Align.LEFT
         val anchorX = if (isAr) w - padH else padH
         val oppAnchorX = if (isAr) padH else w - padH
         val oppAlign = if (isAr) Paint.Align.LEFT else Paint.Align.RIGHT
 
-        // Top eyebrow label
-        canvas.drawText(
-            if (isAr) "ورد القرآن اليومي" else "DAILY QURAN WIRD",
-            anchorX, 26f * d,
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = semibold
-                textSize = 11.5f * d
-                color = accent
-                textAlign = align
-            }
-        )
+        val eyebrowY = padTop + 11f * d
 
         // Completion status + today's pages + subtle 🔥 streak badge on opposite side
         val quranStreak = app.miad.countdown.data.StreakStatsRepository.getInstance(context)
@@ -113,21 +106,52 @@ object QuranWirdWidgetRenderer {
             val todayStr = CountdownCalculator.applyNumeralStyle("$pagesToday/${wCfg.dailyPagesGoal}", config.numeralStyle)
             (if (isAr) "$todayStr ص" else "$todayStr p") + streakSuffix
         }
-        canvas.drawText(
-            statusText,
-            oppAnchorX, 26f * d,
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = bold
-                textSize = 12f * d
-                color = if (doneToday) Color.parseColor("#4ADE80") else palette.primaryText
-                textAlign = oppAlign
-            }
-        )
+        val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = bold
+            textSize = if (isCompact) 11f * d else 11.8f * d
+            color = if (doneToday) (if (palette.isLight) Color.parseColor("#15803D") else Color.parseColor("#4ADE80")) else palette.primaryText
+            textAlign = oppAlign
+        }
+        canvas.drawText(statusText, oppAnchorX, eyebrowY, statusPaint)
+
+        // Top eyebrow label (ellipsized cleanly to avoid colliding with status text)
+        val eyebrowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = semibold
+            textSize = if (isCompact) 10.5f * d else 11.2f * d
+            color = accent
+            textAlign = align
+        }
+        val maxEyebrowW = (availW - statusPaint.measureText(statusText) - 8f * d).coerceAtLeast(48f * d)
+        val eyebrowLabel = TextUtils.ellipsize(
+            if (isAr) "ورد القرآن اليومي" else "DAILY QURAN WIRD",
+            eyebrowPaint,
+            maxEyebrowW,
+            TextUtils.TruncateAt.END
+        ).toString()
+        canvas.drawText(eyebrowLabel, anchorX, eyebrowY, eyebrowPaint)
+
+        // Bottom interactive frosted pills (matching wird_plus_page_zone left 50% & wird_done_zone right 50%)
+        val pillH = (h * 0.19f).coerceIn(21f * d, 25f * d)
+        val pillBottom = h - padBottom
+        val pillTop = pillBottom - pillH
+        val pillRadius = pillH / 2f
+        val pillGap = 8f * d
+        val midX = w / 2f
+
+        // Sleek Khatma progress bar cleanly above the bottom action pills
+        val barH = 4f * d
+        val barY = pillTop - (if (isCompact) 6f * d else 8f * d) - barH
+        val barRect = RectF(padH, barY, w - padH, barY + barH)
+
+        // Middle band between eyebrow and progress bar (guarantees zero overlap at any height)
+        val midTop = eyebrowY + 4f * d
+        val midBottom = barY - 4f * d
+        val midH = (midBottom - midTop).coerceAtLeast(24f * d)
 
         // Main Surah title (ellipsized cleanly for narrow widths)
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = bold
-            textSize = 21f * d
+            textSize = if (isCompact) 16f * d else 19.5f * d
             color = palette.primaryText
             textAlign = align
         }
@@ -137,7 +161,7 @@ object QuranWirdWidgetRenderer {
             availW,
             TextUtils.TruncateAt.END
         ).toString()
-        canvas.drawText(surahTitle, anchorX, h * 0.50f, titlePaint)
+        canvas.drawText(surahTitle, anchorX, midTop + midH * 0.45f, titlePaint)
 
         // Subtitle: Ayah · Page · Days to Khatma (ellipsized cleanly)
         val ayStr = CountdownCalculator.applyNumeralStyle(bm.ayahNumber.toString(), config.numeralStyle)
@@ -151,17 +175,14 @@ object QuranWirdWidgetRenderer {
         }
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = regular
-            textSize = 11.5f * d
+            textSize = if (isCompact) 10.2f * d else 11.2f * d
             color = palette.secondaryText
             textAlign = align
         }
         val subText = TextUtils.ellipsize(rawSubText, subPaint, availW, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(subText, anchorX, h * 0.69f, subPaint)
+        canvas.drawText(subText, anchorX, midTop + midH * 0.88f, subPaint)
 
-        // Sleek Khatma progress bar at bottom
-        val barY = h - 20f * d
-        val barH = 5f * d
-        val barRect = RectF(padH, barY, w - padH, barY + barH)
+        // Draw Khatma progress bar
         canvas.drawRoundRect(
             barRect, barH / 2f, barH / 2f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 38) }
@@ -176,6 +197,98 @@ object QuranWirdWidgetRenderer {
             fillRect, barH / 2f, barH / 2f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
         )
+
+        // Left pill: +١ صفحة / +1p (aligned to wird_plus_page_zone)
+        val plusRect = RectF(padH, pillTop, midX - pillGap / 2f, pillBottom)
+        val frostedBgColor = if (palette.isLight) Color.argb(158, 255, 255, 255) else Color.argb(42, 255, 255, 255)
+        val frostedStrokeColor = if (palette.isLight) ThemeArtworkRenderer.withAlpha(accent, 115) else Color.argb(102, 255, 255, 255)
+
+        if (!palette.isLight) {
+            canvas.drawRoundRect(
+                plusRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(56, 8, 12, 22) }
+            )
+        }
+        canvas.drawRoundRect(
+            plusRect, pillRadius, pillRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = frostedBgColor }
+        )
+        canvas.drawRoundRect(
+            plusRect, pillRadius, pillRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.9f * d
+                color = frostedStrokeColor
+            }
+        )
+        val oneStr = CountdownCalculator.applyNumeralStyle("1", config.numeralStyle)
+        val plusLabelRaw = if (isAr) "+$oneStr صفحة" else "+${oneStr}p"
+        val plusTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = semibold
+            textSize = if (isCompact) 10.2f * d else 11f * d
+            color = palette.primaryText
+            textAlign = Paint.Align.CENTER
+        }
+        val plusLabel = TextUtils.ellipsize(plusLabelRaw, plusTextPaint, (plusRect.width() - 10f * d).coerceAtLeast(24f * d), TextUtils.TruncateAt.END).toString()
+        val plusBaseY = plusRect.centerY() - (plusTextPaint.fontMetrics.ascent + plusTextPaint.fontMetrics.descent) / 2f
+        canvas.drawText(plusLabel, plusRect.centerX(), plusBaseY, plusTextPaint)
+
+        // Right pill: تم الورد ✓ / Done ✓ (aligned to wird_done_zone; gold/emerald active state when done!)
+        val doneRect = RectF(midX + pillGap / 2f, pillTop, w - padH, pillBottom)
+        if (doneToday) {
+            canvas.drawRoundRect(
+                doneRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        doneRect.left, doneRect.top, doneRect.right, doneRect.bottom,
+                        if (palette.isLight) Color.argb(56, 22, 163, 74) else Color.argb(72, 52, 211, 153),
+                        if (palette.isLight) Color.argb(52, 202, 138, 4) else Color.argb(66, 245, 206, 102),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+            canvas.drawRoundRect(
+                doneRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.05f * d
+                    color = if (palette.isLight) Color.argb(170, 21, 128, 61) else Color.argb(195, 74, 222, 128)
+                }
+            )
+        } else {
+            if (!palette.isLight) {
+                canvas.drawRoundRect(
+                    doneRect, pillRadius, pillRadius,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(56, 8, 12, 22) }
+                )
+            }
+            canvas.drawRoundRect(
+                doneRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = frostedBgColor }
+            )
+            canvas.drawRoundRect(
+                doneRect, pillRadius, pillRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 0.9f * d
+                    color = ThemeArtworkRenderer.withAlpha(accent, if (palette.isLight) 125 else 135)
+                }
+            )
+        }
+        val doneLabelRaw = if (isAr) "تم الورد ✓" else "Done ✓"
+        val doneTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (doneToday) bold else semibold
+            textSize = if (isCompact) 10.2f * d else 11f * d
+            color = if (doneToday) {
+                if (palette.isLight) Color.parseColor("#14532D") else Color.parseColor("#6EE7B7")
+            } else {
+                palette.primaryText
+            }
+            textAlign = Paint.Align.CENTER
+        }
+        val doneLabel = TextUtils.ellipsize(doneLabelRaw, doneTextPaint, (doneRect.width() - 10f * d).coerceAtLeast(24f * d), TextUtils.TruncateAt.END).toString()
+        val doneBaseY = doneRect.centerY() - (doneTextPaint.fontMetrics.ascent + doneTextPaint.fontMetrics.descent) / 2f
+        canvas.drawText(doneLabel, doneRect.centerX(), doneBaseY, doneTextPaint)
 
         // Unified luminous gradient hairline border
         canvas.restore()

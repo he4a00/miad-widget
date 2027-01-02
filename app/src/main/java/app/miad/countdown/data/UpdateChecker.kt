@@ -223,15 +223,19 @@ object UpdateChecker {
 
     fun currentReleaseNotes(isArabic: Boolean): List<String> = if (isArabic) {
         listOf(
-            "• ترقية شاشة الصلاة (الموجة ٢): شريط علوي زجاجي متفاعل مع التمرير يعرض الصلاة القادمة والوقت المتبقي، عدّاد نابض بهالة تنفّس هادئة وأرقام متحركة، فيزياء لمس ناعمة لجدول الصلوات وتسجيل الحالات الأربع، وإزالة بطاقة القبلة المكرّرة.",
-            "• ترقية شاشة القرآن والورد: شريط علوي متفاعل يعرض نسبة الختمة، إخفاء شريط تحميل المصحف تلقائياً بعد اكتمال التحميل، دمج سور الجمعة والإشارات والسور السريعة في شريط أفقي واحد لظهور السور أعلى الشاشة، وانتقال سلس بين السور والأجزاء.",
-            "• ترقية مركز الأذكار والحديث: توحيد الشريط العلوي مع السلسلة والتنبيهات والتخصيص لتوفير المساحة، تقسيم الأذكار إلى ٣ تبويبات منظّمة (اليوم والمسبحة · أذكار اليوم والصلاة · المكتبة)، نقل تردد إشعارات آية اليوم إلى نافذة تنبيهات أنيقة، وتوسيع مساحات لمس الأزرار."
+            "• ويدجت تفاعلية 2.0: أزرار فورية مباشرة على الشاشة الرئيسية لويدجت الورد القرآني (+١ صفحة / تم الورد ✓) مع شارات لمس زجاجية واضحة على ويدجت الأذكار (تسبيح وتبديل)، لمحة اليوم (تسجيل الصلاة وعدّاد الإفطار/السحور)، وتحديث الطقس بلمسة واحدة.",
+            "• روتين الصباح والمساء الموجّه: نافذة روتين يومي ذكية حسب الوقت تتضمن تسجيل الفجر/العشاء، أذكار الصباح والنوم، الورد القرآني، سورة الملك، ملخص الطقس والنية، مع عدّاد حي للإفطار والسحور على الرئيسية.",
+            "• ملاذ رمضان ١٤٤٨ والتنبيهات المباركة: واجهة رمضانية مبوّبة (اليوم · الختمة · الصيام) مع متابعة صيام ٣٠ يوماً، ركعات التراويح وصدقة اليوم، مخطط الختمة الديناميكي، أدعية رمضان اليومية، بطاقة مشاركة الإنجاز، وتنبيهات السحور وساعة الإجابة والثلث الأخير.",
+            "• دراسة القرآن العميقة وسجل الختمات: تبويب «غريب الكلمات» داخل التفسير بمعاني فورية دون إنترنت ومعجم كامل، سجل الختمات مع شهادة ختمة قابلة للمشاركة واحتفال إتمام الصفحة ٦٠٤، والتمرير التلقائي للمصحف بسرعات متعددة.",
+            "• خزنة الدعاء الشخصية وقفل البصمة: احفظ أدعيتك مصنّفة حسب الأوقات المباركة مع سجل «الحمد لله، استُجيب ✓»، بطاقات مشاركة أنيقة، قفل البصمة الحيوي، وظهور تلقائي لأدعيتك في ساعة إجابة الجمعة والثلث الأخير وقبل الإفطار."
         )
     } else {
         listOf(
-            "• Prayer Overhaul (Wave 2): scroll-reactive frosted header collapsing to next prayer + countdown, breathing aura & animated ticker hero, tactile spring physics across rows & 4-state logging, and removed duplicate bottom Qibla card.",
-            "• Quran & Wird Overhaul: scroll-reactive header with Khatma %, auto-hiding offline Mushaf strip once fully cached, unified horizontal quick-bar (Friday Al-Kahf, bookmarks & quick Surahs) bringing Surahs higher above the fold, and smooth Surahs | Juz transitions.",
-            "• Adhkar & Hadith Hub Overhaul: single unified scroll-aware hub header (saving ~70dp), 3 focused Adhkar tabs (Today & Tasbih · Daily & Prayer · Library), clean 🔔 Ayah Alert dialog, and roomy 40–44dp specular glass tap targets."
+            "• Interactive Widgets 2.0: instant +1 page & Done ✓ actions right on the Quran Wird home widget, plus crisp frosted action pills on Adhkar (+1 Tasbih / Next), Today Glance (✓ Prayed + live Ramadan Iftar/Suhoor countdown), and 1-tap Weather refresh.",
+            "• Guided Morning & Night Rituals: time-aware Daily Ritual sheet with interactive Fajr/Isha check-in, Morning & Sleep Adhkar, Quran Wird, Surah Al-Mulk jump, Weather brief, Intention, and live Ramadan Iftar/Suhoor hero countdown on Home.",
+            "• Ramadan 1448 Sanctuary & Blessed Alerts: 3-tab sanctuary (Today · Khatma · Fasting) with 30-day Fasting tracker, Taraweeh raka'at & Daily Charity, Dynamic 30-day Khatma planner, daily Ramadan du'as, shareable progress card, plus Suhoor, Friday Istijaba & Last Third alerts.",
+            "• Quran Deep Study, Khatma Archive & Auto-Scroll: Words / Gharib al-Quran tab inside Tafsir (instant offline glossary + full word-by-word lookup), Khatma Archive with shareable Khatma Certificates & page-604 celebration, and Mushaf Auto-Scroll with pace control.",
+            "• Personal Du'a Vault & Biometric Lock: private Du'a vault tagged by blessed moments with Answered ✓ gratitude archive, shareable cards, native Biometric Lock, and automatic blessed-time surfacing during Friday hour, Last Third of Night, and Pre-Iftar."
         )
     }
 

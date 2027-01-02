@@ -86,13 +86,21 @@ import kotlinx.coroutines.delay
 @Composable
 fun FocusScreen(
     config: MiadConfig,
-    onOpenStudio: () -> Unit
+    onOpenStudio: () -> Unit,
+    onOpenMorningAdhkar: () -> Unit = {},
+    onOpenSleepAdhkar: () -> Unit = {},
+    onOpenWird: () -> Unit = {},
+    onOpenSurahMulk: () -> Unit = {},
+    onOpenRamadanSanctuary: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     val weatherRepo = remember { WeatherRepository.getInstance(context) }
     val eventsRepo = remember { app.miad.countdown.data.CountdownEventsRepository.getInstance(context) }
+    val prayerRepo = remember { app.miad.countdown.data.PrayerRepository.getInstance(context) }
+    val ramadanRepo = remember { app.miad.countdown.data.RamadanRepository.getInstance(context) }
+    val prayerConfig = remember { prayerRepo.readConfig() }
     var weather by remember { mutableStateOf(weatherRepo.readCachedWeather()) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var deskMode by remember { mutableStateOf(false) }
@@ -107,6 +115,23 @@ fun FocusScreen(
 
     var showAddEventDialog by remember { mutableStateOf(false) }
     var pendingDeleteEvent by remember { mutableStateOf<app.miad.countdown.data.CountdownEvent?>(null) }
+    var showDailyRitualDialog by remember { mutableStateOf(false) }
+    var showRamadanDialog by remember { mutableStateOf(false) }
+
+    val isRamadanActive = remember(prayerConfig.hijriOffsetDays, nowMillis / 60_000L, showRamadanDialog) {
+        ramadanRepo.isRamadanModeActive(prayerConfig.hijriOffsetDays, nowMillis)
+    }
+    val prayerSchedule = remember(isRamadanActive, prayerConfig, nowMillis / 60_000L) {
+        if (isRamadanActive || showRamadanDialog) {
+            app.miad.countdown.data.PrayerEngine.computeForContext(
+                context = context,
+                nowMillis = nowMillis,
+                configOverride = prayerConfig
+            )
+        } else {
+            null
+        }
+    }
 
     LaunchedEffect(effectiveConfig.showWeather) {
         if (effectiveConfig.showWeather) {
@@ -607,6 +632,141 @@ fun FocusScreen(
                         maxLines = 1
                     )
                 }
+            }
+
+            // Smart Time-Aware Daily Ritual Pill + Luminous Ramadan Iftar/Suhoor Hero Countdown Pill
+            val currentHour = remember(nowMillis / 60_000L) {
+                java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }.get(java.util.Calendar.HOUR_OF_DAY)
+            }
+            val ritualPillLabel = when {
+                currentHour in 4..11 -> if (effectiveConfig.isArabic) "روتين الصباح ☀️" else "Morning Ritual ☀️"
+                currentHour >= 19 || currentHour <= 3 -> if (effectiveConfig.isArabic) "روتين النوم 🌙" else "Night Ritual 🌙"
+                else -> if (effectiveConfig.isArabic) "الروتين اليومي ✨" else "Daily Ritual ✨"
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Compact Time-Aware Ritual Pill
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(pillBg)
+                            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(100.dp))
+                            .miadPressable(scaleDown = 0.95f) {
+                                showDailyRitualDialog = true
+                            }
+                            .padding(horizontal = 13.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = ritualPillLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = primaryText,
+                            maxLines = 1
+                        )
+                    }
+
+                    // Luminous Golden Live Iftar / Suhoor Countdown Pill (Ramadan & Preview Mode)
+                    val ramadanSchedule = prayerSchedule
+                    if (isRamadanActive && ramadanSchedule != null) {
+                        val fajrMs = ramadanSchedule.entryFor(app.miad.countdown.data.PrayerName.FAJR)?.epochMillis ?: nowMillis
+                        val maghribMs = ramadanSchedule.entryFor(app.miad.countdown.data.PrayerName.MAGHRIB)?.epochMillis ?: nowMillis
+                        val isFastingDaytime = nowMillis in fajrMs until maghribMs
+                        val targetMs = if (isFastingDaytime) {
+                            maghribMs
+                        } else {
+                            if (nowMillis < fajrMs) fajrMs else fajrMs + 86_400_000L
+                        }
+                        val remSec = ((targetMs - nowMillis) / 1000L).coerceAtLeast(0L)
+                        val rH = CountdownCalculator.formatDigits(remSec / 3600L, 2, effectiveConfig.numeralStyle)
+                        val rM = CountdownCalculator.formatDigits((remSec % 3600L) / 60L, 2, effectiveConfig.numeralStyle)
+                        val rS = CountdownCalculator.formatDigits(remSec % 60L, 2, effectiveConfig.numeralStyle)
+                        val ramadanLabel = if (isFastingDaytime) {
+                            if (effectiveConfig.isArabic) "🌙 الإفطار بعد" else "🌙 Iftar in"
+                        } else {
+                            if (effectiveConfig.isArabic) "✨ الإمساك بعد" else "✨ Suhoor in"
+                        }
+                        val ramadanGold = Color(0xFFF5C86B)
+                        val ramadanTitleColor = if (palette.isLight) Color(0xFF7A4E00) else ramadanGold
+                        val ramadanTimeColor = if (palette.isLight) Color(0xFF4A2E00) else Color(0xFFFDF6E3)
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            ramadanGold.copy(alpha = if (palette.isLight) 0.28f else 0.22f),
+                                            Color(0xFFD4B475).copy(alpha = if (palette.isLight) 0.18f else 0.13f)
+                                        )
+                                    )
+                                )
+                                .border(1.dp, ramadanGold.copy(alpha = 0.72f), RoundedCornerShape(100.dp))
+                                .miadPressable(scaleDown = 0.95f) {
+                                    showRamadanDialog = true
+                                    onOpenRamadanSanctuary()
+                                }
+                                .padding(horizontal = 13.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = ramadanLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = ramadanTitleColor,
+                                maxLines = 1
+                            )
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+                            ) {
+                                Text(
+                                    text = "$rH:$rM:$rS",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.6.sp
+                                    ),
+                                    color = ramadanTimeColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showDailyRitualDialog) {
+                DailyRitualDialog(
+                    config = effectiveConfig,
+                    accent = accent,
+                    todayIntention = todayIntention,
+                    onEditIntention = { showIntentionDialog = true },
+                    onOpenMorningAdhkar = onOpenMorningAdhkar,
+                    onOpenSleepAdhkar = onOpenSleepAdhkar,
+                    onOpenWird = onOpenWird,
+                    onOpenSurahMulk = onOpenSurahMulk,
+                    onDismiss = { showDailyRitualDialog = false }
+                )
+            }
+
+            val activeRamadanSchedule = prayerSchedule
+            if (showRamadanDialog && activeRamadanSchedule != null) {
+                RamadanCompanionDialog(
+                    config = effectiveConfig,
+                    schedule = activeRamadanSchedule,
+                    nowMillis = nowMillis,
+                    accent = accent,
+                    onDismiss = { showRamadanDialog = false }
+                )
             }
 
             if (showIntentionDialog) {

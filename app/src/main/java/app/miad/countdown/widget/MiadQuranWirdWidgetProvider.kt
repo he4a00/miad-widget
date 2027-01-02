@@ -35,7 +35,35 @@ class MiadQuranWirdWidgetProvider : AppWidgetProvider() {
         updateSingleWidget(context, appWidgetManager, appWidgetId)
     }
 
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            ACTION_WIRD_PLUS_PAGE -> {
+                val qRepo = QuranRepository.getInstance(context)
+                val bm = qRepo.readBookmark()
+                val beforePagesToday = qRepo.readPagesReadToday()
+                val nextPage = (bm.page + 1).coerceAtMost(QuranRepository.TOTAL_PAGES)
+                qRepo.savePageProgress(nextPage)
+                // savePageProgress -> saveBookmark increments pages today when advancing by +1 page;
+                // ensure pages today still increments if on page 604 or if bookmark fallback ran.
+                if (qRepo.readPagesReadToday() == beforePagesToday) {
+                    qRepo.addPagesReadToday(1)
+                }
+                updateAllWidgets(context)
+                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+            }
+            ACTION_WIRD_TOGGLE_DONE -> {
+                QuranRepository.getInstance(context).toggleWirdCompletedToday()
+                updateAllWidgets(context)
+                MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+            }
+        }
+    }
+
     companion object {
+        const val ACTION_WIRD_PLUS_PAGE = "app.miad.countdown.ACTION_WIRD_PLUS_PAGE"
+        const val ACTION_WIRD_TOGGLE_DONE = "app.miad.countdown.ACTION_WIRD_TOGGLE_DONE"
+
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, MiadQuranWirdWidgetProvider::class.java)
@@ -88,7 +116,30 @@ class MiadQuranWirdWidgetProvider : AppWidgetProvider() {
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.quran_widget_root, openPi)
+            views.setOnClickPendingIntent(R.id.wird_open_zone, openPi)
+
+            val plusPageIntent = Intent(context, MiadQuranWirdWidgetProvider::class.java).apply {
+                action = ACTION_WIRD_PLUS_PAGE
+            }
+            val plusPagePi = PendingIntent.getBroadcast(
+                context,
+                88100 + appWidgetId,
+                plusPageIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.wird_plus_page_zone, plusPagePi)
+
+            val toggleDoneIntent = Intent(context, MiadQuranWirdWidgetProvider::class.java).apply {
+                action = ACTION_WIRD_TOGGLE_DONE
+            }
+            val toggleDonePi = PendingIntent.getBroadcast(
+                context,
+                88200 + appWidgetId,
+                toggleDoneIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.wird_done_zone, toggleDonePi)
+
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }

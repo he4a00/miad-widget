@@ -106,37 +106,69 @@ object AdhkarWidgetRenderer {
         val cycleCount = if (tasbihTotal == 0) 0 else ((tasbihTotal - 1) % 33) + 1
         val cycleProgress = cycleCount / 33f
 
-        val padH = 16f * d
-        val padV = 12f * d
+        val padH = 14f * d
+        val padV = 10f * d
 
-        // 1. Header strip (top): Category badge + subtle shuffle hint
-        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // 1. Header strip (top): Category badge + Total Tasbih count on opposite side
+        val headerY = padV + 10f * d
+        val totalLabel = if (isArabic) {
+            CountdownCalculator.applyNumeralStyle("المجموع $tasbihTotal", config.numeralStyle)
+        } else {
+            CountdownCalculator.applyNumeralStyle("Total $tasbihTotal", config.numeralStyle)
+        }
+        val totalPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tfRegular
+            color = palette.secondaryText
+            alpha = 215
+            textSize = 9.5f * d
+            textAlign = if (isArabic) Paint.Align.LEFT else Paint.Align.RIGHT
+        }
+        val totalX = if (isArabic) padH else safeW - padH
+        canvas.drawText(totalLabel, totalX, headerY, totalPaint)
+
+        val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfMedium
             color = accent
             textSize = 10.5f * d
             textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         }
-        val catLabel = if (isArabic) "أذكار ميعاد · ${repo.readCategory().labelAr}" else "Miad Adhkar · ${repo.readCategory().labelEn}"
+        val catLabelRaw = if (isArabic) "أذكار ميعاد · ${repo.readCategory().labelAr}" else "Miad Adhkar · ${repo.readCategory().labelEn}"
+        val maxCatW = (safeW - padH * 2f - totalPaint.measureText(totalLabel) - 8f * d).coerceAtLeast(60f * d)
+        val catLabel = TextUtils.ellipsize(catLabelRaw, headerPaint, maxCatW, TextUtils.TruncateAt.END).toString()
         val headerX = if (isArabic) safeW - padH else padH
-        val headerY = padV + 10f * d
         canvas.drawText(catLabel, headerX, headerY, headerPaint)
 
-        // 2. Physical Left: Interactive 33-cycle Tasbih Ring (aligned to 112dp adhkar_tasbih_zone)
-        val ringAreaW = min(104f * d, safeW * 0.34f)
-        val ringCx = padH * 0.6f + ringAreaW * 0.5f
-        val ringCy = headerY + (safeH - headerY - padV) * 0.52f
-        val ringRadius = min(ringAreaW * 0.36f, (safeH - headerY - padV) * 0.38f)
+        // Shared bottom interactive pill strip geometry
+        val pillH = 20f * d
+        val pillBottom = safeH - padV * 0.72f
+        val pillTop = pillBottom - pillH
+        val pillRadius = pillH / 2f
+        val frostedBgColor = if (palette.isLight) Color.argb(158, 255, 255, 255) else Color.argb(42, 255, 255, 255)
+        val frostedDarkBacking = Color.argb(56, 8, 12, 22)
+        val frostedStrokeColor = if (palette.isLight) ThemeArtworkRenderer.withAlpha(accent, 118) else Color.argb(104, 255, 255, 255)
+
+        // 2. Physical Left 34%: Interactive 33-cycle Tasbih Ring + frosted "+١ تسبيح" / "+1" pill (aligned to adhkar_tasbih_zone)
+        val zoneSplitX = safeW * 0.34f
+        val leftZonePad = padH * 0.55f
+        val leftZoneRight = (zoneSplitX - 4f * d).coerceAtLeast(leftZonePad + 54f * d)
+        val ringAreaW = (leftZoneRight - leftZonePad).coerceAtLeast(54f * d)
+        val ringCx = (leftZonePad + leftZoneRight) * 0.5f
+        val ringSpaceTop = headerY + 5f * d
+        val ringSpaceBottom = pillTop - 5f * d
+        val ringSpaceH = (ringSpaceBottom - ringSpaceTop).coerceAtLeast(36f * d)
+        val ringCy = ringSpaceTop + ringSpaceH * 0.5f
+        val ringRadius = min(ringAreaW * 0.38f, ringSpaceH * 0.44f)
 
         // Soft backing halo
         val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (palette.isLight) Color.argb(22, 0, 0, 0) else Color.argb(38, 255, 255, 255)
         }
-        canvas.drawCircle(ringCx, ringCy, ringRadius + 4f * d, haloPaint)
+        canvas.drawCircle(ringCx, ringCy, ringRadius + 3.5f * d, haloPaint)
 
         // Track ring
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4.5f * d
+            strokeWidth = 4.2f * d
             color = if (palette.isLight) Color.argb(42, 0, 0, 0) else Color.argb(54, 255, 255, 255)
         }
         canvas.drawCircle(ringCx, ringCy, ringRadius, trackPaint)
@@ -145,89 +177,137 @@ object AdhkarWidgetRenderer {
         val arcRect = RectF(ringCx - ringRadius, ringCy - ringRadius, ringCx + ringRadius, ringCy + ringRadius)
         val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4.8f * d
+            strokeWidth = 4.5f * d
             strokeCap = Paint.Cap.ROUND
             color = accent
         }
         canvas.drawArc(arcRect, -90f, 360f * cycleProgress, false, arcPaint)
 
-        // Center count inside ring
+        // Center count inside ring (scales proportionally so it never crowds small heights)
         val countPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfBold
             color = palette.primaryText
-            textSize = 20f * d
+            textSize = (ringRadius * 0.68f).coerceIn(13f * d, 19.5f * d)
             textAlign = Paint.Align.CENTER
         }
         val countStr = CountdownCalculator.applyNumeralStyle(cycleCount.toString(), config.numeralStyle)
-        canvas.drawText(countStr, ringCx, ringCy + 4f * d, countPaint)
+        canvas.drawText(countStr, ringCx, ringCy + countPaint.textSize * 0.16f, countPaint)
 
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfMedium
             color = palette.secondaryText
-            textSize = 9.5f * d
+            textSize = (ringRadius * 0.34f).coerceIn(8f * d, 9.5f * d)
             textAlign = Paint.Align.CENTER
         }
         val subStr = CountdownCalculator.applyNumeralStyle("/ 33", config.numeralStyle)
-        canvas.drawText(subStr, ringCx, ringCy + 16f * d, subPaint)
+        canvas.drawText(subStr, ringCx, ringCy + ringRadius * 0.56f, subPaint)
 
-        val totalLabel = if (isArabic) {
-            CountdownCalculator.applyNumeralStyle("المجموع $tasbihTotal", config.numeralStyle)
-        } else {
-            CountdownCalculator.applyNumeralStyle("Total $tasbihTotal", config.numeralStyle)
-        }
-        val totalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfRegular
-            color = palette.secondaryText
-            alpha = 200
-            textSize = 9.5f * d
+        // Frosted Tasbih tap pill inside left 34% zone (+١ تسبيح / +1)
+        val plusOneStr = CountdownCalculator.applyNumeralStyle("+1", config.numeralStyle)
+        val tasbihPillRaw = if (isArabic) "$plusOneStr تسبيح" else plusOneStr
+        val tasbihPillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tfSemiBold
+            textSize = 9.8f * d
+            color = palette.primaryText
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(totalLabel, ringCx, ringCy + ringRadius + 14f * d, totalPaint)
+        val maxTasbihPillW = (leftZoneRight - leftZonePad).coerceAtLeast(44f * d)
+        val tasbihPillText = TextUtils.ellipsize(tasbihPillRaw, tasbihPillPaint, (maxTasbihPillW - 12f * d).coerceAtLeast(24f * d), TextUtils.TruncateAt.END).toString()
+        val tasbihPillW = (tasbihPillPaint.measureText(tasbihPillText) + 14f * d).coerceIn(44f * d, maxTasbihPillW)
+        val tasbihPillRect = RectF(
+            (ringCx - tasbihPillW / 2f).coerceAtLeast(leftZonePad),
+            pillTop,
+            (ringCx + tasbihPillW / 2f).coerceAtMost(leftZoneRight),
+            pillBottom
+        )
+        if (!palette.isLight) {
+            canvas.drawRoundRect(tasbihPillRect, pillRadius, pillRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = frostedDarkBacking })
+        }
+        canvas.drawRoundRect(tasbihPillRect, pillRadius, pillRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = frostedBgColor })
+        canvas.drawRoundRect(
+            tasbihPillRect, pillRadius, pillRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.85f * d
+                color = ThemeArtworkRenderer.withAlpha(accent, if (palette.isLight) 125 else 140)
+            }
+        )
+        val tasbihBaseY = tasbihPillRect.centerY() - (tasbihPillPaint.fontMetrics.ascent + tasbihPillPaint.fontMetrics.descent) / 2f
+        canvas.drawText(tasbihPillText, tasbihPillRect.centerX(), tasbihBaseY, tasbihPillPaint)
 
-        // 3. Physical Right: Diacritized Dhikr text + source (tap anywhere here to shuffle)
-        val textLeft = padH * 0.6f + ringAreaW + 10f * d
+        // 3. Physical Right 66%: Diacritized Dhikr text + source + frosted "↻ ذكر" / "↻ Next" pill (aligned to adhkar_shuffle_zone)
+        val textLeft = zoneSplitX + 8f * d
         val textWidth = (safeW - padH - textLeft).toInt().coerceAtLeast(100)
         val dhikrText = CountdownCalculator.applyNumeralStyle(dhikr.text(isArabic), config.numeralStyle)
 
         val dhikrPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold
             color = palette.primaryText
-            textSize = 13.5f * d
+            textSize = 13f * d
         }
         val layout = StaticLayout.Builder
             .obtain(dhikrText, 0, dhikrText.length, dhikrPaint, textWidth)
             .setAlignment(if (isArabic) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(2.5f * d, 1.0f)
+            .setLineSpacing(2.2f * d, 1.0f)
             .setMaxLines(3)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
 
-        val textAreaTop = headerY + 10f * d
-        val textAreaBottom = safeH - padV - 14f * d
-        val drawTop = textAreaTop + ((textAreaBottom - textAreaTop - layout.height).coerceAtLeast(0f) * 0.42f)
+        val textAreaTop = headerY + 7f * d
+        val textAreaBottom = pillTop - 5f * d
+        val drawTop = textAreaTop + ((textAreaBottom - textAreaTop - layout.height).coerceAtLeast(0f) * 0.45f)
 
         canvas.save()
         canvas.translate(textLeft, drawTop)
         layout.draw(canvas)
         canvas.restore()
 
-        // Source + tap hint at bottom of right column
-        val source = dhikr.source(isArabic)
-        val bottomHint = if (source.isNotBlank()) {
-            if (isArabic) "$source  ·  اضغط لتغيير الذكر ↻" else "$source · Tap for next ↻"
+        // Frosted Shuffle pill inside right 66% zone (↻ ذكر / ↻ Next) + source attribution alongside it
+        val shufflePillRaw = if (isArabic) "↻ ذكر" else "↻ Next"
+        val shufflePillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tfSemiBold
+            textSize = 9.8f * d
+            color = palette.primaryText
+            textAlign = Paint.Align.CENTER
+        }
+        val maxShufflePillW = (textWidth * 0.52f).coerceAtLeast(48f * d)
+        val shufflePillText = TextUtils.ellipsize(shufflePillRaw, shufflePillPaint, (maxShufflePillW - 12f * d).coerceAtLeast(24f * d), TextUtils.TruncateAt.END).toString()
+        val shufflePillW = (shufflePillPaint.measureText(shufflePillText) + 14f * d).coerceIn(48f * d, maxShufflePillW)
+        val shufflePillRect = if (isArabic) {
+            RectF(textLeft, pillTop, textLeft + shufflePillW, pillBottom)
         } else {
-            if (isArabic) "اضغط لتغيير الذكر ↻" else "Tap for next Dhikr ↻"
+            RectF(safeW - padH - shufflePillW, pillTop, safeW - padH, pillBottom)
         }
-        val sourcePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tfMedium
-            color = palette.secondaryText
-            alpha = 210
-            textSize = 9.5f * d
-            textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+        if (!palette.isLight) {
+            canvas.drawRoundRect(shufflePillRect, pillRadius, pillRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = frostedDarkBacking })
         }
-        val ellipsizedSource = TextUtils.ellipsize(bottomHint, TextPaint(sourcePaint), textWidth.toFloat(), TextUtils.TruncateAt.END).toString()
-        val srcX = if (isArabic) safeW - padH else textLeft
-        canvas.drawText(ellipsizedSource, srcX, safeH - padV - 2f * d, sourcePaint)
+        canvas.drawRoundRect(shufflePillRect, pillRadius, pillRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = frostedBgColor })
+        canvas.drawRoundRect(
+            shufflePillRect, pillRadius, pillRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.85f * d
+                color = frostedStrokeColor
+            }
+        )
+        val shuffleBaseY = shufflePillRect.centerY() - (shufflePillPaint.fontMetrics.ascent + shufflePillPaint.fontMetrics.descent) / 2f
+        canvas.drawText(shufflePillText, shufflePillRect.centerX(), shuffleBaseY, shufflePillPaint)
+
+        val source = dhikr.source(isArabic)
+        val sourceMaxW = (textWidth - shufflePillW - 8f * d)
+        if (source.isNotBlank() && sourceMaxW >= 24f * d) {
+            val sourcePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = tfMedium
+                color = palette.secondaryText
+                alpha = 210
+                textSize = 9.2f * d
+                textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+            }
+            val ellipsizedSource = TextUtils.ellipsize(source, sourcePaint, sourceMaxW, TextUtils.TruncateAt.END).toString()
+            val srcX = if (isArabic) safeW - padH else textLeft
+            val srcBaseY = shufflePillRect.centerY() - (sourcePaint.fontMetrics.ascent + sourcePaint.fontMetrics.descent) / 2f
+            canvas.drawText(ellipsizedSource, srcX, srcBaseY, sourcePaint)
+        }
 
         canvas.restore()
 

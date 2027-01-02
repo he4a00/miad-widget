@@ -207,8 +207,15 @@ fun MiadApp(
         mutableIntStateOf(if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) 1 else 0)
     }
     var postPrayerAdhkarRequestId by remember { mutableIntStateOf(0) }
+    var localOpenSurahRequest by remember(openSurahRequest) { mutableIntStateOf(openSurahRequest) }
+    var localOpenAyahRequest by remember(openAyahRequest) { mutableIntStateOf(openAyahRequest) }
+    var previousRoute by remember { mutableStateOf(route) }
 
-    LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest, openQiblaRequest, openHadithId) {
+    LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest, openAyahRequest, openQiblaRequest, openHadithId) {
+        if (openSurahRequest in 1..114) {
+            localOpenSurahRequest = openSurahRequest
+            localOpenAyahRequest = openAyahRequest
+        }
         if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) {
             adhkarHubSubTab = 1
         } else if (focusReaderRequestId > 0 || initialDestination == MainActivity.DEST_ADHKAR) {
@@ -225,7 +232,12 @@ fun MiadApp(
     LaunchedEffect(route) {
         if (route != AppRoute.QURAN) {
             isReadingQuran = false
+            if (previousRoute == AppRoute.QURAN) {
+                localOpenSurahRequest = 0
+                localOpenAyahRequest = 0
+            }
         }
+        previousRoute = route
     }
 
     val palette = remember(config.theme) { config.theme.resolvePalette(context) }
@@ -254,7 +266,28 @@ fun MiadApp(
                             onOpenStudio = {
                                 studioScope = StudioScope.COUNTDOWN
                                 route = AppRoute.STUDIO
-                            }
+                            },
+                            onOpenMorningAdhkar = {
+                                postPrayerAdhkarRequestId = 0
+                                adhkarHubSubTab = 0
+                                route = AppRoute.ADHKAR
+                            },
+                            onOpenSleepAdhkar = {
+                                postPrayerAdhkarRequestId = 0
+                                adhkarHubSubTab = 0
+                                route = AppRoute.ADHKAR
+                            },
+                            onOpenWird = {
+                                localOpenSurahRequest = 0
+                                localOpenAyahRequest = 0
+                                route = AppRoute.QURAN
+                            },
+                            onOpenSurahMulk = {
+                                localOpenSurahRequest = 67
+                                localOpenAyahRequest = 1
+                                route = AppRoute.QURAN
+                            },
+                            onOpenRamadanSanctuary = {}
                         )
                         AppRoute.WEATHER -> WeatherScreen(
                             countdownConfig = config,
@@ -281,8 +314,8 @@ fun MiadApp(
                         )
                         AppRoute.QURAN -> QuranScreen(
                             config = config,
-                            openSurahRequest = openSurahRequest,
-                            openAyahRequest = openAyahRequest,
+                            openSurahRequest = localOpenSurahRequest,
+                            openAyahRequest = localOpenAyahRequest,
                             onReadingModeChanged = { isReadingQuran = it },
                             onOpenStudio = {
                                 studioScope = StudioScope.QURAN

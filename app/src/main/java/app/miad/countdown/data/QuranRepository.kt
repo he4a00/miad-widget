@@ -118,6 +118,14 @@ data class QuranSearchHit(
     val page: Int
 )
 
+data class KhatmaRecord(
+    val id: String,
+    val number: Int,
+    val startedHijriAr: String,
+    val finishedHijriAr: String,
+    val finishedEpochMillis: Long
+)
+
 /**
  * 100% offline full 114-surah Uthmani Quran + full Tafsir Al-Muyassar repository,
  * loaded from compact gzipped assets (quran_uthmani.json.gz & tafsir_muyassar.json.gz).
@@ -370,6 +378,7 @@ class QuranRepository private constructor(private val context: Context) {
 
     fun saveBookmark(surah: QuranSurah, ayah: QuranSurahAyah) {
         val prevPage = prefs.getInt(KEY_BM_PAGE, 1)
+        ensureKhatmaStartRecorded()
         prefs.edit()
             .putInt(KEY_BM_SURAH, surah.number)
             .putInt(KEY_BM_AYAH, ayah.numberInSurah)
@@ -387,6 +396,7 @@ class QuranRepository private constructor(private val context: Context) {
 
     fun savePageProgress(pageNumber: Int): QuranBookmark {
         val p = pageNumber.coerceIn(1, TOTAL_PAGES)
+        ensureKhatmaStartRecorded()
         val pageData = getMushafPage(p)
         val first = pageData?.items?.firstOrNull()
         if (first != null) {
@@ -700,6 +710,97 @@ class QuranRepository private constructor(private val context: Context) {
             .apply()
     }
 
+    private fun currentHijriOffsetSafe(): Int =
+        runCatching { PrayerRepository.getInstance(context).readConfig().hijriOffsetDays }.getOrDefault(0)
+
+    private fun ensureKhatmaStartRecorded(hijriOffsetDays: Int = currentHijriOffsetSafe()) {
+        if (prefs.getString(KEY_KHATMA_START_HIJRI_AR, null).isNullOrBlank()) {
+            val todayAr = HijriCalendarHelper.formatHijriAr(System.currentTimeMillis(), hijriOffsetDays)
+            prefs.edit().putString(KEY_KHATMA_START_HIJRI_AR, todayAr).apply()
+        }
+    }
+
+    fun readCurrentKhatmaStartHijriAr(): String? =
+        prefs.getString(KEY_KHATMA_START_HIJRI_AR, null)?.takeIf { it.isNotBlank() }
+
+    fun readKhatmaArchive(): List<KhatmaRecord> {
+        val raw = prefs.getString(KEY_KHATMA_ARCHIVE, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val num = o.optInt("num", i + 1).coerceAtLeast(1)
+                    val finishedMillis = o.optLong("finished_ms", 0L)
+                    val finishedAr = o.optString("finished_ar", "")
+                    val startedAr = o.optString("started_ar", finishedAr)
+                    add(
+                        KhatmaRecord(
+                            id = o.optString("id", "khatma_${finishedMillis}_$num"),
+                            number = num,
+                            startedHijriAr = startedAr,
+                            finishedHijriAr = finishedAr,
+                            finishedEpochMillis = finishedMillis
+                        )
+                    )
+                }
+            }.sortedByDescending { it.number }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun writeKhatmaArchive(records: List<KhatmaRecord>) {
+        val arr = JSONArray()
+        records.forEach { r ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", r.id)
+                    put("num", r.number)
+                    put("started_ar", r.startedHijriAr)
+                    put("finished_ar", r.finishedHijriAr)
+                    put("finished_ms", r.finishedEpochMillis)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_KHATMA_ARCHIVE, arr.toString()).apply()
+    }
+
+    fun recordCompletedKhatma(hijriOffsetDays: Int = 0): KhatmaRecord {
+        val now = System.currentTimeMillis()
+        val finishedHijriAr = HijriCalendarHelper.formatHijriAr(now, hijriOffsetDays)
+        val startedHijriAr = prefs.getString(KEY_KHATMA_START_HIJRI_AR, null)
+            ?.takeIf { it.isNotBlank() }
+            ?: finishedHijriAr
+        val current = readKhatmaArchive().toMutableList()
+        val nextNum = (current.maxOfOrNull { it.number } ?: 0) + 1
+        val record = KhatmaRecord(
+            id = "khatma_${now}_$nextNum",
+            number = nextNum,
+            startedHijriAr = startedHijriAr,
+            finishedHijriAr = finishedHijriAr,
+            finishedEpochMillis = now
+        )
+        current.add(0, record)
+        writeKhatmaArchive(current)
+        prefs.edit().remove(KEY_KHATMA_START_HIJRI_AR).apply()
+        markWirdCompletedToday()
+        return record
+    }
+
+    fun resetWirdToStart() {
+        val startHijri = HijriCalendarHelper.formatHijriAr(System.currentTimeMillis(), currentHijriOffsetSafe())
+        prefs.edit()
+            .putInt(KEY_BM_SURAH, 1)
+            .putInt(KEY_BM_AYAH, 1)
+            .putInt(KEY_BM_PAGE, 1)
+            .putInt(KEY_BM_JUZ, 1)
+            .putString(KEY_BM_NAME_AR, "سُورَةُ ٱلْفَاتِحَةِ")
+            .putString(KEY_BM_NAME_EN, "Al-Faatiha")
+            .putString(KEY_KHATMA_START_HIJRI_AR, startHijri)
+            .apply()
+    }
+
     private fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     companion object {
@@ -725,6 +826,8 @@ class QuranRepository private constructor(private val context: Context) {
         private const val KEY_WIRD_LAST_MINUTE = "wird_last_read_minute"
         private const val KEY_WIRD_RIBBON_PAGE = "wird_ribbon_page"
         private const val KEY_AYAH_NOTES = "ayah_notes_json"
+        private const val KEY_KHATMA_START_HIJRI_AR = "khatma_start_hijri_ar"
+        private const val KEY_KHATMA_ARCHIVE = "khatma_archive_json"
         private const val KEY_DAILY_PAGES = "daily_pages_goal"
         private const val KEY_KHATMA_DAYS = "khatma_days_goal"
         private const val KEY_FONT_SIZE = "reader_font_size"

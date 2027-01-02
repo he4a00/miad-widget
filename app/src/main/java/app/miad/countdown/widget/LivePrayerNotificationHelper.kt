@@ -16,11 +16,14 @@ import app.miad.countdown.MainActivity
 import app.miad.countdown.R
 import app.miad.countdown.data.MiadPreferences
 import app.miad.countdown.data.PrayerEngine
+import app.miad.countdown.data.PrayerName
 import app.miad.countdown.data.PrayerRepository
+import app.miad.countdown.data.RamadanRepository
 
 /**
  * Optional silent persistent notification showing Next Prayer + remaining time
  * in the status bar & lock screen (off by default; zero sound/vibration).
+ * During Ramadan Mode, also appends a crisp Iftar / Suhoor countdown tag.
  */
 object LivePrayerNotificationHelper {
 
@@ -55,11 +58,36 @@ object LivePrayerNotificationHelper {
         } else {
             "Next Prayer: ${next.name.labelEn} · $timeLabel"
         }
-        val body = if (isArabic) {
+
+        val ramadanTag = if (RamadanRepository.getInstance(context).isRamadanModeActive(prayerCfg.hijriOffsetDays, now)) {
+            val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis
+            val maghribMs = schedule.entryFor(PrayerName.MAGHRIB)?.epochMillis
+            if (fajrMs != null && maghribMs != null) {
+                val isFastingDaytime = now in fajrMs until maghribMs
+                if (isFastingDaytime) {
+                    val remMs = (maghribMs - now).coerceAtLeast(0L)
+                    val remStr = PrayerEngine.formatRemainingCompact(remMs, isArabic, config.numeralStyle)
+                    if (isArabic) "🌙 الإفطار بعد $remStr" else "🌙 Iftar in $remStr"
+                } else {
+                    val targetFajrMs = if (now < fajrMs) {
+                        fajrMs
+                    } else {
+                        PrayerEngine.computeForContext(context, now + 86_400_000L)
+                            .entryFor(PrayerName.FAJR)?.epochMillis ?: (fajrMs + 86_400_000L)
+                    }
+                    val remMs = (targetFajrMs - now).coerceAtLeast(0L)
+                    val remStr = PrayerEngine.formatRemainingCompact(remMs, isArabic, config.numeralStyle)
+                    if (isArabic) "🌙 الإمساك بعد $remStr" else "🌙 Suhoor in $remStr"
+                }
+            } else null
+        } else null
+
+        val baseBody = if (isArabic) {
             "${schedule.cityName} · ${schedule.hijriDateAr}"
         } else {
             "${schedule.cityName} · ${schedule.hijriDateEn}"
         }
+        val body = if (ramadanTag != null) "$ramadanTag · $baseBody" else baseBody
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

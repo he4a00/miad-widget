@@ -3,6 +3,7 @@ package app.miad.countdown.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -167,6 +168,7 @@ object WeatherWidgetRenderer {
 
         if (report == null) {
             drawPlaceholder(canvas, rect, effective, palette, d)
+            drawRefreshPill(context, canvas, rect, palette, d)
             return bitmap
         }
 
@@ -193,18 +195,58 @@ object WeatherWidgetRenderer {
             )
         }
 
-        // Subtle 12dp tap-zone cue aligned with weather_widget_refresh_zone (top|end)
-        val isRtlSys = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
-        val cueX = if (isRtlSys) 13f * d else rect.width() - 13f * d
-        val cuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cachedMedium
-            textSize = 11.5f * d
-            color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 165)
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText("↻", cueX, 17f * d, cuePaint)
+        drawRefreshPill(context, canvas, rect, palette, d)
 
         return bitmap
+    }
+
+    /**
+     * Crisp subtle frosted ↻ refresh pill aligned with weather_widget_refresh_zone (top|end 40dp×40dp).
+     */
+    private fun drawRefreshPill(
+        context: Context,
+        canvas: Canvas,
+        rect: RectF,
+        palette: ResolvedThemePalette,
+        d: Float
+    ) {
+        val isRtlSys = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        val pillSize = 19f * d
+        val margin = 6f * d
+        val pillLeft = if (isRtlSys) margin else rect.width() - margin - pillSize
+        val pillTop = margin
+        val pillRect = RectF(pillLeft, pillTop, pillLeft + pillSize, pillTop + pillSize)
+        val radius = pillSize / 2f
+
+        if (!palette.isLight) {
+            canvas.drawRoundRect(
+                pillRect, radius, radius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(72, 8, 12, 22) }
+            )
+        }
+        canvas.drawRoundRect(
+            pillRect, radius, radius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (palette.isLight) Color.argb(176, 255, 255, 255) else Color.argb(42, 255, 255, 255)
+            }
+        )
+        canvas.drawRoundRect(
+            pillRect, radius, radius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.85f * d
+                color = if (palette.isLight) Color.argb(56, 0, 0, 0) else Color.argb(106, 255, 255, 255)
+            }
+        )
+
+        val cuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = cachedSemiBold
+            textSize = 11f * d
+            color = ThemeArtworkRenderer.withAlpha(palette.primaryText, 225)
+            textAlign = Paint.Align.CENTER
+        }
+        val baseY = pillRect.centerY() - (cuePaint.fontMetrics.ascent + cuePaint.fontMetrics.descent) / 2f
+        canvas.drawText("↻", pillRect.centerX(), baseY, cuePaint)
     }
 
     private fun drawPlaceholder(
@@ -247,6 +289,7 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
+        val isRtlSys = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
         val padRight = 22f * d
         val padV = 18f * d
         val panelLeft = rect.width() * 0.40f
@@ -254,15 +297,17 @@ object WeatherWidgetRenderer {
         val anchorX = rect.width() - padRight
         val iconSize = 36f * d
 
-        // Element 1: City name (quiet editorial header)
+        // Element 1: City name (quiet editorial header; offset clear of top-end refresh pill in LTR)
+        val cityAnchorX = if (!isRtlSys) rect.width() - 30f * d else anchorX
+        val cityPanelW = (cityAnchorX - panelLeft).coerceAtLeast(80f * d)
         val cityPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = cachedMedium
             textSize = 13f * d
             color = ThemeArtworkRenderer.withAlpha(palette.secondaryText, 235)
             textAlign = Paint.Align.RIGHT
         }
-        val cityEllipsized = TextUtils.ellipsize(report.cityName, cityPaint, panelW, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(cityEllipsized, anchorX, padV + 11f * d, cityPaint)
+        val cityEllipsized = TextUtils.ellipsize(report.cityName, cityPaint, cityPanelW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(cityEllipsized, cityAnchorX, padV + 11f * d, cityPaint)
 
         // Element 2: Oversized Temperature + bespoke 3D Weather Icon right beside it
         val tempStr = report.displayTemp(config.tempUnit, config.numeralStyle)
@@ -308,7 +353,10 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
+        val isRtlSys = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
         val padH = 18f * d
+        val topLeftInset = if (isRtlSys) 30f * d else padH
+        val topRightInset = if (!isRtlSys) 30f * d else padH
         val padTop = 10f * d
         val padBottom = 8f * d
         val h = rect.height()
@@ -344,8 +392,9 @@ object WeatherWidgetRenderer {
         val subY = cityY + (if (compact) 15.5f * d else 17.5f * d)
 
         if (isArabic) {
-            // Right edge: 3D Icon + Big Temp
-            val iconRect = RectF(rect.width() - padH - iconSize, padTop, rect.width() - padH, padTop + iconSize)
+            // Right edge: 3D Icon + Big Temp (inset clear of refresh pill when LTR)
+            val iconRight = rect.width() - topRightInset
+            val iconRect = RectF(iconRight - iconSize, padTop, iconRight, padTop + iconSize)
             ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
 
             tempPaint.textAlign = Paint.Align.RIGHT
@@ -353,21 +402,22 @@ object WeatherWidgetRenderer {
             canvas.drawText(tempStr, tempRight, tempBaseline, tempPaint)
             val tempW = tempPaint.measureText(tempStr)
 
-            // Left edge: City + Condition/H-L with wide breathing room
-            val maxTextW = (tempRight - tempW - padH - 16f * d).coerceAtLeast(80f * d)
+            // Left edge: City (clear of refresh pill when RTL) + Condition/H-L
+            val maxCityW = (tempRight - tempW - topLeftInset - 14f * d).coerceAtLeast(64f * d)
+            val maxSubW = (tempRight - tempW - padH - 14f * d).coerceAtLeast(80f * d)
             cityPaint.textAlign = Paint.Align.LEFT
             subPaint.textAlign = Paint.Align.LEFT
             canvas.drawText(
-                TextUtils.ellipsize(report.cityName, cityPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
-                padH, cityY, cityPaint
+                TextUtils.ellipsize(report.cityName, cityPaint, maxCityW, TextUtils.TruncateAt.END).toString(),
+                topLeftInset, cityY, cityPaint
             )
             canvas.drawText(
-                TextUtils.ellipsize(todayLine, subPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
+                TextUtils.ellipsize(todayLine, subPaint, maxSubW, TextUtils.TruncateAt.END).toString(),
                 padH, subY, subPaint
             )
         } else {
-            // Left edge: 3D Icon + Big Temp
-            val iconRect = RectF(padH, padTop, padH + iconSize, padTop + iconSize)
+            // Left edge: 3D Icon + Big Temp (inset clear of refresh pill when RTL)
+            val iconRect = RectF(topLeftInset, padTop, topLeftInset + iconSize, padTop + iconSize)
             ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
 
             tempPaint.textAlign = Paint.Align.LEFT
@@ -375,16 +425,17 @@ object WeatherWidgetRenderer {
             canvas.drawText(tempStr, tempLeft, tempBaseline, tempPaint)
             val tempW = tempPaint.measureText(tempStr)
 
-            // Right edge: City + Condition/H-L
-            val maxTextW = (rect.width() - padH - (tempLeft + tempW) - 16f * d).coerceAtLeast(80f * d)
+            // Right edge: City (clear of refresh pill when LTR) + Condition/H-L
+            val maxCityW = (rect.width() - topRightInset - (tempLeft + tempW) - 14f * d).coerceAtLeast(64f * d)
+            val maxSubW = (rect.width() - padH - (tempLeft + tempW) - 14f * d).coerceAtLeast(80f * d)
             cityPaint.textAlign = Paint.Align.RIGHT
             subPaint.textAlign = Paint.Align.RIGHT
             canvas.drawText(
-                TextUtils.ellipsize(report.cityName, cityPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
-                rect.width() - padH, cityY, cityPaint
+                TextUtils.ellipsize(report.cityName, cityPaint, maxCityW, TextUtils.TruncateAt.END).toString(),
+                rect.width() - topRightInset, cityY, cityPaint
             )
             canvas.drawText(
-                TextUtils.ellipsize(todayLine, subPaint, maxTextW, TextUtils.TruncateAt.END).toString(),
+                TextUtils.ellipsize(todayLine, subPaint, maxSubW, TextUtils.TruncateAt.END).toString(),
                 rect.width() - padH, subY, subPaint
             )
         }
@@ -423,14 +474,16 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
+        val isRtlSys = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
         val padRight = 20f * d
         val padV = 16f * d
         val panelLeft = rect.width() * 0.42f
         val anchorX = rect.width() - padRight
+        val topIconRight = if (!isRtlSys) rect.width() - 30f * d else anchorX
         val iconSize = 28f * d
 
         // Top: Temp + 3D Icon + City
-        val iconRect = RectF(anchorX - iconSize, padV, anchorX, padV + iconSize)
+        val iconRect = RectF(topIconRight - iconSize, padV, topIconRight, padV + iconSize)
         ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
 
         val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -509,13 +562,15 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
+        val isRtlSys = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
         val padRight = 20f * d
         val padV = 16f * d
         val panelLeft = rect.width() * 0.42f
         val anchorX = rect.width() - padRight
+        val topIconRight = if (!isRtlSys) rect.width() - 30f * d else anchorX
         val iconSize = 32f * d
 
-        val iconRect = RectF(anchorX - iconSize, padV, anchorX, padV + iconSize)
+        val iconRect = RectF(topIconRight - iconSize, padV, topIconRight, padV + iconSize)
         ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
 
         val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -577,7 +632,10 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
+        val isRtlSys = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
         val padH = 20f * d
+        val topLeftInset = if (isRtlSys) 30f * d else padH
+        val topRightInset = if (!isRtlSys) 30f * d else padH
         val padTop = 16f * d
         val padBottom = 14f * d
         val iconSize = 38f * d
@@ -605,17 +663,24 @@ object WeatherWidgetRenderer {
         val condLine = "${report.conditionLabel(isArabic)} · ${report.displayHighLow(config.tempUnit, config.numeralStyle, isArabic)}"
 
         if (isArabic) {
-            val iconRect = RectF(rect.width() - padH - iconSize, padTop + 2f * d, rect.width() - padH, padTop + 2f * d + iconSize)
+            val iconRight = rect.width() - topRightInset
+            val iconRect = RectF(iconRight - iconSize, padTop + 2f * d, iconRight, padTop + 2f * d + iconSize)
             ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
             canvas.drawText(tempStr, iconRect.left - 8f * d, padTop + 34f * d, tempPaint)
-            canvas.drawText(report.cityName, padH, padTop + 15f * d, cityPaint)
-            canvas.drawText(condLine, padH, padTop + 33f * d, condPaint)
+            val tempLeft = iconRect.left - 8f * d - tempPaint.measureText(tempStr)
+            val maxCityW = (tempLeft - topLeftInset - 10f * d).coerceAtLeast(60f * d)
+            val maxCondW = (tempLeft - padH - 10f * d).coerceAtLeast(70f * d)
+            canvas.drawText(TextUtils.ellipsize(report.cityName, cityPaint, maxCityW, TextUtils.TruncateAt.END).toString(), topLeftInset, padTop + 15f * d, cityPaint)
+            canvas.drawText(TextUtils.ellipsize(condLine, condPaint, maxCondW, TextUtils.TruncateAt.END).toString(), padH, padTop + 33f * d, condPaint)
         } else {
-            val iconRect = RectF(padH, padTop + 2f * d, padH + iconSize, padTop + 2f * d + iconSize)
+            val iconRect = RectF(topLeftInset, padTop + 2f * d, topLeftInset + iconSize, padTop + 2f * d + iconSize)
             ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
             canvas.drawText(tempStr, iconRect.right + 8f * d, padTop + 34f * d, tempPaint)
-            canvas.drawText(report.cityName, rect.width() - padH, padTop + 15f * d, cityPaint)
-            canvas.drawText(condLine, rect.width() - padH, padTop + 33f * d, condPaint)
+            val tempRight = iconRect.right + 8f * d + tempPaint.measureText(tempStr)
+            val maxCityW = (rect.width() - topRightInset - tempRight - 10f * d).coerceAtLeast(60f * d)
+            val maxCondW = (rect.width() - padH - tempRight - 10f * d).coerceAtLeast(70f * d)
+            canvas.drawText(TextUtils.ellipsize(report.cityName, cityPaint, maxCityW, TextUtils.TruncateAt.END).toString(), rect.width() - topRightInset, padTop + 15f * d, cityPaint)
+            canvas.drawText(TextUtils.ellipsize(condLine, condPaint, maxCondW, TextUtils.TruncateAt.END).toString(), rect.width() - padH, padTop + 33f * d, condPaint)
         }
 
         // Airy 6-hour sparkline
@@ -691,16 +756,19 @@ object WeatherWidgetRenderer {
         d: Float
     ) {
         val isArabic = config.isArabic
+        val isRtlSys = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
         val padH = 18f * d
+        val topLeftInset = if (isRtlSys) 28f * d else padH
+        val topRightInset = if (!isRtlSys) 28f * d else padH
         val padV = 15f * d
         val align = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         val anchorX = if (isArabic) rect.width() - padH else padH
 
-        val iconSize = 30f * d
+        val iconSize = 26f * d
         val iconRect = if (isArabic) {
-            RectF(padH, padV - 2f * d, padH + iconSize, padV - 2f * d + iconSize)
+            RectF(topLeftInset, padV - 1f * d, topLeftInset + iconSize, padV - 1f * d + iconSize)
         } else {
-            RectF(rect.width() - padH - iconSize, padV - 2f * d, rect.width() - padH, padV - 2f * d + iconSize)
+            RectF(rect.width() - topRightInset - iconSize, padV - 1f * d, rect.width() - topRightInset, padV - 1f * d + iconSize)
         }
         ThemeArtworkRenderer.drawWeatherIcon(context, canvas, report.condition, report.isDay, iconRect)
 
@@ -710,8 +778,10 @@ object WeatherWidgetRenderer {
             color = palette.secondaryText
             textAlign = align
         }
-        val cityEllipsized = TextUtils.ellipsize(report.cityName, cityPaint, rect.width() - padH * 2f - iconSize - 8f * d, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(cityEllipsized, anchorX, padV + 13f * d, cityPaint)
+        val cityAnchorX = if (isArabic) rect.width() - topRightInset else topLeftInset
+        val cityMaxW = (rect.width() - topLeftInset - topRightInset - iconSize - 8f * d).coerceAtLeast(48f * d)
+        val cityEllipsized = TextUtils.ellipsize(report.cityName, cityPaint, cityMaxW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(cityEllipsized, cityAnchorX, padV + 13f * d, cityPaint)
 
         val tempPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = if (config.heroBold) cachedBold else cachedMedium

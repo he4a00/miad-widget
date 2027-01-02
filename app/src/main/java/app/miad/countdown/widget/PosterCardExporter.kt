@@ -318,6 +318,30 @@ object PosterCardExporter {
         _previewRequest.value = null
     }
 
+    fun openEditorialPreview(
+        fileName: String,
+        chooserTitle: String,
+        eyebrow: String,
+        bodyText: String,
+        reference: String,
+        footnote: String?,
+        footerBrand: String,
+        isArabic: Boolean,
+        bodyFontSize: Float = 50f
+    ) {
+        _previewRequest.value = ShareCardPreviewRequest(
+            fileName = fileName,
+            chooserTitle = chooserTitle,
+            eyebrow = eyebrow,
+            bodyText = bodyText,
+            reference = reference,
+            footnote = footnote,
+            footerBrand = footerBrand,
+            bodyFontSize = bodyFontSize,
+            isArabic = isArabic
+        )
+    }
+
     private val exportScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private const val PREF_FILE = "miad_personalization_prefs"
     private const val KEY_SHARE_STYLE = "share_card_style"

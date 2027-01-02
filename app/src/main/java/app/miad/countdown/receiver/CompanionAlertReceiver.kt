@@ -264,6 +264,80 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                     showNotification(context, 7430, title, body, MainActivity.DEST_QURAN)
                 }
             }
+
+            CompanionAlertScheduler.KIND_RAMADAN_SUHOOR -> {
+                val ramadanActive = app.miad.countdown.data.RamadanRepository.getInstance(context)
+                    .isRamadanModeActive(prayerCfg.hijriOffsetDays)
+                if (ramadanActive) {
+                    val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, System.currentTimeMillis())
+                    val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis
+                    val fajrLabel = if (fajrMs != null) {
+                        app.miad.countdown.data.PrayerEngine.formatTime12h(
+                            fajrMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                        )
+                    } else ""
+                    val mins45 = CountdownCalculator.applyNumeralStyle("45", config.numeralStyle)
+                    val title = if (isArabic) {
+                        "وقت السحور المبارك · $mins45 دقيقة قبل الفجر 🌙"
+                    } else {
+                        "Blessed Suhoor Time · 45 min before Fajr 🌙"
+                    }
+                    val body = if (isArabic) {
+                        val suffix = if (fajrLabel.isNotBlank()) " · أذان الفجر $fajrLabel" else ""
+                        "«تَسَحَّرُوا فَإِنَّ فِي السَّحُورِ بَرَكَةً»$suffix"
+                    } else {
+                        val suffix = if (fajrLabel.isNotBlank()) " · Fajr Adhan at $fajrLabel" else ""
+                        "\"Take Suhoor, for indeed there is blessing in Suhoor.\"$suffix"
+                    }
+                    showNotification(context, 7440, title, body, MainActivity.DEST_PRAYER)
+                }
+            }
+
+            CompanionAlertScheduler.KIND_FRIDAY_ISTIJABA -> {
+                val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, System.currentTimeMillis())
+                val maghribMs = schedule.entryFor(PrayerName.MAGHRIB)?.epochMillis
+                val maghribLabel = if (maghribMs != null) {
+                    app.miad.countdown.data.PrayerEngine.formatTime12h(
+                        maghribMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                    )
+                } else ""
+                val title = if (isArabic) {
+                    "ساعة الاستجابة · آخر ساعة من الجمعة ✨"
+                } else {
+                    "Hour of Acceptance · Last Hour of Friday ✨"
+                }
+                val body = if (isArabic) {
+                    val mPart = if (maghribLabel.isNotBlank()) " ($maghribLabel)" else ""
+                    "آخر ساعة قبل المغرب$mPart · ألحّ على الله بالدعاء وافتح خزنة دعائك"
+                } else {
+                    val mPart = if (maghribLabel.isNotBlank()) " ($maghribLabel)" else ""
+                    "The blessed final hour before Maghrib$mPart · Open your Du'a Vault and supplicate"
+                }
+                showNotification(context, 7441, title, body, MainActivity.DEST_ADHKAR)
+            }
+
+            CompanionAlertScheduler.KIND_LAST_THIRD -> {
+                val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, System.currentTimeMillis())
+                val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis
+                val fajrLabel = if (fajrMs != null) {
+                    app.miad.countdown.data.PrayerEngine.formatTime12h(
+                        fajrMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                    )
+                } else ""
+                val title = if (isArabic) {
+                    "الثلث الأخير من الليل · وقت القرب والدعاء 🌙"
+                } else {
+                    "Last Third of the Night · Time of Qiyam & Du'a 🌙"
+                }
+                val body = if (isArabic) {
+                    val fPart = if (fajrLabel.isNotBlank()) " حتى الفجر ($fajrLabel)" else ""
+                    "«هل من داعٍ فأستجيب له» · وقت الوتر والتهجّد والدعاء$fPart"
+                } else {
+                    val fPart = if (fajrLabel.isNotBlank()) " until Fajr ($fajrLabel)" else ""
+                    "A blessed window for Witr, Tahajjud, and heartfelt Du'a$fPart"
+                }
+                showNotification(context, 7442, title, body, MainActivity.DEST_ADHKAR)
+            }
         }
 
         // Reschedule next occurrence cleanly & refresh live prayer chronometer
@@ -552,6 +626,76 @@ class CompanionAlertReceiver : BroadcastReceiver() {
                         "Read a quick page, dhikr, or hadith before midnight to protect your streak"
                     }
                     receiver.showNotification(context, 7509, title, body, MainActivity.DEST_QURAN)
+                }
+
+                CompanionAlertScheduler.KIND_RAMADAN_SUHOOR -> {
+                    val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, System.currentTimeMillis())
+                    val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis
+                    val fajrLabel = if (fajrMs != null) {
+                        app.miad.countdown.data.PrayerEngine.formatTime12h(
+                            fajrMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                        )
+                    } else ""
+                    val mins45 = CountdownCalculator.applyNumeralStyle("45", config.numeralStyle)
+                    val title = if (isArabic) {
+                        "وقت السحور المبارك · $mins45 دقيقة قبل الفجر 🌙"
+                    } else {
+                        "Blessed Suhoor Time · 45 min before Fajr 🌙"
+                    }
+                    val body = if (isArabic) {
+                        val suffix = if (fajrLabel.isNotBlank()) " · أذان الفجر $fajrLabel" else ""
+                        "«تَسَحَّرُوا فَإِنَّ فِي السَّحُورِ بَرَكَةً»$suffix"
+                    } else {
+                        val suffix = if (fajrLabel.isNotBlank()) " · Fajr Adhan at $fajrLabel" else ""
+                        "\"Take Suhoor, for indeed there is blessing in Suhoor.\"$suffix"
+                    }
+                    receiver.showNotification(context, 7510, title, body, MainActivity.DEST_PRAYER)
+                }
+
+                CompanionAlertScheduler.KIND_FRIDAY_ISTIJABA -> {
+                    val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, System.currentTimeMillis())
+                    val maghribMs = schedule.entryFor(PrayerName.MAGHRIB)?.epochMillis
+                    val maghribLabel = if (maghribMs != null) {
+                        app.miad.countdown.data.PrayerEngine.formatTime12h(
+                            maghribMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                        )
+                    } else ""
+                    val title = if (isArabic) {
+                        "ساعة الاستجابة · آخر ساعة من الجمعة ✨"
+                    } else {
+                        "Hour of Acceptance · Last Hour of Friday ✨"
+                    }
+                    val body = if (isArabic) {
+                        val mPart = if (maghribLabel.isNotBlank()) " ($maghribLabel)" else ""
+                        "آخر ساعة قبل المغرب$mPart · ألحّ على الله بالدعاء وافتح خزنة دعائك"
+                    } else {
+                        val mPart = if (maghribLabel.isNotBlank()) " ($maghribLabel)" else ""
+                        "The blessed final hour before Maghrib$mPart · Open your Du'a Vault and supplicate"
+                    }
+                    receiver.showNotification(context, 7511, title, body, MainActivity.DEST_ADHKAR)
+                }
+
+                CompanionAlertScheduler.KIND_LAST_THIRD -> {
+                    val schedule = app.miad.countdown.data.PrayerEngine.computeForContext(context, System.currentTimeMillis())
+                    val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis
+                    val fajrLabel = if (fajrMs != null) {
+                        app.miad.countdown.data.PrayerEngine.formatTime12h(
+                            fajrMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                        )
+                    } else ""
+                    val title = if (isArabic) {
+                        "الثلث الأخير من الليل · وقت القرب والدعاء 🌙"
+                    } else {
+                        "Last Third of the Night · Time of Qiyam & Du'a 🌙"
+                    }
+                    val body = if (isArabic) {
+                        val fPart = if (fajrLabel.isNotBlank()) " حتى الفجر ($fajrLabel)" else ""
+                        "«هل من داعٍ فأستجيب له» · وقت الوتر والتهجّد والدعاء$fPart"
+                    } else {
+                        val fPart = if (fajrLabel.isNotBlank()) " until Fajr ($fajrLabel)" else ""
+                        "A blessed window for Witr, Tahajjud, and heartfelt Du'a$fPart"
+                    }
+                    receiver.showNotification(context, 7512, title, body, MainActivity.DEST_ADHKAR)
                 }
 
                 KIND_COUNTDOWN_TEST -> {

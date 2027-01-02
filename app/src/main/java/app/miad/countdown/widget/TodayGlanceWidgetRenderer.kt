@@ -107,14 +107,17 @@ object TodayGlanceWidgetRenderer {
         val effectiveConfig = app.miad.countdown.data.CountdownEventsRepository.getInstance(context)
             .resolveConfigForEvent(config, activeEvent)
         val snapshot = CountdownCalculator.compute(effectiveConfig, nowMillis)
-        val prayerSchedule = PrayerEngine.computeForContext(context, nowMillis, prayerConfigOverride)
+        val prayerConfig = prayerConfigOverride ?: app.miad.countdown.data.PrayerRepository.getInstance(context).readConfig()
+        val prayerSchedule = PrayerEngine.computeForContext(context, nowMillis, prayerConfig)
+        val isRamadanMode = app.miad.countdown.data.RamadanRepository.getInstance(context)
+            .isRamadanModeActive(prayerConfig.hijriOffsetDays, nowMillis)
         val dhikrLine = CountdownCalculator.applyNumeralStyle(
             ThemeQuotes.getDailyLine(context, effectiveConfig, snapshot, nowMillis),
             effectiveConfig.numeralStyle
         )
 
         val padH = 16f * d
-        val padV = 13f * d
+        val padV = 12f * d
 
         // ── ZONE 1 (Top Row): RTL-aware Weather opposite Countdown pill ──
         val iconSize = 26f * d
@@ -196,61 +199,122 @@ object TodayGlanceWidgetRenderer {
             canvas.drawText(ellipCity, cityLeft, topRowCenterY + 4f * d, cityPaint)
         }
 
-        // ── ZONE 2 (Middle Row): Next Prayer (or Ramadan Iftar/Suhoor) + Hijri Date ──
-        val midY = safeH * 0.55f
-        val ramadan = app.miad.countdown.data.IslamicOccasions.ramadanStatus(prayerSchedule, nowMillis)
-        val prayerHeadline = if (ramadan != null) {
-            val ramRem = PrayerEngine.formatRemainingCompact(
-                (ramadan.targetEpochMillis - nowMillis).coerceAtLeast(0L), isArabic, config.numeralStyle
-            )
-            val ramTime = PrayerEngine.formatTime12h(
-                ramadan.targetEpochMillis, isArabic, config.numeralStyle, prayerSchedule.utcOffsetSeconds
-            )
-            if (isArabic) "${ramadan.labelAr}: $ramRem · $ramTime" else "${ramadan.labelEn}: $ramRem · $ramTime"
+        // Subtle divider line above Dhikr (computed before middle zone so middle rows never touch it)
+        val divY = safeH - padV - 23f * d
+
+        // ── ZONE 2 (Middle Row): Next Prayer + Golden Ramadan Iftar/Suhoor Tag + Hijri Date ──
+        val midY = (safeH * 0.52f).coerceAtMost(divY - 22f * d)
+        val nextName = if (isArabic) prayerSchedule.nextPrayer.name.labelAr else prayerSchedule.nextPrayer.name.labelEn
+        val nextTime = PrayerEngine.formatTime12h(
+            prayerSchedule.nextPrayer.epochMillis, isArabic, config.numeralStyle, prayerSchedule.utcOffsetSeconds
+        )
+        val remStr = PrayerEngine.formatRemainingCompact(prayerSchedule.remainingMillis(nowMillis), isArabic, config.numeralStyle)
+        val prayerHeadline = if (isArabic) {
+            "صلاة $nextName بعد $remStr · $nextTime"
         } else {
-            val nextName = if (isArabic) prayerSchedule.nextPrayer.name.labelAr else prayerSchedule.nextPrayer.name.labelEn
-            val nextTime = PrayerEngine.formatTime12h(
-                prayerSchedule.nextPrayer.epochMillis, isArabic, config.numeralStyle, prayerSchedule.utcOffsetSeconds
-            )
-            val remStr = PrayerEngine.formatRemainingCompact(prayerSchedule.remainingMillis(nowMillis), isArabic, config.numeralStyle)
-            if (isArabic) "صلاة $nextName بعد $remStr · $nextTime" else "$nextName in $remStr · $nextTime"
+            "$nextName in $remStr · $nextTime"
         }
 
-        // Compact 1-tap Prayer Check-In pill on physical left of middle row (matches glance_prayer_checkin_zone)
+        // Compute live Iftar / Suhoor tag when Ramadan Mode is active (real Ramadan or Preview Mode)
+        val ramadanTagText: String? = if (isRamadanMode) {
+            val fajrMs = prayerSchedule.entryFor(app.miad.countdown.data.PrayerName.FAJR)?.epochMillis
+            val maghribMs = prayerSchedule.entryFor(app.miad.countdown.data.PrayerName.MAGHRIB)?.epochMillis
+            if (fajrMs != null && maghribMs != null) {
+                if (nowMillis in fajrMs until maghribMs) {
+                    val ramRem = PrayerEngine.formatRemainingCompact((maghribMs - nowMillis).coerceAtLeast(0L), isArabic, config.numeralStyle)
+                    if (isArabic) "🌙 الإفطار $ramRem" else "🌙 Iftar $ramRem"
+                } else {
+                    val targetFajr = if (nowMillis < fajrMs) {
+                        fajrMs
+                    } else {
+                        PrayerEngine.computeEntriesForDate(
+                            epochMillis = nowMillis + 86_400_000L,
+                            latitude = prayerSchedule.latitude,
+                            longitude = prayerSchedule.longitude,
+                            config = prayerConfig,
+                            utcOffsetSecondsOverride = prayerSchedule.utcOffsetSeconds
+                        ).firstOrNull { it.name == app.miad.countdown.data.PrayerName.FAJR }?.epochMillis
+                            ?: (fajrMs + 86_400_000L)
+                    }
+                    val ramRem = PrayerEngine.formatRemainingCompact((targetFajr - nowMillis).coerceAtLeast(0L), isArabic, config.numeralStyle)
+                    if (isArabic) "🌙 الإمساك $ramRem" else "🌙 Suhoor $ramRem"
+                }
+            } else null
+        } else null
+
+        // Crisp frosted 1-tap Prayer Check-In pill on physical left 30% (matches glance_prayer_checkin_zone)
         val checkedToday = app.miad.countdown.data.PrayerRepository.getInstance(context).readCheckedPrayersToday()
         val chkCount = checkedToday.size.coerceIn(0, 5)
-        val chkLabel = "✓ ${CountdownCalculator.applyNumeralStyle("$chkCount/5", config.numeralStyle)}"
-        val chkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val allPrayed = chkCount >= 5
+        val chkLabelRaw = if (isArabic) "✓ صليت" else "✓ Prayed"
+        val chkPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold
-            textSize = 10.5f * d
-            color = if (chkCount >= 5) Color.parseColor("#4ADE80") else accent
+            textSize = if (isArabic) 10.5f * d else 9.8f * d
+            color = if (allPrayed) {
+                if (palette.isLight) Color.parseColor("#15803D") else Color.parseColor("#4ADE80")
+            } else {
+                palette.primaryText
+            }
             textAlign = Paint.Align.CENTER
         }
-        val chkW = (chkPaint.measureText(chkLabel) + 16f * d).coerceAtLeast(48f * d)
-        val chkH = 22f * d
-        val chkTop = midY - 12f * d
+        val maxChkW = (safeW * 0.30f - padH - 2f * d).coerceAtLeast(52f * d)
+        val chkLabel = TextUtils.ellipsize(chkLabelRaw, chkPaint, (maxChkW - 10f * d).coerceAtLeast(32f * d), TextUtils.TruncateAt.END).toString()
+        val chkW = (chkPaint.measureText(chkLabel) + 14f * d).coerceIn(50f * d, maxChkW)
+        val chkH = 21.5f * d
+        val chkTop = midY - 13.5f * d
         val chkRect = RectF(padH, chkTop, padH + chkW, chkTop + chkH)
+        if (!allPrayed && !palette.isLight) {
+            canvas.drawRoundRect(
+                chkRect, chkH / 2f, chkH / 2f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(56, 8, 12, 22) }
+            )
+        }
         canvas.drawRoundRect(
             chkRect, chkH / 2f, chkH / 2f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (chkCount >= 5) Color.argb(46, 74, 222, 128) else ThemeArtworkRenderer.withAlpha(accent, 32)
+                color = when {
+                    allPrayed && palette.isLight -> Color.argb(48, 22, 163, 74)
+                    allPrayed -> Color.argb(58, 74, 222, 128)
+                    palette.isLight -> Color.argb(158, 255, 255, 255)
+                    else -> Color.argb(44, 255, 255, 255)
+                }
             }
         )
         canvas.drawRoundRect(
             chkRect, chkH / 2f, chkH / 2f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 0.85f * d
-                color = if (chkCount >= 5) Color.argb(130, 74, 222, 128) else ThemeArtworkRenderer.withAlpha(accent, 95)
+                strokeWidth = 0.9f * d
+                color = when {
+                    allPrayed && palette.isLight -> Color.argb(155, 22, 163, 74)
+                    allPrayed -> Color.argb(175, 74, 222, 128)
+                    else -> ThemeArtworkRenderer.withAlpha(accent, if (palette.isLight) 125 else 145)
+                }
             }
         )
-        canvas.drawText(chkLabel, chkRect.centerX(), chkRect.centerY() + 3.6f * d, chkPaint)
+        val chkBaseY = chkRect.centerY() - (chkPaint.fontMetrics.ascent + chkPaint.fontMetrics.descent) / 2f
+        canvas.drawText(chkLabel, chkRect.centerX(), chkBaseY, chkPaint)
+
+        // Subtle daily prayer tally directly beneath the frosted check-in pill
+        val tallyStr = CountdownCalculator.applyNumeralStyle("$chkCount/5", config.numeralStyle)
+        val tallyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tfMedium
+            textSize = 9.2f * d
+            color = if (allPrayed) {
+                if (palette.isLight) Color.parseColor("#15803D") else Color.parseColor("#4ADE80")
+            } else {
+                palette.secondaryText
+            }
+            textAlign = Paint.Align.CENTER
+        }
+        val subRowY = (midY + 16f * d).coerceAtMost(divY - 5.5f * d)
+        canvas.drawText(tallyStr, chkRect.centerX(), subRowY, tallyPaint)
 
         val prayerMaxW = (safeW - padH * 2f - chkW - 10f * d).coerceAtLeast(80f * d)
         val prayerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfSemiBold
             color = palette.primaryText
-            textSize = 13.5f * d
+            textSize = 13.2f * d
             textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         }
         val midX = if (isArabic) safeW - padH else chkRect.right + 10f * d
@@ -264,14 +328,53 @@ object TodayGlanceWidgetRenderer {
         val hijriPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tfRegular
             color = accent
-            textSize = 10.5f * d
+            textSize = 10.2f * d
             textAlign = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
         }
-        val ellipHijri = TextUtils.ellipsize(hijriStr, hijriPaint, prayerMaxW, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(ellipHijri, midX, midY + 15.5f * d, hijriPaint)
 
-        // Subtle divider line above Dhikr
-        val divY = safeH - padV - 23f * d
+        if (ramadanTagText != null) {
+            val tagPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = tfSemiBold
+                textSize = 9.2f * d
+                color = if (palette.isLight) Color.parseColor("#8A5D00") else Color.parseColor("#F5CE66")
+                textAlign = Paint.Align.CENTER
+            }
+            val maxTagW = (prayerMaxW * 0.56f).coerceAtLeast(62f * d)
+            val ellipTag = TextUtils.ellipsize(ramadanTagText, tagPaint, (maxTagW - 10f * d).coerceAtLeast(36f * d), TextUtils.TruncateAt.END).toString()
+            val tagW = (tagPaint.measureText(ellipTag) + 12f * d).coerceAtMost(maxTagW)
+            val tagH = 16.5f * d
+            val tagBottom = (divY - 3.5f * d).coerceAtMost(subRowY + 4f * d)
+            val tagTop = tagBottom - tagH
+            val tagRect = if (isArabic) {
+                RectF(chkRect.right + 8f * d, tagTop, chkRect.right + 8f * d + tagW, tagBottom)
+            } else {
+                RectF(safeW - padH - tagW, tagTop, safeW - padH, tagBottom)
+            }
+            canvas.drawRoundRect(
+                tagRect, tagH / 2f, tagH / 2f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (palette.isLight) Color.argb(46, 180, 130, 20) else Color.argb(56, 212, 175, 55)
+                }
+            )
+            canvas.drawRoundRect(
+                tagRect, tagH / 2f, tagH / 2f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 0.85f * d
+                    color = if (palette.isLight) Color.argb(145, 168, 118, 16) else Color.argb(175, 245, 206, 102)
+                }
+            )
+            val tagBaseY = tagRect.centerY() - (tagPaint.fontMetrics.ascent + tagPaint.fontMetrics.descent) / 2f
+            canvas.drawText(ellipTag, tagRect.centerX(), tagBaseY, tagPaint)
+
+            val hijriMaxW = (prayerMaxW - tagW - 8f * d).coerceAtLeast(36f * d)
+            val ellipHijri = TextUtils.ellipsize(hijriStr, hijriPaint, hijriMaxW, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ellipHijri, midX, subRowY, hijriPaint)
+        } else {
+            val ellipHijri = TextUtils.ellipsize(hijriStr, hijriPaint, prayerMaxW, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ellipHijri, midX, subRowY, hijriPaint)
+        }
+
         val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (palette.isLight) Color.argb(28, 0, 0, 0) else Color.argb(38, 255, 255, 255)
             strokeWidth = 1f * d

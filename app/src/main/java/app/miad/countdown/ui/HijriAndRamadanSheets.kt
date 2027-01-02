@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -54,7 +58,10 @@ import app.miad.countdown.data.PrayerEngine
 import app.miad.countdown.data.PrayerName
 import app.miad.countdown.data.PrayerRepository
 import app.miad.countdown.data.PrayerSchedule
+import app.miad.countdown.data.QuranRepository
+import app.miad.countdown.data.RamadanFastStatus
 import app.miad.countdown.data.RamadanRepository
+import app.miad.countdown.widget.PosterCardExporter
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -707,11 +714,11 @@ private fun LegendDot(color: Color, label: String) {
 }
 
 /**
- * Ramadan Companion Sheet:
- * - Live Iftar / Suhoor countdown
- * - Daily Taraweeh / Qiyam check-in
- * - 30-Juz Ramadan Khatma Checklist
- * - Last 10 Nights (العشر الأواخر) tracker highlighting Odd Nights (21, 23, 25, 27, 29)
+ * Ramadan 1448 Sanctuary Sheet (Obsidian + Gold):
+ * - Tab 0 (Today / اليوم): Live Iftar/Suhoor countdown hero, Ramadan Daily Du'a card,
+ *   Taraweeh Raka'at pill (8 / 11 / 20), Daily Charity (صدقة اليوم) toggle, and Share Ramadan Progress Card.
+ * - Tab 1 (Khatma / الختمة): Dynamic 30-Day Khatma Planner synced with Mushaf bookmark + 30-Juz toggle grid.
+ * - Tab 2 (Fasting / الصيام): Interactive 30-day Fasting grid (Fasted / Excused / Qada / Unlogged) + Last 10 Nights.
  */
 @Composable
 fun RamadanCompanionDialog(
@@ -725,12 +732,38 @@ fun RamadanCompanionDialog(
     val haptic = LocalHapticFeedback.current
     val isArabic = config.isArabic
     val repo = remember { RamadanRepository.getInstance(context) }
+    val prayerCfg = remember { PrayerRepository.getInstance(context).readConfig() }
+    val quranBookmark = remember { QuranRepository.getInstance(context).readBookmark() }
 
+    val ramadanDay = remember(prayerCfg.hijriOffsetDays, nowMillis / 60_000L) {
+        repo.currentRamadanDay(prayerCfg.hijriOffsetDays, nowMillis)
+    }
+    val isActualRamadan = remember(prayerCfg.hijriOffsetDays, nowMillis / 60_000L) {
+        HijriCalendarHelper.isRamadan(nowMillis, prayerCfg.hijriOffsetDays)
+    }
+
+    var activeTab by remember { mutableIntStateOf(0) }
     var doneJuz by remember { mutableStateOf(repo.readCompletedJuz()) }
     var doneLast10 by remember { mutableStateOf(repo.readCompletedLast10Nights()) }
-    var taraweehDone by remember { mutableStateOf(repo.isTaraweehDoneToday()) }
+    var taraweehRakaat by remember { mutableIntStateOf(repo.readTaraweehRakaatToday()) }
+    var charityDone by remember { mutableStateOf(repo.isCharityDoneToday()) }
+    var fastStatuses by remember { mutableStateOf(repo.readAllDayFastStatuses()) }
 
     fun fmt(n: Int): String = CountdownCalculator.applyNumeralStyle(n.toString(), config.numeralStyle)
+
+    fun fmtPagesPerPrayer(value: Float): String {
+        val rounded = kotlin.math.round(value * 10f) / 10f
+        val raw = if (rounded == rounded.toInt().toFloat()) {
+            rounded.toInt().toString()
+        } else {
+            String.format(Locale.US, "%.1f", rounded)
+        }
+        return CountdownCalculator.applyNumeralStyle(raw, config.numeralStyle)
+    }
+
+    val gold = Color(0xFFF5C86B)
+    val emerald = Color(0xFF4ADE80)
+    val sky = Color(0xFF38BDF8)
 
     val fajrMs = schedule.entryFor(PrayerName.FAJR)?.epochMillis ?: nowMillis
     val maghribMs = schedule.entryFor(PrayerName.MAGHRIB)?.epochMillis ?: nowMillis
@@ -750,230 +783,639 @@ fun RamadanCompanionDialog(
     val rM = CountdownCalculator.formatDigits((remSec % 3600L) / 60L, 2, config.numeralStyle)
     val rS = CountdownCalculator.formatDigits(remSec % 60L, 2, config.numeralStyle)
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    val fajrLabel = remember(fajrMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds) {
+        PrayerEngine.formatTime12h(fajrMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds)
+    }
+    val maghribLabel = remember(maghribMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds) {
+        PrayerEngine.formatTime12h(maghribMs, isArabic, config.numeralStyle, schedule.utcOffsetSeconds)
+    }
+
+    val dailyDua = remember(ramadanDay) { repo.dailyRamadanDua(ramadanDay) }
+    val khatmaPlan = remember(quranBookmark.page, ramadanDay) {
+        repo.computeDynamicKhatmaPlan(currentPage = quranBookmark.page, ramadanDay = ramadanDay)
+    }
+
+    val fastedCount = fastStatuses.values.count { it == RamadanFastStatus.FASTED }
+    val excusedCount = fastStatuses.values.count { it == RamadanFastStatus.EXCUSED }
+    val qadaCount = fastStatuses.values.count { it == RamadanFastStatus.QADA }
+
+    val dialogSubtitle = if (repo.isPreviewEnabled() && !isActualRamadan) {
+        if (isArabic) "رمضان ١٤٤٨ هـ · وضع المعاينة مفعّل" else "Ramadan 1448 AH · Preview Mode Active"
+    } else {
+        if (isArabic) "اليوم ${fmt(ramadanDay)} من رمضان · تقبّل الله طاعتكم"
+        else "Ramadan Day ${fmt(ramadanDay)} · May Allah accept your fasting"
+    }
+
+    MiadStudioDialog(
+        title = if (isArabic) "رفيق رمضان المبارك 🌙" else "Ramadan Sanctuary 🌙",
+        subtitle = dialogSubtitle,
+        isArabic = isArabic,
+        accent = gold,
+        maxWidthFraction = 0.94f,
+        onDismiss = onDismiss
     ) {
+        MiadSegmentedTabs(
+            labels = if (isArabic) listOf("اليوم", "الختمة", "الصيام") else listOf("Today", "Khatma", "Fasting"),
+            selectedIndex = activeTab,
+            onSelect = { activeTab = it },
+            accent = gold
+        )
+
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .heightIn(max = 680.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF0A1222))
-                .border(1.dp, Color(0x66F5C86B), RoundedCornerShape(26.dp))
-                .padding(18.dp),
+                .fillMaxWidth()
+                .heightIn(max = 470.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "رفيق رمضان المبارك 🌙" else "Ramadan Companion 🌙",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFFFDF6E3)
-                    )
-                    Text(
-                        text = if (repo.isPreviewEnabled() && !HijriCalendarHelper.isRamadan()) {
-                            if (isArabic) "وضع المعاينة مفعّل" else "Preview Mode Active"
-                        } else {
-                            if (isArabic) "تقبّل الله طاعتكم" else "May Allah accept your fasting"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFF5C86B)
-                    )
-                }
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "Close",
-                    tint = Color(0xFF94A3B8),
-                    modifier = Modifier.size(22.dp).clickable(onClick = onDismiss)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Live Iftar / Suhoor Countdown Hero
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0x1FF5C86B))
-                        .border(1.dp, Color(0x55F5C86B), RoundedCornerShape(20.dp))
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = targetLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFF5C86B)
-                    )
-                    Text(
-                        text = "$rH:$rM:$rS",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFFFDF6E3)
-                    )
-                }
-
-                // Daily Taraweeh / Qiyam Toggle
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (taraweehDone) Color(0x224ADE80) else Color.White.copy(alpha = 0.05f))
-                        .border(
-                            1.dp,
-                            if (taraweehDone) Color(0x664ADE80) else Color.White.copy(alpha = 0.1f),
-                            RoundedCornerShape(16.dp)
-                        )
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            taraweehDone = repo.toggleTaraweehToday()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isArabic) "صلاة التراويح والقيام اليوم" else "Today's Taraweeh & Qiyam",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color(0xFFFDF6E3)
-                    )
-                    Text(
-                        text = if (taraweehDone) (if (isArabic) "تم ✓" else "Done ✓") else (if (isArabic) "تسجيل" else "Log"),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (taraweehDone) Color(0xFF4ADE80) else Color(0xFFF5C86B)
-                    )
-                }
-
-                // 30-Juz Ramadan Khatma Checklist
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White.copy(alpha = 0.04f))
-                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+            when (activeTab) {
+                0 -> {
+                    // ─── Live Iftar / Suhoor Countdown Hero ──────────────────
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0x2BF5C86B), Color(0x10F5C86B))
+                                )
+                            )
+                            .border(1.dp, Color(0x66F5C86B), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = if (isArabic) "ختمة رمضان (٣٠ جزءاً)" else "Ramadan Khatma (30 Juz)",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFFFDF6E3)
+                            text = targetLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = gold
                         )
                         Text(
-                            text = "${fmt(doneJuz.size)} / ${fmt(30)}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFFF5C86B)
+                            text = "$rH:$rM:$rS",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 30.sp
+                            ),
+                            color = Color(0xFFFDF6E3)
                         )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            Text(
+                                text = if (isArabic) "الإمساك · $fajrLabel" else "Suhoor · $fajrLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFCBD5E1)
+                            )
+                            Text(
+                                text = if (isArabic) "الإفطار · $maghribLabel" else "Iftar · $maghribLabel",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = gold
+                            )
+                        }
                     }
-                    (1..30).toList().chunked(6).forEach { row ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.forEach { juz ->
-                                val done = doneJuz.contains(juz)
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (done) Color(0xFF4ADE80).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.06f))
-                                        .border(
-                                            1.dp,
-                                            if (done) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.1f),
-                                            RoundedCornerShape(10.dp)
+
+                    // ─── Ramadan Daily Du'a Card ─────────────────────────────
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.045f))
+                            .border(1.dp, gold.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) {
+                                "دعاء اليوم ${fmt(ramadanDay)} من رمضان ✨"
+                            } else {
+                                "Ramadan Day ${fmt(ramadanDay)} Du'a ✨"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = gold
+                        )
+                        Text(
+                            text = dailyDua.first,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 25.sp
+                            ),
+                            color = Color(0xFFFDF6E3),
+                            textAlign = if (isArabic) TextAlign.Start else TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (!isArabic) {
+                            Text(
+                                text = dailyDua.second,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                                color = Color(0xFFCBD5E1)
+                            )
+                        }
+                    }
+
+                    // ─── Today's Taraweeh Raka'at Pill (8 / 11 / 20 ركعة) ───
+                    val taraweehDone = taraweehRakaat > 0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (taraweehDone) Color(0x1E4ADE80) else Color.White.copy(alpha = 0.045f))
+                            .border(
+                                1.dp,
+                                if (taraweehDone) Color(0x664ADE80) else Color.White.copy(alpha = 0.10f),
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                taraweehRakaat = repo.cycleTaraweehRakaatToday()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "صلاة التراويح والقيام" else "Today's Taraweeh & Qiyam",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFFFDF6E3)
+                            )
+                            Text(
+                                text = if (isArabic) "اضغط للتبديل · ٨ / ١١ / ٢٠ ركعة" else "Tap to cycle · 8 / 11 / 20 raka'at",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MiadStudioMuted
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (taraweehDone) emerald.copy(alpha = 0.22f) else gold.copy(alpha = 0.14f))
+                                .border(
+                                    1.dp,
+                                    if (taraweehDone) emerald else gold.copy(alpha = 0.55f),
+                                    RoundedCornerShape(100.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = if (taraweehDone) {
+                                    if (isArabic) "${fmt(taraweehRakaat)} ركعة ✓" else "${fmt(taraweehRakaat)} Raka'at ✓"
+                                } else {
+                                    if (isArabic) "٨ / ١١ / ٢٠" else "8 / 11 / 20"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (taraweehDone) emerald else gold
+                            )
+                        }
+                    }
+
+                    // ─── Daily Charity (صدقة اليوم) Toggle ───────────────────
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (charityDone) Color(0x1EF5C86B) else Color.White.copy(alpha = 0.045f))
+                            .border(
+                                1.dp,
+                                if (charityDone) Color(0x66F5C86B) else Color.White.copy(alpha = 0.10f),
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                charityDone = repo.toggleCharityToday()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "صدقة اليوم" else "Daily Charity (Sadaqah)",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFFFDF6E3)
+                            )
+                            Text(
+                                text = if (isArabic) "ولو بشقّ تمرة أو كلمة طيبة" else "Even a small act of kindness",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MiadStudioMuted
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (charityDone) gold.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.07f))
+                                .border(
+                                    1.dp,
+                                    if (charityDone) gold else Color.White.copy(alpha = 0.16f),
+                                    RoundedCornerShape(100.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = if (charityDone) {
+                                    if (isArabic) "تمت ✓" else "Done ✓"
+                                } else {
+                                    if (isArabic) "تسجيل" else "Log"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (charityDone) gold else Color(0xFFCBD5E1)
+                            )
+                        }
+                    }
+
+                    // ─── Share Ramadan Progress Card Button ──────────────────
+                    MiadStudioPrimaryButton(
+                        label = if (isArabic) "مشاركة بطاقة تقدم رمضان" else "Share Ramadan Progress Card",
+                        icon = Icons.Rounded.Share,
+                        accent = gold,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val body = if (isArabic) dailyDua.first else dailyDua.second
+                            val progressRef = if (isArabic) {
+                                "الصيام: ${fmt(fastedCount)}/${fmt(30)} يوم  ·  الختمة: ${fmt(doneJuz.size)}/${fmt(30)} جزء"
+                            } else {
+                                "Fasted: ${fmt(fastedCount)}/${fmt(30)} days  ·  Khatma: ${fmt(doneJuz.size)}/${fmt(30)} Juz"
+                            }
+                            val foot = if (isArabic) {
+                                val tarNote = if (taraweehRakaat > 0) " · التراويح: ${fmt(taraweehRakaat)} ركعة" else ""
+                                "رمضان ١٤٤٨ هـ · اليوم ${fmt(ramadanDay)}$tarNote 🌙"
+                            } else {
+                                val tarNote = if (taraweehRakaat > 0) " · Taraweeh: ${fmt(taraweehRakaat)} raka'at" else ""
+                                "Ramadan 1448 AH · Day ${fmt(ramadanDay)}$tarNote 🌙"
+                            }
+                            PosterCardExporter.openEditorialPreview(
+                                fileName = "miad_ramadan_card.png",
+                                chooserTitle = if (isArabic) "مشاركة بطاقة رمضان" else "Share Ramadan Card",
+                                eyebrow = if (isArabic) "رمضان ١٤٤٨ هـ · اليوم ${fmt(ramadanDay)}" else "RAMADAN 1448 AH · DAY ${fmt(ramadanDay)}",
+                                bodyText = body,
+                                reference = progressRef,
+                                footnote = foot,
+                                footerBrand = if (isArabic) "ميعاد · رفيق رمضان" else "Miad · Ramadan Sanctuary",
+                                isArabic = isArabic
+                            )
+                        }
+                    )
+                }
+
+                1 -> {
+                    // ─── Dynamic 30-Day Khatma Planner Card ──────────────────
+                    val pageFraction = (khatmaPlan.currentPage.toFloat() / 604f).coerceIn(0f, 1f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0x22F5C86B), Color(0x0CF5C86B))
+                                )
+                            )
+                            .border(1.dp, gold.copy(alpha = 0.40f), RoundedCornerShape(18.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) "خطة الختمة الذكية 📖" else "Dynamic 30-Day Khatma Plan 📖",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFFFDF6E3)
+                            )
+                            Text(
+                                text = if (isArabic) "ص ${fmt(khatmaPlan.currentPage)} / ${fmt(604)}" else "p.${fmt(khatmaPlan.currentPage)} / ${fmt(604)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = gold
+                            )
+                        }
+
+                        // Progress bar
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(pageFraction)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(if (khatmaPlan.remainingPages == 0) emerald else gold)
+                            )
+                        }
+
+                        if (khatmaPlan.remainingPages == 0) {
+                            Text(
+                                text = if (isArabic) {
+                                    "ما شاء الله! أتممت المصحف كاملاً · تقبّل الله ختمتك ✨"
+                                } else {
+                                    "Masha'Allah! You reached the end of the Mushaf ✨"
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = emerald
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                KhatmaStatTile(
+                                    label = if (isArabic) "المتبقي" else "Remaining",
+                                    value = fmt(khatmaPlan.remainingPages),
+                                    unit = if (isArabic) "صفحة" else "pages",
+                                    valueColor = Color(0xFFFDF6E3),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                KhatmaStatTile(
+                                    label = if (isArabic) "يومياً" else "Per Day",
+                                    value = fmt(khatmaPlan.pagesPerDay),
+                                    unit = if (isArabic) "صفحة/يوم" else "p/day",
+                                    valueColor = gold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                KhatmaStatTile(
+                                    label = if (isArabic) "بعد كل صلاة" else "Per Prayer",
+                                    value = fmtPagesPerPrayer(khatmaPlan.pagesPerPrayer),
+                                    unit = if (isArabic) "صفحة/صلاة" else "p/prayer",
+                                    valueColor = emerald,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Text(
+                                text = if (isArabic) {
+                                    "متبقي ${fmt(khatmaPlan.remainingDays)} يوماً على نهاية رمضان · محسوب تلقائياً من علامة المصحف"
+                                } else {
+                                    "${fmt(khatmaPlan.remainingDays)} days remaining · Auto-synced with your Mushaf bookmark"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MiadStudioMuted
+                            )
+                        }
+                    }
+
+                    // ─── 30-Juz Ramadan Khatma Checklist ─────────────────────
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (isArabic) "ختمة رمضان (٣٠ جزءاً)" else "Ramadan Khatma (30 Juz)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFFFDF6E3)
+                            )
+                            Text(
+                                text = "${fmt(doneJuz.size)} / ${fmt(30)}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = gold
+                            )
+                        }
+                        (1..30).toList().chunked(6).forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                row.forEach { juz ->
+                                    val done = doneJuz.contains(juz)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (done) emerald.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.06f))
+                                            .border(
+                                                1.dp,
+                                                if (done) emerald else Color.White.copy(alpha = 0.10f),
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                repo.toggleJuzCompleted(juz)
+                                                doneJuz = repo.readCompletedJuz()
+                                            }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = fmt(juz),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = if (done) emerald else Color(0xFFE2E8F0)
                                         )
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            repo.toggleJuzCompleted(juz)
-                                            doneJuz = repo.readCompletedJuz()
-                                        }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = fmt(juz),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = if (done) Color(0xFF4ADE80) else Color(0xFFE2E8F0)
-                                    )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Last 10 Nights Tracker (Highlighting Odd Nights 21, 23, 25, 27, 29)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White.copy(alpha = 0.04f))
-                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                else -> {
+                    // ─── Interactive 30-Day Fasting Grid ─────────────────────
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) "سجل الصيام (٣٠ يوماً)" else "30-Day Fasting Tracker",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFFFDF6E3)
+                            )
+                            Text(
+                                text = "${fmt(fastedCount)} / ${fmt(30)}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = emerald
+                            )
+                        }
+
+                        // Summary Counts Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FastingSummaryChip(
+                                label = if (isArabic) "صائم ✓ ${fmt(fastedCount)}" else "Fasted ${fmt(fastedCount)}",
+                                color = emerald,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FastingSummaryChip(
+                                label = if (isArabic) "عذر ${fmt(excusedCount)}" else "Excused ${fmt(excusedCount)}",
+                                color = gold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FastingSummaryChip(
+                                label = if (isArabic) "قضاء ${fmt(qadaCount)}" else "Qada ${fmt(qadaCount)}",
+                                color = sky,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        (1..30).toList().chunked(6).forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                row.forEach { day ->
+                                    val status = fastStatuses[day] ?: RamadanFastStatus.NONE
+                                    val tileColor = when (status) {
+                                        RamadanFastStatus.FASTED -> emerald
+                                        RamadanFastStatus.EXCUSED -> gold
+                                        RamadanFastStatus.QADA -> sky
+                                        RamadanFastStatus.NONE -> Color(0xFFE2E8F0)
+                                    }
+                                    val tileBg = when (status) {
+                                        RamadanFastStatus.FASTED -> emerald.copy(alpha = 0.22f)
+                                        RamadanFastStatus.EXCUSED -> gold.copy(alpha = 0.20f)
+                                        RamadanFastStatus.QADA -> sky.copy(alpha = 0.20f)
+                                        RamadanFastStatus.NONE -> Color.White.copy(alpha = 0.05f)
+                                    }
+                                    val tileBorder = when (status) {
+                                        RamadanFastStatus.NONE -> if (day == ramadanDay) gold.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
+                                        else -> tileColor.copy(alpha = 0.85f)
+                                    }
+                                    val miniLabel = when (status) {
+                                        RamadanFastStatus.FASTED -> "✓"
+                                        RamadanFastStatus.EXCUSED -> if (isArabic) "عذر" else "Exc"
+                                        RamadanFastStatus.QADA -> if (isArabic) "قضاء" else "Qda"
+                                        RamadanFastStatus.NONE -> "·"
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(tileBg)
+                                            .border(1.dp, tileBorder, RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val nextStatus = repo.cycleDayFastStatus(day)
+                                                fastStatuses = fastStatuses.toMutableMap().apply {
+                                                    put(day, nextStatus)
+                                                }
+                                            }
+                                            .padding(vertical = 5.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                                    ) {
+                                        Text(
+                                            text = fmt(day),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = tileColor
+                                        )
+                                        Text(
+                                            text = miniLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = tileColor.copy(alpha = 0.90f),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         Text(
-                            text = if (isArabic) "العشر الأواخر وليلة القدر ✨" else "Last 10 Nights ✨",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFFFDF6E3)
-                        )
-                        Text(
-                            text = "${fmt(doneLast10.size)} / ${fmt(10)}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFFF5C86B)
+                            text = if (isArabic) {
+                                "اضغط على أي يوم للتبديل: صائم ✓ ← عذر ← قضاء ← غير مسجل"
+                            } else {
+                                "Tap any day to cycle: Fasted ✓ → Excused → Qada → Unlogged"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MiadStudioMuted
                         )
                     }
-                    (21..30).toList().chunked(5).forEach { row ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.forEach { night ->
-                                val done = doneLast10.contains(night)
-                                val isOdd = night % 2 == 1
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(
-                                            when {
-                                                done -> Color(0x33F5C86B)
-                                                isOdd -> Color(0x16F5C86B)
-                                                else -> Color.White.copy(alpha = 0.05f)
+
+                    // ─── Last 10 Nights Tracker (Highlighting Odd Nights 21, 23, 25, 27, 29) ───
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (isArabic) "العشر الأواخر وليلة القدر ✨" else "Last 10 Nights ✨",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFFFDF6E3)
+                            )
+                            Text(
+                                text = "${fmt(doneLast10.size)} / ${fmt(10)}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = gold
+                            )
+                        }
+                        (21..30).toList().chunked(5).forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                row.forEach { night ->
+                                    val done = doneLast10.contains(night)
+                                    val isOdd = night % 2 == 1
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                when {
+                                                    done -> Color(0x33F5C86B)
+                                                    isOdd -> Color(0x16F5C86B)
+                                                    else -> Color.White.copy(alpha = 0.05f)
+                                                }
+                                            )
+                                            .border(
+                                                1.dp,
+                                                when {
+                                                    done -> gold
+                                                    isOdd -> Color(0x55F5C86B)
+                                                    else -> Color.White.copy(alpha = 0.10f)
+                                                },
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                repo.toggleLast10Night(night)
+                                                doneLast10 = repo.readCompletedLast10Nights()
                                             }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (isOdd) "★${fmt(night)}" else fmt(night),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (done || isOdd) gold else Color(0xFFE2E8F0)
                                         )
-                                        .border(
-                                            1.dp,
-                                            when {
-                                                done -> Color(0xFFF5C86B)
-                                                isOdd -> Color(0x55F5C86B)
-                                                else -> Color.White.copy(alpha = 0.1f)
-                                            },
-                                            RoundedCornerShape(10.dp)
-                                        )
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            repo.toggleLast10Night(night)
-                                            doneLast10 = repo.readCompletedLast10Nights()
-                                        }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (isOdd) "★${fmt(night)}" else fmt(night),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (done || isOdd) Color(0xFFF5C86B) else Color(0xFFE2E8F0)
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -981,5 +1423,69 @@ fun RamadanCompanionDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun KhatmaStatTile(
+    label: String,
+    value: String,
+    unit: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.055f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .padding(vertical = 8.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = MiadStudioMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = valueColor,
+            maxLines = 1
+        )
+        Text(
+            text = unit,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+            color = Color(0xFFCBD5E1),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun FastingSummaryChip(
+    label: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = 0.14f))
+            .border(0.8.dp, color.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            .padding(vertical = 5.dp, horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.5.sp),
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

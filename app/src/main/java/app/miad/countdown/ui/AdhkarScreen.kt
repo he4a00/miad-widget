@@ -32,8 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
@@ -74,9 +76,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.miad.countdown.data.AdhkarRepository
+import app.miad.countdown.data.BlessedMomentTag
 import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.DhikrCategory
 import app.miad.countdown.data.DhikrItem
+import app.miad.countdown.data.DuaVaultRepository
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.widget.MiadWidgetProvider
 import app.miad.countdown.widget.PosterCardExporter
@@ -101,6 +105,7 @@ fun AdhkarScreen(
     val repo = remember { AdhkarRepository.getInstance(context) }
     val ayahRepo = remember { app.miad.countdown.data.QuranAyahRepository.getInstance(context) }
     val structuredRepo = remember { app.miad.countdown.data.StructuredAdhkarRepository.getInstance(context) }
+    val duaVaultRepo = remember { DuaVaultRepository.getInstance(context) }
 
     var selectedCategory by remember { mutableStateOf(repo.readCategory()) }
     var shuffleTick by remember { mutableIntStateOf(repo.readShuffleOffset()) }
@@ -117,6 +122,9 @@ fun AdhkarScreen(
     var heatmapVersion by remember { mutableIntStateOf(0) }
     var selectedHeatmapIdx by remember { mutableStateOf<Int?>(null) }
     var headerScrolled by remember { mutableStateOf(false) }
+    var duaVaultVersion by remember { mutableIntStateOf(0) }
+    var showDuaVaultDialog by remember { mutableStateOf(false) }
+    var duaVaultInitialTag by remember { mutableStateOf<BlessedMomentTag?>(null) }
 
     LaunchedEffect(externalOpenAlerts) {
         if (externalOpenAlerts) {
@@ -132,8 +140,17 @@ fun AdhkarScreen(
         repo.itemsForCategory(selectedCategory)
     }
     val currentAyah = remember(ayahTick) { ayahRepo.currentAyah() }
+    val personalDuas = remember(duaVaultVersion) { duaVaultRepo.readAll() }
+    val vaultBiometricLocked = remember(duaVaultVersion) { duaVaultRepo.isBiometricLockEnabled() }
+    val activeBlessedMoment = remember(duaVaultVersion) { duaVaultRepo.detectActiveBlessedMoment(context) }
 
     val isArabic = config.isArabic
+    fun openDuaVault(initialTag: BlessedMomentTag? = null) {
+        authenticateDuaVaultIfNeeded(context, isArabic) {
+            duaVaultInitialTag = initialTag
+            showDuaVaultDialog = true
+        }
+    }
     val palette = remember(config.theme) { config.theme.resolvePalette(context) }
     val accent = Color(config.customAccentArgb ?: palette.defaultAccent)
     val primaryText = Color(palette.primaryText)
@@ -398,6 +415,96 @@ fun AdhkarScreen(
                 ) {
                     when (activeTab) {
                         0 -> {
+                            // Luminous golden Blessed-Time Surfacing Banner (Friday Hour / Pre-Iftar / Last Third)
+                            if (activeBlessedMoment != null && personalDuas.isNotEmpty()) {
+                                val matchingUnanswered = personalDuas.count { !it.isAnswered && it.tag == activeBlessedMoment }
+                                val unansweredTotal = personalDuas.count { !it.isAnswered }
+                                val displayCount = when {
+                                    matchingUnanswered > 0 -> matchingUnanswered
+                                    unansweredTotal > 0 -> unansweredTotal
+                                    else -> personalDuas.size
+                                }
+                                val countStr = CountdownCalculator.applyNumeralStyle(
+                                    displayCount.toString(),
+                                    config.numeralStyle
+                                )
+                                val bannerHeadline = when (activeBlessedMoment) {
+                                    BlessedMomentTag.FRIDAY_HOUR -> if (isArabic) {
+                                        "✨ ساعة إجابة الآن · لديك $countStr أدعية محفوظة ←"
+                                    } else {
+                                        "✨ Friday Hour of Istijaba · $countStr saved Du'as →"
+                                    }
+                                    BlessedMomentTag.PRE_IFTAR -> if (isArabic) {
+                                        "✨ وقت الدعاء قبل الإفطار · لديك $countStr أدعية محفوظة ←"
+                                    } else {
+                                        "✨ Pre-Iftar Blessed Hour · $countStr saved Du'as →"
+                                    }
+                                    BlessedMomentTag.LAST_THIRD -> if (isArabic) {
+                                        "✨ الثلث الأخير الآن · لديك $countStr أدعية محفوظة ←"
+                                    } else {
+                                        "✨ Last Third of Night · $countStr saved Du'as →"
+                                    }
+                                    else -> if (isArabic) {
+                                        "✨ وقت مبارك للدعاء · لديك $countStr أدعية محفوظة ←"
+                                    } else {
+                                        "✨ Blessed Time for Du'a · $countStr saved Du'as →"
+                                    }
+                                }
+                                val gold = MiadStudioGold
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .miadPressable { openDuaVault(activeBlessedMoment) }
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    gold.copy(alpha = if (palette.isLight) 0.28f else 0.24f),
+                                                    gold.copy(alpha = if (palette.isLight) 0.14f else 0.10f)
+                                                )
+                                            )
+                                        )
+                                        .border(
+                                            1.2.dp,
+                                            Brush.verticalGradient(
+                                                listOf(gold.copy(alpha = 0.82f), gold.copy(alpha = 0.30f))
+                                            ),
+                                            RoundedCornerShape(22.dp)
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = bannerHeadline,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = if (palette.isLight) Color(0xFF4A3510) else Color(0xFFFDF3DC)
+                                        )
+                                        Text(
+                                            text = if (isArabic) {
+                                                "افتح خزنة الدعاء · ${activeBlessedMoment.labelAr}"
+                                            } else {
+                                                "Open Du'a Vault · ${activeBlessedMoment.labelEn}"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (palette.isLight) Color(0xFF705320) else gold
+                                        )
+                                    }
+                                    if (vaultBiometricLocked) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = null,
+                                            tint = if (palette.isLight) Color(0xFF705320) else gold,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+
                             // Quick 1-tap shortcut to Post-Prayer Adhkar pack
                             Row(
                                 modifier = Modifier
@@ -953,7 +1060,113 @@ fun AdhkarScreen(
                         }
 
                         else -> {
-                            // Tab 2: Library — Category Filter Pills + Add Custom Dhikr + Curated & Personal List
+                            // Tab 2: Library — Pinned Specular Personal Du'a Vault Hero Card
+                            val gold = MiadStudioGold
+                            val totalDuasCount = personalDuas.size
+                            val answeredDuasCount = personalDuas.count { it.isAnswered }
+                            val totalStr = CountdownCalculator.applyNumeralStyle(totalDuasCount.toString(), config.numeralStyle)
+                            val answeredStr = CountdownCalculator.applyNumeralStyle(answeredDuasCount.toString(), config.numeralStyle)
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .miadPressable { openDuaVault(null) }
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            if (palette.isLight) {
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.78f),
+                                                    gold.copy(alpha = 0.16f)
+                                                )
+                                            } else {
+                                                listOf(
+                                                    Color(0xFF131927).copy(alpha = 0.86f),
+                                                    gold.copy(alpha = 0.16f)
+                                                )
+                                            }
+                                        )
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            listOf(gold.copy(alpha = 0.74f), gold.copy(alpha = 0.22f))
+                                        ),
+                                        shape = RoundedCornerShape(22.dp)
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(gold.copy(alpha = 0.18f))
+                                        .border(1.dp, gold.copy(alpha = 0.55f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (vaultBiometricLocked) Icons.Rounded.Lock else Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = if (palette.isLight) Color(0xFF8A6728) else gold,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "خزنة الدعاء" else "My Du'a Vault",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = primaryText
+                                        )
+                                        if (vaultBiometricLocked) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = if (isArabic) "مقفلة بالبصمة" else "Biometric Locked",
+                                                tint = if (palette.isLight) Color(0xFF8A6728) else gold,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (totalDuasCount == 0) {
+                                            if (isArabic) "احفظ أدعيتك الخاصة وتابع ما استُجيب منها"
+                                            else "Save private Du'as & track answered blessings"
+                                        } else {
+                                            if (isArabic) "$totalStr دعاء محفوظ · $answeredStr استُجيب ✓"
+                                            else "$totalStr saved · $answeredStr answered ✓"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = secondaryText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(gold.copy(alpha = if (palette.isLight) 0.24f else 0.20f))
+                                        .border(1.dp, gold.copy(alpha = 0.52f), RoundedCornerShape(100.dp))
+                                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "افتح ←" else "Open →",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (palette.isLight) Color(0xFF6B4D18) else gold
+                                    )
+                                }
+                            }
+
+                            // Category Filter Pills + Add Custom Dhikr + Curated & Personal List
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1286,6 +1499,16 @@ fun AdhkarScreen(
                 app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
             },
             onDismiss = { pendingDeleteItem = null }
+        )
+    }
+
+    if (showDuaVaultDialog) {
+        DuaVaultDialog(
+            config = config,
+            accent = accent,
+            initialTagFilter = duaVaultInitialTag,
+            onVaultChanged = { duaVaultVersion++ },
+            onDismiss = { showDuaVaultDialog = false }
         )
     }
 }

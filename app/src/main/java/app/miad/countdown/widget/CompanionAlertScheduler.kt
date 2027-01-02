@@ -26,7 +26,15 @@ object CompanionAlertScheduler {
     const val KIND_FASTING = "sunnah_fasting"
     const val KIND_HADITH = "daily_hadith"
     const val KIND_STREAK_SAVER = "streak_saver"
+    const val KIND_RAMADAN_SUHOOR = "ramadan_suhoor"
+    const val KIND_FRIDAY_ISTIJABA = "friday_istijaba"
+    const val KIND_LAST_THIRD = "last_third"
     const val ACTION_STOP_ADHAN = "app.miad.countdown.ACTION_STOP_ADHAN"
+
+    private const val ALERT_PREFS = "miad_companion_alerts_prefs"
+    private const val KEY_RAMADAN_SUHOOR = "ramadan_suhoor_enabled"
+    private const val KEY_FRIDAY_ISTIJABA = "friday_istijaba_enabled"
+    private const val KEY_LAST_THIRD = "last_third_enabled"
 
     private const val REQ_MORNING = 7101
     private const val REQ_EVENING = 7102
@@ -38,6 +46,48 @@ object CompanionAlertScheduler {
     private const val REQ_FASTING = 7410
     private const val REQ_HADITH = 7420
     private const val REQ_STREAK_SAVER = 7430
+    private const val REQ_RAMADAN_SUHOOR = 7440
+    private const val REQ_FRIDAY_ISTIJABA = 7441
+    private const val REQ_LAST_THIRD = 7442
+
+    fun isRamadanSuhoorEnabled(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(ALERT_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_RAMADAN_SUHOOR, true)
+
+    fun setRamadanSuhoorEnabled(context: Context, enabled: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(ALERT_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_RAMADAN_SUHOOR, enabled)
+            .apply()
+    }
+
+    fun isFridayIstijabaEnabled(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(ALERT_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_FRIDAY_ISTIJABA, false)
+
+    fun setFridayIstijabaEnabled(context: Context, enabled: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(ALERT_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_FRIDAY_ISTIJABA, enabled)
+            .apply()
+    }
+
+    fun isLastThirdEnabled(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(ALERT_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_LAST_THIRD, false)
+
+    fun setLastThirdEnabled(context: Context, enabled: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(ALERT_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_LAST_THIRD, enabled)
+            .apply()
+    }
 
     fun rescheduleAll(context: Context) {
         val prayerConfig = PrayerRepository.getInstance(context).readConfig()
@@ -218,6 +268,93 @@ object CompanionAlertScheduler {
             scheduleOneShot(context, REQ_STREAK_SAVER, cal.timeInMillis, KIND_STREAK_SAVER, null)
         } else {
             cancelAlarm(context, REQ_STREAK_SAVER)
+        }
+
+        // 9. Ramadan Suhoor Alert (45 minutes before Fajr when Ramadan Mode is active)
+        val ramadanActive = app.miad.countdown.data.RamadanRepository.getInstance(context)
+            .isRamadanModeActive(prayerConfig.hijriOffsetDays, now)
+        if (ramadanActive && isRamadanSuhoorEnabled(context)) {
+            val suhoorOffsetMs = 45L * 60_000L
+            val todaySuhoor = schedule.entryFor(PrayerName.FAJR)?.epochMillis?.minus(suhoorOffsetMs)
+            val tomorrowSuhoor = tomorrowSchedule.entryFor(PrayerName.FAJR)?.epochMillis?.minus(suhoorOffsetMs)
+            val triggerAt = if (todaySuhoor != null && todaySuhoor > now + 30_000L) todaySuhoor else tomorrowSuhoor
+            if (triggerAt != null) {
+                scheduleOneShot(context, REQ_RAMADAN_SUHOOR, triggerAt, KIND_RAMADAN_SUHOOR, null)
+            } else {
+                cancelAlarm(context, REQ_RAMADAN_SUHOOR)
+            }
+        } else {
+            cancelAlarm(context, REQ_RAMADAN_SUHOOR)
+        }
+
+        // 10. Friday Sa'at al-Istijaba Alert (Fridays 60 minutes before Maghrib)
+        if (isFridayIstijabaEnabled(context)) {
+            var fridayTarget: Long? = null
+            val probe = Calendar.getInstance().apply { timeInMillis = now }
+            for (dayOffset in 0..7) {
+                if (dayOffset > 0) {
+                    probe.add(Calendar.DAY_OF_YEAR, 1)
+                    probe.set(Calendar.HOUR_OF_DAY, 12)
+                    probe.set(Calendar.MINUTE, 0)
+                    probe.set(Calendar.SECOND, 0)
+                    probe.set(Calendar.MILLISECOND, 0)
+                }
+                if (probe.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY) {
+                    val friSchedule = if (dayOffset == 0) {
+                        schedule
+                    } else {
+                        PrayerEngine.computeForContext(context, probe.timeInMillis)
+                    }
+                    val friMaghrib = friSchedule.entryFor(PrayerName.MAGHRIB)?.epochMillis
+                    val candidate = friMaghrib?.minus(60L * 60_000L)
+                    if (candidate != null && candidate > now + 30_000L) {
+                        fridayTarget = candidate
+                        break
+                    }
+                }
+            }
+            if (fridayTarget != null) {
+                scheduleOneShot(context, REQ_FRIDAY_ISTIJABA, fridayTarget, KIND_FRIDAY_ISTIJABA, null)
+            } else {
+                cancelAlarm(context, REQ_FRIDAY_ISTIJABA)
+            }
+        } else {
+            cancelAlarm(context, REQ_FRIDAY_ISTIJABA)
+        }
+
+        // 11. Nightly Last Third of Night Alert (computed Last Third start from Maghrib to next Fajr)
+        if (isLastThirdEnabled(context)) {
+            var lastThirdTrigger: Long? = null
+            val yesterdayMillis = Calendar.getInstance().apply {
+                timeInMillis = now
+                add(Calendar.DAY_OF_YEAR, -1)
+            }.timeInMillis
+            val yesterdaySchedule = PrayerEngine.computeForContext(context, yesterdayMillis)
+            val yMaghrib = yesterdaySchedule.entryFor(PrayerName.MAGHRIB)?.epochMillis
+            val todayFajr = schedule.entryFor(PrayerName.FAJR)?.epochMillis
+            if (yMaghrib != null && todayFajr != null && todayFajr > yMaghrib) {
+                val earlyMorningLastThird = yMaghrib + ((todayFajr - yMaghrib) * 2L) / 3L
+                if (earlyMorningLastThird > now + 30_000L) {
+                    lastThirdTrigger = earlyMorningLastThird
+                }
+            }
+            if (lastThirdTrigger == null) {
+                val todayMaghrib = schedule.entryFor(PrayerName.MAGHRIB)?.epochMillis
+                val tomorrowFajr = tomorrowSchedule.entryFor(PrayerName.FAJR)?.epochMillis
+                if (todayMaghrib != null && tomorrowFajr != null && tomorrowFajr > todayMaghrib) {
+                    val tonightLastThird = todayMaghrib + ((tomorrowFajr - todayMaghrib) * 2L) / 3L
+                    if (tonightLastThird > now + 30_000L) {
+                        lastThirdTrigger = tonightLastThird
+                    }
+                }
+            }
+            if (lastThirdTrigger != null) {
+                scheduleOneShot(context, REQ_LAST_THIRD, lastThirdTrigger, KIND_LAST_THIRD, null)
+            } else {
+                cancelAlarm(context, REQ_LAST_THIRD)
+            }
+        } else {
+            cancelAlarm(context, REQ_LAST_THIRD)
         }
     }
 
