@@ -20,13 +20,15 @@ enum class PrayerLogStatus(
     val id: String,
     val labelAr: String,
     val labelEn: String,
-    val isCompleted: Boolean
+    val isCompleted: Boolean,
+    val preservesStreak: Boolean = isCompleted
 ) {
-    UNLOGGED("none", "غير مسجّلة", "Unlogged", false),
-    ON_TIME("on_time", "في وقتها", "On Time", true),
-    CONGREGATION("congregation", "جماعة", "Congregation", true),
-    LATE("late", "متأخرة", "Late", true),
-    MISSED("missed", "فاتتني", "Missed", false);
+    UNLOGGED("none", "غير مسجّلة", "Unlogged", false, false),
+    ON_TIME("on_time", "في وقتها", "On Time", true, true),
+    CONGREGATION("congregation", "جماعة", "Congregation", true, true),
+    LATE("late", "متأخرة", "Late", true, true),
+    MISSED("missed", "فاتتني", "Missed", false, false),
+    EXCUSED("excused", "معذور", "Excused", false, true);
 
     companion object {
         fun fromId(id: String?): PrayerLogStatus =
@@ -210,6 +212,21 @@ data class PrayerSchedule(
     fun entryFor(name: PrayerName): PrayerEntry? = entries.firstOrNull { it.name == name }
 }
 
+data class ActiveIqamaWindow(
+    val prayerId: String,
+    val prayerNameAr: String,
+    val adhanTimeMillis: Long,
+    val iqamaTimeMillis: Long,
+    val remainingMillis: Long,
+    val offsetMinutes: Int
+) {
+    val prayerName: PrayerName?
+        get() = PrayerName.entries.firstOrNull { it.name.equals(prayerId, ignoreCase = true) }
+
+    val prayerNameEn: String
+        get() = prayerName?.labelEn ?: prayerNameAr
+}
+
 class PrayerRepository private constructor(context: Context) {
     private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
@@ -328,23 +345,55 @@ class PrayerRepository private constructor(context: Context) {
             adjustQadaCount(prayer, -1)
         }
 
-        // Feed daily streak & consistency heatmap
+        val updatedStatuses = readPrayerStatuses(dayOffset)
+        val streakPreservedDay = updatedStatuses.values.all { it.preservesStreak }
+        val statsRepo = StreakStatsRepository.getInstance(appContext)
+        var recordedTodayActivity = false
+
+        // Feed completed prayer count delta (EXCUSED never inflates "prayed" counts)
         if (prev.isCompleted != status.isCompleted) {
-            val completedCount = PrayerName.entries.count { it.isObligatory && (nextMask and (1 shl it.ordinal)) != 0 }
             if (dayOffset == 0) {
-                StreakStatsRepository.getInstance(appContext).recordPrayerCheckInDelta(
+                statsRepo.recordPrayerCheckInDelta(
                     delta = if (status.isCompleted) 1 else -1,
-                    fullFiveToday = completedCount >= 5
+                    fullFiveToday = streakPreservedDay
                 )
+                if (streakPreservedDay) recordedTodayActivity = true
             }
             if (status.isCompleted) {
                 StructuredAdhkarRepository.getInstance(appContext).recordTasbihActivity()
             }
         }
+
+        // Shield prayer streak when the day is fully covered by completed + excused prayers
+        if (streakPreservedDay && !recordedTodayActivity) {
+            statsRepo.recordActivity(HabitTrack.PRAYER, dateKey)
+        }
     }
 
     fun readCheckedPrayersToday(): Set<PrayerName> =
         readPrayerStatuses(0).filterValues { it.isCompleted }.keys
+
+    fun readExcusedPrayers(dayOffset: Int = 0): Set<PrayerName> =
+        readPrayerStatuses(dayOffset).filterValues { it == PrayerLogStatus.EXCUSED }.keys
+
+    fun readStreakPreservingPrayers(dayOffset: Int = 0): Set<PrayerName> =
+        readPrayerStatuses(dayOffset).filterValues { it.preservesStreak }.keys
+
+    fun isDayExcused(dayOffset: Int = 0): Boolean =
+        readPrayerStatuses(dayOffset).values.any { it == PrayerLogStatus.EXCUSED }
+
+    fun isDayStreakPreserved(dayOffset: Int = 0): Boolean =
+        readPrayerStatuses(dayOffset).values.all { it.preservesStreak }
+
+    fun markDayExcused(dayOffset: Int = 0, onlyRemaining: Boolean = true) {
+        val current = readPrayerStatuses(dayOffset)
+        PrayerName.entries.filter { it.isObligatory }.forEach { prayer ->
+            val st = current[prayer] ?: PrayerLogStatus.UNLOGGED
+            if (!onlyRemaining || !st.isCompleted) {
+                setPrayerStatus(prayer, PrayerLogStatus.EXCUSED, dayOffset)
+            }
+        }
+    }
 
     fun togglePrayerCheckedToday(prayer: PrayerName): Boolean {
         if (!prayer.isObligatory) return false
@@ -355,7 +404,7 @@ class PrayerRepository private constructor(context: Context) {
     }
 
     companion object {
-        private const val PREFS_NAME = "miad_prayer_prefs"
+        internal const val PREFS_NAME = "miad_prayer_prefs"
         private const val KEY_METHOD = "calc_method"
         private const val KEY_HANAFI_ASR = "hanafi_asr"
         private const val KEY_REMINDERS_ENABLED = "reminders_enabled"
@@ -398,6 +447,10 @@ object PrayerEngine {
 
     private const val KAABA_LAT = 21.422487
     private const val KAABA_LON = 39.826206
+    private const val KEY_IQAMA_ENABLED = "iqama_countdown_enabled"
+    private const val KEY_IQAMA_OFFSET_PREFIX = "iqama_offset_"
+    private const val IQAMA_MIN_MINUTES = 5
+    private const val IQAMA_MAX_MINUTES = 45
 
     private val HIJRI_MONTHS_AR = arrayOf(
         "محرّم", "صفر", "ربيع الأول", "ربيع الآخر",
@@ -410,6 +463,80 @@ object PrayerEngine {
         "Jumada I", "Jumada II", "Rajab", "Sha'ban",
         "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"
     )
+
+    private fun iqamaPrefs(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences(PrayerRepository.PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun normalizePrayerId(prayerId: String): String =
+        prayerId.trim().lowercase(java.util.Locale.US)
+
+    fun defaultIqamaOffsetMinutes(prayerId: String): Int = when (normalizePrayerId(prayerId)) {
+        "fajr" -> 20
+        "dhuhr" -> 15
+        "asr" -> 15
+        "maghrib" -> 10
+        "isha" -> 15
+        else -> 15
+    }
+
+    fun isIqamaCountdownEnabled(context: Context): Boolean =
+        iqamaPrefs(context).getBoolean(KEY_IQAMA_ENABLED, true)
+
+    fun setIqamaCountdownEnabled(context: Context, enabled: Boolean) {
+        iqamaPrefs(context).edit().putBoolean(KEY_IQAMA_ENABLED, enabled).apply()
+    }
+
+    fun readIqamaOffsetMinutes(context: Context, prayerId: String): Int {
+        val norm = normalizePrayerId(prayerId)
+        val fallback = defaultIqamaOffsetMinutes(norm)
+        return iqamaPrefs(context)
+            .getInt("${KEY_IQAMA_OFFSET_PREFIX}$norm", fallback)
+            .coerceIn(IQAMA_MIN_MINUTES, IQAMA_MAX_MINUTES)
+    }
+
+    fun saveIqamaOffsetMinutes(context: Context, prayerId: String, minutes: Int) {
+        val norm = normalizePrayerId(prayerId)
+        val clamped = minutes.coerceIn(IQAMA_MIN_MINUTES, IQAMA_MAX_MINUTES)
+        iqamaPrefs(context).edit().putInt("${KEY_IQAMA_OFFSET_PREFIX}$norm", clamped).apply()
+    }
+
+    fun resolveActiveIqama(
+        context: Context,
+        schedule: PrayerSchedule,
+        nowMillis: Long = System.currentTimeMillis()
+    ): ActiveIqamaWindow? {
+        if (!isIqamaCountdownEnabled(context)) return null
+        for (entry in schedule.entries) {
+            if (!entry.name.isObligatory) continue
+            val prayerId = entry.name.name.lowercase(java.util.Locale.US)
+            val offsetMinutes = readIqamaOffsetMinutes(context, prayerId)
+            val adhanTimeMillis = entry.epochMillis
+            val iqamaTimeMillis = adhanTimeMillis + offsetMinutes * 60_000L
+            if (nowMillis in adhanTimeMillis until iqamaTimeMillis) {
+                return ActiveIqamaWindow(
+                    prayerId = prayerId,
+                    prayerNameAr = entry.name.labelAr,
+                    adhanTimeMillis = adhanTimeMillis,
+                    iqamaTimeMillis = iqamaTimeMillis,
+                    remainingMillis = (iqamaTimeMillis - nowMillis).coerceAtLeast(0L),
+                    offsetMinutes = offsetMinutes
+                )
+            }
+        }
+        return null
+    }
+
+    fun formatIqamaCountdown(remainingMillis: Long, numeralStyle: NumeralStyle): String {
+        val totalSec = (remainingMillis / 1000L).coerceAtLeast(0L)
+        val mins = CountdownCalculator.formatDigits(totalSec / 60L, 2, numeralStyle)
+        val secs = CountdownCalculator.formatDigits(totalSec % 60L, 2, numeralStyle)
+        return "$mins:$secs"
+    }
+
+    fun estimateQadaPayoffDays(totalPendingQada: Int, extraPerDay: Int): Int {
+        if (totalPendingQada <= 0 || extraPerDay <= 0) return 0
+        return (totalPendingQada + extraPerDay - 1) / extraPerDay
+    }
 
     fun computeForContext(
         context: Context,

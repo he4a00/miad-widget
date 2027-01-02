@@ -11,15 +11,43 @@
         android:scaleType="fitXY"
         android:contentDescription="@string/hadith_widget_name" />
 
-    <!-- Top-left/right shuffle tap zone + full body opens Hadith reader -->
+    <!-- COMPACT 4x1 overlay: Left 18% = Next Hadith (↻), Right 82% = Open Hadith -->
     <LinearLayout
+        android:id="@+id/hadith_overlay_4x1"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layoutDirection="ltr"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        android:weightSum="1">
+
+        <FrameLayout
+            android:id="@+id/hadith_shuffle_4x1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.18"
+            android:contentDescription="@string/shuffle_hadith" />
+
+        <FrameLayout
+            android:id="@+id/hadith_open_4x1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.82"
+            android:contentDescription="@string/hadith_widget_name" />
+    </LinearLayout>
+
+    <!-- SQUARE 2x2 & EXPANDED 4x2 overlay: Top-left 32% shuffles Hadith, rest opens Hadith reader -->
+    <LinearLayout
+        android:id="@+id/hadith_overlay_tall"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:weightSum="1">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="0dp"
+            android:layout_weight="0.26"
             android:layoutDirection="ltr"
             android:orientation="horizontal"
             android:weightSum="1">
@@ -37,16 +65,14 @@
                 android:layout_height="match_parent"
                 android:layout_weight="0.66"
                 android:contentDescription="@string/hadith_widget_name" />
-
         </LinearLayout>
 
         <FrameLayout
             android:id="@+id/hadith_open_zone_body"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_weight="0.74"
             android:contentDescription="@string/hadith_widget_name" />
-
     </LinearLayout>
 
 </FrameLayout>

@@ -3,12 +3,17 @@ package app.miad.countdown.ui
 import android.app.Activity
 import android.graphics.RectF
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +58,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +88,7 @@ import app.miad.countdown.widget.MiadWidgetProvider
 import app.miad.countdown.widget.PosterCardExporter
 import app.miad.countdown.widget.ThemeArtworkRenderer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun FocusScreen(
@@ -91,11 +98,16 @@ fun FocusScreen(
     onOpenSleepAdhkar: () -> Unit = {},
     onOpenWird: () -> Unit = {},
     onOpenSurahMulk: () -> Unit = {},
-    onOpenRamadanSanctuary: () -> Unit = {}
+    onOpenRamadanSanctuary: () -> Unit = {},
+    onNowOpenPrayer: () -> Unit = {},
+    onNowOpenWird: () -> Unit = {},
+    onNowOpenKahf: () -> Unit = {},
+    onNowOpenDuaVault: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
+    val coroutineScope = rememberCoroutineScope()
     val weatherRepo = remember { WeatherRepository.getInstance(context) }
     val eventsRepo = remember { app.miad.countdown.data.CountdownEventsRepository.getInstance(context) }
     val prayerRepo = remember { app.miad.countdown.data.PrayerRepository.getInstance(context) }
@@ -103,6 +115,7 @@ fun FocusScreen(
     val prayerConfig = remember { prayerRepo.readConfig() }
     var weather by remember { mutableStateOf(weatherRepo.readCachedWeather()) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var nowActionVersion by remember { mutableIntStateOf(0) }
     var deskMode by remember { mutableStateOf(false) }
 
     var eventsVersion by remember { mutableIntStateOf(0) }
@@ -754,7 +767,10 @@ fun FocusScreen(
                     onOpenSleepAdhkar = onOpenSleepAdhkar,
                     onOpenWird = onOpenWird,
                     onOpenSurahMulk = onOpenSurahMulk,
-                    onDismiss = { showDailyRitualDialog = false }
+                    onDismiss = {
+                        showDailyRitualDialog = false
+                        nowActionVersion++
+                    }
                 )
             }
 
@@ -810,6 +826,92 @@ fun FocusScreen(
                         label = { Text(if (effectiveConfig.isArabic) "سطر واحد ليومك (يتجدد تلقائياً غداً)" else "One calm focus for today (resets at midnight)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Smart Contextual "Now" Action Capsule (hides completely when all caught up)
+            var isLiveIqamaCapsule by remember { mutableStateOf(false) }
+            val nowCapsuleBucket = if (isLiveIqamaCapsule) nowMillis / 1_000L else nowMillis / 60_000L
+            val nowAction = remember(
+                events,
+                weather,
+                nowCapsuleBucket,
+                effectiveConfig.numeralStyle,
+                nowActionVersion
+            ) {
+                resolveNowAction(
+                    context = context,
+                    events = events,
+                    nowMillis = nowMillis,
+                    numeralStyle = effectiveConfig.numeralStyle
+                )
+            }
+            isLiveIqamaCapsule = nowAction?.isLiveIqama == true
+            var lastDisplayedNowAction by remember { mutableStateOf<NowAction?>(null) }
+            if (nowAction != null) {
+                lastDisplayedNowAction = nowAction
+            }
+
+            AnimatedVisibility(
+                visible = nowAction != null,
+                enter = fadeIn(tween(240)) + expandVertically(animationSpec = tween(240)),
+                exit = fadeOut(tween(180)) + shrinkVertically(animationSpec = tween(180))
+            ) {
+                val displayed = nowAction ?: lastDisplayedNowAction
+                if (displayed != null) {
+                    val selectAndShowEventDetails: () -> Unit = {
+                        displayed.eventId?.let { id ->
+                            activeEventId = id
+                            eventsRepo.setActiveEventId(id)
+                            MiadWidgetProvider.updateAllWidgets(context)
+                            app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                        }
+                        coroutineScope.launch { pagerState.animateScrollToPage(2) }
+                    }
+                    NowActionCapsule(
+                        action = displayed,
+                        isArabic = effectiveConfig.isArabic,
+                        isLight = palette.isLight,
+                        accent = accent,
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                        onPrimaryCta = {
+                            when (displayed.kind) {
+                                NowActionKind.PRAYER_WINDOW -> {
+                                    val prayer = displayed.prayerName
+                                    if (prayer != null) {
+                                        prayerRepo.setPrayerStatus(
+                                            prayer = prayer,
+                                            status = app.miad.countdown.data.PrayerLogStatus.ON_TIME,
+                                            dayOffset = 0
+                                        )
+                                        app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                                        nowActionVersion++
+                                    } else {
+                                        onNowOpenPrayer()
+                                    }
+                                }
+                                NowActionKind.RAINFALL_DUA -> onNowOpenDuaVault()
+                                NowActionKind.FRIDAY_KAHF -> onNowOpenKahf()
+                                NowActionKind.DAILY_WIRD -> onNowOpenWird()
+                                NowActionKind.ARRIVING_EVENT -> selectAndShowEventDetails()
+                            }
+                        },
+                        onCardClick = {
+                            when (displayed.kind) {
+                                NowActionKind.PRAYER_WINDOW -> onNowOpenPrayer()
+                                NowActionKind.RAINFALL_DUA -> onNowOpenDuaVault()
+                                NowActionKind.FRIDAY_KAHF -> onNowOpenKahf()
+                                NowActionKind.DAILY_WIRD -> onNowOpenWird()
+                                NowActionKind.ARRIVING_EVENT -> selectAndShowEventDetails()
+                            }
+                        },
+                        onDismiss = {
+                            NowActionDismissalStore.dismiss(context, displayed.id, nowMillis)
+                            nowActionVersion++
+                        }
                     )
                 }
             }

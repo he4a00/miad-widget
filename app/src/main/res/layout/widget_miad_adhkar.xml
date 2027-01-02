@@ -11,40 +11,136 @@
         android:scaleType="fitXY"
         android:contentDescription="@string/adhkar_widget_name" />
 
-    <!-- Proportional 3 tap zones: top header opens App, left 34% Tasbih (+1), right 66% Dhikr (Shuffle) -->
+    <!-- COMPACT 4x1 overlay: Left 25% = Tasbih Ring (+1), Next 13% = Next Dhikr (↻), Right 62% = Open Adhkar -->
     <LinearLayout
+        android:id="@+id/adhkar_overlay_4x1"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layoutDirection="ltr"
+        android:orientation="horizontal"
+        android:weightSum="1">
 
         <FrameLayout
-            android:id="@+id/adhkar_open_zone"
-            android:layout_width="match_parent"
-            android:layout_height="34dp"
+            android:id="@+id/adhkar_tasbih_4x1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.25"
+            android:contentDescription="@string/tasbih_increment" />
+
+        <FrameLayout
+            android:id="@+id/adhkar_shuffle_4x1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.13"
+            android:contentDescription="@string/shuffle_dhikr" />
+
+        <FrameLayout
+            android:id="@+id/adhkar_open_4x1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.62"
             android:contentDescription="@string/adhkar_widget_name" />
+    </LinearLayout>
+
+    <!-- SQUARE 2x2 overlay: Top 26% opens Adhkar, Center 48% Tasbih (+1), Bottom 26% Next (left) + Open (right) -->
+    <LinearLayout
+        android:id="@+id/adhkar_overlay_2x2"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:weightSum="1">
+
+        <FrameLayout
+            android:id="@+id/adhkar_open_top_2x2"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.26"
+            android:contentDescription="@string/adhkar_widget_name" />
+
+        <FrameLayout
+            android:id="@+id/adhkar_tasbih_2x2"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.48"
+            android:contentDescription="@string/tasbih_increment" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_weight="0.26"
             android:layoutDirection="ltr"
             android:orientation="horizontal"
             android:weightSum="1">
 
             <FrameLayout
-                android:id="@+id/adhkar_tasbih_zone"
+                android:id="@+id/adhkar_shuffle_2x2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="0.38"
+                android:contentDescription="@string/shuffle_dhikr" />
+
+            <FrameLayout
+                android:id="@+id/adhkar_open_bot_2x2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="0.62"
+                android:contentDescription="@string/adhkar_widget_name" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- EXPANDED 4x2 overlay: Top 22% opens Adhkar, Left 34% Tasbih (+1), Right 66% body opens + bottom shuffles -->
+    <LinearLayout
+        android:id="@+id/adhkar_overlay_4x2"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:weightSum="1">
+
+        <FrameLayout
+            android:id="@+id/adhkar_open_top_4x2"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.22"
+            android:contentDescription="@string/adhkar_widget_name" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.78"
+            android:layoutDirection="ltr"
+            android:orientation="horizontal"
+            android:weightSum="1">
+
+            <FrameLayout
+                android:id="@+id/adhkar_tasbih_4x2"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="0.34"
                 android:contentDescription="@string/tasbih_increment" />
 
-            <FrameLayout
-                android:id="@+id/adhkar_shuffle_zone"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="0.66"
-                android:contentDescription="@string/shuffle_dhikr" />
+                android:orientation="vertical"
+                android:weightSum="1">
 
+                <FrameLayout
+                    android:id="@+id/adhkar_open_body_4x2"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.68"
+                    android:contentDescription="@string/adhkar_widget_name" />
+
+                <FrameLayout
+                    android:id="@+id/adhkar_shuffle_4x2"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.32"
+                    android:contentDescription="@string/shuffle_dhikr" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 

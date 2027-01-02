@@ -269,11 +269,19 @@ fun DuaVaultDialog(
 
     fun fmtNum(n: Int): String = CountdownCalculator.applyNumeralStyle(n.toString(), config.numeralStyle)
 
+    val isRainActive = remember { repo.isActiveRainBlessedMoment(context) }
     val activeDuas = remember(allDuas) { allDuas.filter { !it.isAnswered } }
     val answeredDuas = remember(allDuas) { allDuas.filter { it.isAnswered } }
     val visibleDuas = remember(allDuas, selectedTab, selectedTag) {
         val base = if (selectedTab == 0) activeDuas else answeredDuas
         if (selectedTag == null) base else base.filter { it.tag == selectedTag }
+    }
+    val rainGeneralDuas = remember(allDuas, selectedTab, selectedTag) {
+        if (selectedTab == 0 && selectedTag == BlessedMomentTag.RAIN) {
+            activeDuas.filter { it.tag == BlessedMomentTag.GENERAL }
+        } else {
+            emptyList()
+        }
     }
 
     val activeCountStr = fmtNum(activeDuas.size)
@@ -368,8 +376,13 @@ fun DuaVaultDialog(
                 onClick = { selectedTag = null }
             )
             BlessedMomentTag.entries.forEach { tag ->
+                val chipText = if (tag == BlessedMomentTag.RAIN && isRainActive) {
+                    "🌧 ${tag.chipLabel(isArabic)}"
+                } else {
+                    tag.chipLabel(isArabic)
+                }
                 MiadStudioPill(
-                    label = tag.label(isArabic),
+                    label = chipText,
                     selected = selectedTag == tag,
                     accent = gold,
                     onClick = { selectedTag = if (selectedTag == tag) null else tag }
@@ -377,7 +390,7 @@ fun DuaVaultDialog(
             }
         }
 
-        // Scrollable Body: Inline Composer + Du'as List + Privacy & Blessed-Time Alerts Strip
+        // Scrollable Body: Active Rain Hint + Inline Composer + Du'as List + Privacy & Blessed-Time Alerts Strip
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -385,6 +398,42 @@ fun DuaVaultDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (isRainActive && selectedTab == 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(gold.copy(alpha = 0.13f))
+                        .border(1.dp, gold.copy(alpha = 0.42f), RoundedCornerShape(14.dp))
+                        .miadPressable {
+                            selectedTag = if (selectedTag == BlessedMomentTag.RAIN) null else BlessedMomentTag.RAIN
+                        }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) {
+                            "🌧 وقت نزول المطر الآن · من أوقات إجابة الدعاء"
+                        } else {
+                            "🌧 Rainfall now · Blessed moment for accepted Du'a"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = gold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (selectedTag == BlessedMomentTag.RAIN) {
+                            if (isArabic) "عرض الكل" else "All"
+                        } else {
+                            if (isArabic) "وقت المطر" else "Rain"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MiadStudioInk
+                    )
+                }
+            }
+
             // 3. Inline Add / Edit Composer
             AnimatedVisibility(
                 visible = composerOpen,
@@ -441,7 +490,7 @@ fun DuaVaultDialog(
                     ) {
                         BlessedMomentTag.entries.forEach { tag ->
                             MiadStudioPill(
-                                label = tag.label(isArabic),
+                                label = tag.chipLabel(isArabic),
                                 selected = composerTag == tag,
                                 accent = gold,
                                 onClick = { composerTag = tag }
@@ -491,8 +540,76 @@ fun DuaVaultDialog(
                 }
             }
 
+            // Helper lambda to render a PersonalDua card consistently
+            val renderCard: @Composable (PersonalDua) -> Unit = { dua ->
+                DuaVaultItemCard(
+                    dua = dua,
+                    config = config,
+                    accent = gold,
+                    dateLabel = CountdownCalculator.applyNumeralStyle(
+                        dateFormatter.format(
+                            Date(if (dua.isAnswered && dua.answeredAtMillis > 0L) dua.answeredAtMillis else dua.createdAtMillis)
+                        ),
+                        config.numeralStyle
+                    ),
+                    onToggleAnswered = {
+                        val nextAnswered = !dua.isAnswered
+                        allDuas = repo.markAnswered(dua.id, nextAnswered)
+                        onVaultChanged()
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        Toast.makeText(
+                            context,
+                            if (nextAnswered) {
+                                if (isArabic) "الحمد لله الذي بنعمته تتم الصالحات ✨"
+                                else "Alhamdulillah! ✨ Saved to Answered Archive"
+                            } else {
+                                if (isArabic) "تمت الإعادة إلى أدعيتي"
+                                else "Moved back to My Du'as"
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onEditNote = if (dua.isAnswered) {
+                        {
+                            noteEditingDua = dua
+                            noteDraft = dua.answeredNote
+                        }
+                    } else null,
+                    onShare = {
+                        PosterCardExporter.openEditorialPreview(
+                            fileName = "miad_dua_vault_${dua.id}.png",
+                            chooserTitle = if (isArabic) "مشاركة بطاقة دعاء" else "Share Du'a Card",
+                            eyebrow = if (isArabic) {
+                                "خزنة الدعاء · ${dua.tag.labelAr}"
+                            } else {
+                                "DU'A VAULT · ${dua.tag.labelEn.uppercase()}"
+                            },
+                            bodyText = dua.text,
+                            reference = if (dua.isAnswered) {
+                                if (isArabic) "الحمد لله، استُجيب ✓" else "Alhamdulillah, Answered ✓"
+                            } else {
+                                if (isArabic) "دعاء شخصي" else "Personal Du'a"
+                            },
+                            footnote = dua.answeredNote.takeIf { it.isNotBlank() },
+                            footerBrand = if (isArabic) "ميعاد · خزنة الدعاء" else "Miad · Du'a Vault",
+                            isArabic = isArabic,
+                            bodyFontSize = 50f
+                        )
+                    },
+                    onEdit = {
+                        editingDuaId = dua.id
+                        composerText = dua.text
+                        composerTag = dua.tag
+                        composerOpen = true
+                    },
+                    onDelete = {
+                        pendingDeleteDua = dua
+                    }
+                )
+            }
+
             // 4. Du'as List or Warm Empty State
-            if (visibleDuas.isEmpty()) {
+            if (visibleDuas.isEmpty() && rainGeneralDuas.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -524,8 +641,8 @@ fun DuaVaultDialog(
                             if (isArabic) "اضغط «استُجيب ✓» على أي دعاء عند تحقق الرجاء ليظل شاهداً على فضل الله."
                             else "Tap «Answered ✓» on any Du'a when Allah answers it to treasure His blessings."
                         } else {
-                            if (isArabic) "احفظ ما في قلبك بخصوصية تامة، وسنذكّرك بها في ساعة الإجابة والثلث الأخير."
-                            else "Write private Du'as safely offline; we'll gently surface them during blessed hours."
+                            if (isArabic) "احفظ ما في قلبك بخصوصية تامة، وسنذكّرك بها في ساعة الإجابة والثلث الأخير ووقت نزول المطر."
+                            else "Write private Du'as safely offline; we'll gently surface them during blessed hours and rainfall."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MiadStudioMuted,
@@ -559,70 +676,44 @@ fun DuaVaultDialog(
                 }
             } else {
                 visibleDuas.forEach { dua ->
-                    DuaVaultItemCard(
-                        dua = dua,
-                        config = config,
-                        accent = gold,
-                        dateLabel = CountdownCalculator.applyNumeralStyle(
-                            dateFormatter.format(
-                                Date(if (dua.isAnswered && dua.answeredAtMillis > 0L) dua.answeredAtMillis else dua.createdAtMillis)
-                            ),
-                            config.numeralStyle
-                        ),
-                        onToggleAnswered = {
-                            val nextAnswered = !dua.isAnswered
-                            allDuas = repo.markAnswered(dua.id, nextAnswered)
-                            onVaultChanged()
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            Toast.makeText(
-                                context,
-                                if (nextAnswered) {
-                                    if (isArabic) "الحمد لله الذي بنعمته تتم الصالحات ✨"
-                                    else "Alhamdulillah! ✨ Saved to Answered Archive"
-                                } else {
-                                    if (isArabic) "تمت الإعادة إلى أدعيتي"
-                                    else "Moved back to My Du'as"
-                                },
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        onEditNote = if (dua.isAnswered) {
-                            {
-                                noteEditingDua = dua
-                                noteDraft = dua.answeredNote
-                            }
-                        } else null,
-                        onShare = {
-                            PosterCardExporter.openEditorialPreview(
-                                fileName = "miad_dua_vault_${dua.id}.png",
-                                chooserTitle = if (isArabic) "مشاركة بطاقة دعاء" else "Share Du'a Card",
-                                eyebrow = if (isArabic) {
-                                    "خزنة الدعاء · ${dua.tag.labelAr}"
-                                } else {
-                                    "DU'A VAULT · ${dua.tag.labelEn.uppercase()}"
-                                },
-                                bodyText = dua.text,
-                                reference = if (dua.isAnswered) {
-                                    if (isArabic) "الحمد لله، استُجيب ✓" else "Alhamdulillah, Answered ✓"
-                                } else {
-                                    if (isArabic) "دعاء شخصي" else "Personal Du'a"
-                                },
-                                footnote = dua.answeredNote.takeIf { it.isNotBlank() },
-                                footerBrand = if (isArabic) "ميعاد · خزنة الدعاء" else "Miad · Du'a Vault",
-                                isArabic = isArabic,
-                                bodyFontSize = 50f
+                    renderCard(dua)
+                }
+
+                // When filtering by Rain (وقت المطر), also surface General du'as for this blessed moment
+                if (rainGeneralDuas.isNotEmpty()) {
+                    if (visibleDuas.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MiadStudioSectionLabel(
+                            text = if (isArabic) "أدعيتك العامة · مناسبة لوقت المطر" else "Your General Du'as · For Rainfall"
+                        )
+                        if (visibleDuas.isEmpty()) {
+                            Text(
+                                text = if (isArabic) "+ دعاء للمطر" else "+ Rain Du'a",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = gold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(gold.copy(alpha = 0.14f))
+                                    .border(0.8.dp, gold.copy(alpha = 0.40f), RoundedCornerShape(100.dp))
+                                    .miadPressable {
+                                        editingDuaId = null
+                                        composerText = ""
+                                        composerTag = BlessedMomentTag.RAIN
+                                        composerOpen = true
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
                             )
-                        },
-                        onEdit = {
-                            editingDuaId = dua.id
-                            composerText = dua.text
-                            composerTag = dua.tag
-                            composerOpen = true
-                        },
-                        onDelete = {
-                            pendingDeleteDua = dua
                         }
-                    )
+                    }
+                    rainGeneralDuas.forEach { dua ->
+                        renderCard(dua)
+                    }
                 }
             }
 

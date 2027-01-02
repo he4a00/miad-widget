@@ -30,7 +30,8 @@ data class BackupSummary(
 /**
  * 1-Tap full offline JSON Backup & Restore covering all Miad preferences,
  * events, Mushaf bookmark/Wird ribbon/starred ayahs/notes, Hadith progress/favorites/notes,
- * custom Adhkar, and 30-day consistency heatmap.
+ * custom Adhkar, daily rituals, personal Du'a Vault, widget backdrop preferences,
+ * companion alert toggles, and 30-day consistency heatmap.
  */
 object MiadBackupManager {
 
@@ -47,6 +48,10 @@ object MiadBackupManager {
         "miad_hadith_prefs",
         "miad_personalization_prefs",
         "miad_daily_intention_prefs",
+        "miad_daily_ritual_prefs",
+        "miad_dua_vault_prefs",
+        "miad_widget_prefs",
+        "miad_companion_alerts_prefs",
         "miad_streaks_stats_prefs",
         "miad_ramadan_prefs"
     )

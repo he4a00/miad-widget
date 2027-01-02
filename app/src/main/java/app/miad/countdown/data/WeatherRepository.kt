@@ -19,6 +19,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class WeatherRepository(private val context: Context) {
     private val prefs: SharedPreferences =
@@ -255,11 +256,16 @@ class WeatherRepository(private val context: Context) {
             val lon = targetCity.longitude
             val forecastUrl =
                 "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-                    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure" +
+                    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure" +
+                    "&minutely_15=precipitation" +
                     "&hourly=temperature_2m,precipitation_probability,weather_code,is_day,visibility,uv_index,wind_speed_10m" +
                     "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max" +
-                    "&forecast_days=7&timezone=auto&timeformat=unixtime"
-            val aqiUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi"
+                    "&past_days=1&forecast_days=7&timezone=auto&timeformat=unixtime"
+            val aqiUrl =
+                "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon" +
+                    "&current=us_aqi,dust,pm10,pm2_5,aerosol_optical_depth" +
+                    "&hourly=dust,pm10,pm2_5,aerosol_optical_depth" +
+                    "&forecast_days=2&timezone=auto&timeformat=unixtime"
 
             val (forecastRaw, aqiRaw) = kotlinx.coroutines.coroutineScope {
                 val fJob = async { httpGet(forecastUrl) }
@@ -271,21 +277,41 @@ class WeatherRepository(private val context: Context) {
             if (forecastRaw == null) return@withContext cached
 
             val root = JSONObject(forecastRaw)
-            if (root.has("utc_offset_seconds")) {
-                prefs.edit().putInt("city_utc_offset_${targetCity.id}", root.optInt("utc_offset_seconds", 0)).apply()
+            val cityUtcOffset = if (root.has("utc_offset_seconds")) root.optInt("utc_offset_seconds", 0) else null
+            if (cityUtcOffset != null) {
+                prefs.edit().putInt("city_utc_offset_${targetCity.id}", cityUtcOffset).apply()
             }
             val current = root.getJSONObject("current")
             val nowMillis = System.currentTimeMillis()
             val tempC = current.getDouble("temperature_2m")
             val feelsC = current.optDouble("apparent_temperature", tempC)
             val humidity = current.optInt("relative_humidity_2m", 50)
+            val dewPointC = optDoubleOrNull(current, "dew_point_2m")
             val isDay = current.optInt("is_day", 1) == 1
             val wmo = current.optInt("weather_code", 0)
             val windKmh = current.optDouble("wind_speed_10m", 0.0)
             val windDir = current.optInt("wind_direction_10m", 0)
             val pressureHpa = current.optDouble("surface_pressure", 1013.0)
 
-            // Parse hourly (next 24 hours from current hour)
+            // Parse minutely_15 precipitation for the next 2 hours (8 slots from current 15-min window)
+            val next2hRainMm = buildList {
+                val m15 = root.optJSONObject("minutely_15")
+                val mTimes = m15?.optJSONArray("time")
+                val mPrecip = m15?.optJSONArray("precipitation")
+                if (mTimes != null && mPrecip != null) {
+                    val slotCutoff = nowMillis - 15L * 60L * 1000L
+                    val count = minOf(mTimes.length(), mPrecip.length())
+                    for (i in 0 until count) {
+                        val epochMs = mTimes.optLong(i, 0L) * 1000L
+                        if (epochMs > slotCutoff && size < 8) {
+                            val mm = optArrayDoubleOrNull(mPrecip, i)?.coerceAtLeast(0.0) ?: 0.0
+                            add(mm)
+                        }
+                    }
+                }
+            }
+
+            // Parse hourly (next 24 hours from current hour; skips yesterday's prepended hours cleanly)
             val hourlyObj = root.getJSONObject("hourly")
             val hTimes = hourlyObj.getJSONArray("time")
             val hTemps = hourlyObj.getJSONArray("temperature_2m")
@@ -310,7 +336,7 @@ class WeatherRepository(private val context: Context) {
                     hourlyPoints.add(
                         HourlyForecastPoint(
                             epochMillis = epochMs,
-                            tempC = hTemps.getDouble(i),
+                            tempC = hTemps.optDouble(i, tempC),
                             precipProb = hPrecip.optInt(i, 0),
                             condition = WeatherCondition.fromWmoCode(hCodes.optInt(i, 0)),
                             isDay = hIsDay.optInt(i, 1) == 1,
@@ -321,7 +347,8 @@ class WeatherRepository(private val context: Context) {
                 }
             }
 
-            // Parse 7-day forecast
+            // Parse 7-day forecast: because &past_days=1 prepends yesterday at index 0,
+            // slice daily arrays so today is ALWAYS index 0 for existing UI & widgets.
             val dailyObj = root.getJSONObject("daily")
             val dTimes = dailyObj.getJSONArray("time")
             val dCodes = dailyObj.getJSONArray("weather_code")
@@ -332,13 +359,22 @@ class WeatherRepository(private val context: Context) {
             val dPrecip = dailyObj.getJSONArray("precipitation_probability_max")
             val dUvMax = dailyObj.optJSONArray("uv_index_max")
 
+            val currentSec = current.optLong("time", nowMillis / 1000L)
+            val todayDailyIndex = when {
+                dTimes.length() >= 2 && (dTimes.length() > 7 || dTimes.optLong(1, Long.MAX_VALUE) <= currentSec) -> 1
+                else -> 0
+            }
+            val yesterdayMaxC = if (todayDailyIndex > 0) {
+                optArrayDoubleOrNull(dMax, todayDailyIndex - 1)
+            } else null
+
             val dailyPoints = mutableListOf<DailyForecastPoint>()
-            for (i in 0 until dTimes.length()) {
+            for (i in todayDailyIndex until dTimes.length()) {
                 dailyPoints.add(
                     DailyForecastPoint(
                         dateEpochMillis = dTimes.getLong(i) * 1000L,
-                        minTempC = dMin.getDouble(i),
-                        maxTempC = dMax.getDouble(i),
+                        minTempC = dMin.optDouble(i, tempC),
+                        maxTempC = dMax.optDouble(i, tempC),
                         precipProb = dPrecip.optInt(i, 0),
                         condition = WeatherCondition.fromWmoCode(dCodes.optInt(i, 0)),
                         sunriseEpochMillis = dSunrise.optLong(i, 0L) * 1000L,
@@ -348,18 +384,50 @@ class WeatherRepository(private val context: Context) {
             }
 
             val today = dailyPoints.firstOrNull()
-            if (currentUv <= 0.0 && isDay && dUvMax != null && dUvMax.length() > 0) {
-                currentUv = dUvMax.optDouble(0, 0.0)
+            val yesterdayDeltaC = if (yesterdayMaxC != null && today != null) {
+                (today.maxTempC - yesterdayMaxC).roundToInt()
+            } else null
+            if (currentUv <= 0.0 && isDay && dUvMax != null && dUvMax.length() > todayDailyIndex) {
+                currentUv = dUvMax.optDouble(todayDailyIndex, 0.0)
             }
 
-            val aqiUs = try {
+            // Parse Open-Meteo Air Quality (AQI + Dust / PM10 / PM2.5 / AOD + 24h clearing estimate)
+            var aqiUs = -1
+            var dustUgM3: Double? = null
+            var pm10: Double? = null
+            var pm25: Double? = null
+            var aod: Double? = null
+            var dustClearingLabel: String? = null
+            try {
                 if (!aqiRaw.isNullOrBlank()) {
-                    JSONObject(aqiRaw).optJSONObject("current")?.optInt("us_aqi", -1) ?: -1
-                } else -1
+                    val aqiRoot = JSONObject(aqiRaw)
+                    val aqiCur = aqiRoot.optJSONObject("current")
+                    if (aqiCur != null) {
+                        aqiUs = aqiCur.optInt("us_aqi", -1)
+                        dustUgM3 = optDoubleOrNull(aqiCur, "dust")
+                        pm10 = optDoubleOrNull(aqiCur, "pm10")
+                        pm25 = optDoubleOrNull(aqiCur, "pm2_5")
+                        aod = optDoubleOrNull(aqiCur, "aerosol_optical_depth")
+                    }
+                    val isDustElevated = (dustUgM3 != null && dustUgM3 >= 40.0) ||
+                        (pm10 != null && pm10 >= 50.0) ||
+                        (aod != null && aod >= 0.6)
+                    if (isDustElevated) {
+                        val aqiOffsetSec = if (aqiRoot.has("utc_offset_seconds")) {
+                            aqiRoot.optInt("utc_offset_seconds", cityUtcOffset ?: 0)
+                        } else {
+                            cityUtcOffset ?: 0
+                        }
+                        dustClearingLabel = computeDustClearingLabel(
+                            aqiHourly = aqiRoot.optJSONObject("hourly"),
+                            nowMillis = nowMillis,
+                            utcOffsetSeconds = aqiOffsetSec
+                        )
+                    }
+                }
             } catch (_: Exception) {
-                -1
+                // Keep defaults cleanly if air quality response is partial
             }
-            val cityUtcOffset = if (root.has("utc_offset_seconds")) root.optInt("utc_offset_seconds", 0) else null
 
             val report = FullWeatherReport(
                 cityId = targetCity.id,
@@ -382,7 +450,16 @@ class WeatherRepository(private val context: Context) {
                 hourly = hourlyPoints,
                 daily = dailyPoints,
                 updatedAtMillis = nowMillis,
-                utcOffsetSeconds = cityUtcOffset
+                utcOffsetSeconds = cityUtcOffset,
+                weatherCode = wmo,
+                dustUgM3 = dustUgM3,
+                pm10 = pm10,
+                pm25 = pm25,
+                aod = aod,
+                dustClearingLabel = dustClearingLabel,
+                yesterdayDeltaC = yesterdayDeltaC,
+                dewPointC = dewPointC,
+                next2hRainMm = next2hRainMm
             )
 
             prefs.edit()
@@ -482,6 +559,20 @@ class WeatherRepository(private val context: Context) {
             put("hourly", hArr)
             put("daily", dArr)
             put("upd", r.updatedAtMillis)
+            r.utcOffsetSeconds?.let { put("utcOff", it) }
+            put("wmo", r.weatherCode)
+            r.dustUgM3?.let { put("dust", it) }
+            r.pm10?.let { put("pm10", it) }
+            r.pm25?.let { put("pm25", it) }
+            r.aod?.let { put("aod", it) }
+            r.dustClearingLabel?.let { put("dustClear", it) }
+            r.yesterdayDeltaC?.let { put("yDelta", it) }
+            r.dewPointC?.let { put("dew", it) }
+            if (r.next2hRainMm.isNotEmpty()) {
+                val rArr = JSONArray()
+                r.next2hRainMm.forEach { rArr.put(it) }
+                put("rain2h", rArr)
+            }
         }
     }
 
@@ -520,6 +611,17 @@ class WeatherRepository(private val context: Context) {
                 )
             }
         }
+        val rArr = o.optJSONArray("rain2h")
+        val next2hRainMm = if (rArr != null) {
+            buildList {
+                for (i in 0 until rArr.length()) {
+                    val v = optArrayDoubleOrNull(rArr, i)?.coerceAtLeast(0.0) ?: 0.0
+                    add(v)
+                }
+            }
+        } else {
+            emptyList()
+        }
         return FullWeatherReport(
             cityId = o.getString("cityId"),
             cityName = o.getString("cityName"),
@@ -540,8 +642,80 @@ class WeatherRepository(private val context: Context) {
             todayMaxC = o.optDouble("tmax", o.getDouble("temp")),
             hourly = hourly,
             daily = daily,
-            updatedAtMillis = o.optLong("upd", 0L)
+            updatedAtMillis = o.optLong("upd", 0L),
+            utcOffsetSeconds = if (o.has("utcOff") && !o.isNull("utcOff")) o.optInt("utcOff") else null,
+            weatherCode = o.optInt("wmo", 0),
+            dustUgM3 = optDoubleOrNull(o, "dust"),
+            pm10 = optDoubleOrNull(o, "pm10"),
+            pm25 = optDoubleOrNull(o, "pm25"),
+            aod = optDoubleOrNull(o, "aod"),
+            dustClearingLabel = if (o.has("dustClear") && !o.isNull("dustClear")) {
+                o.optString("dustClear").takeIf { it.isNotBlank() }
+            } else null,
+            yesterdayDeltaC = if (o.has("yDelta") && !o.isNull("yDelta")) o.optInt("yDelta") else null,
+            dewPointC = optDoubleOrNull(o, "dew"),
+            next2hRainMm = next2hRainMm
         )
+    }
+
+    private fun optDoubleOrNull(obj: JSONObject, key: String): Double? {
+        if (!obj.has(key) || obj.isNull(key)) return null
+        val v = obj.optDouble(key, Double.NaN)
+        return if (v.isNaN() || v.isInfinite()) null else v
+    }
+
+    private fun optArrayDoubleOrNull(arr: JSONArray?, index: Int): Double? {
+        if (arr == null || index < 0 || index >= arr.length() || arr.isNull(index)) return null
+        val v = arr.optDouble(index, Double.NaN)
+        return if (v.isNaN() || v.isInfinite()) null else v
+    }
+
+    private fun computeDustClearingLabel(
+        aqiHourly: JSONObject?,
+        nowMillis: Long,
+        utcOffsetSeconds: Int
+    ): String? {
+        if (aqiHourly == null) return null
+        val times = aqiHourly.optJSONArray("time") ?: return null
+        val dusts = aqiHourly.optJSONArray("dust")
+        val pm10s = aqiHourly.optJSONArray("pm10")
+        val aods = aqiHourly.optJSONArray("aerosol_optical_depth")
+
+        val startMs = nowMillis + 30L * 60L * 1000L
+        val endMs = nowMillis + 24L * 3600L * 1000L
+        var scannedFutureHours = 0
+
+        for (i in 0 until times.length()) {
+            val epochMs = times.optLong(i, 0L) * 1000L
+            if (epochMs <= startMs || epochMs > endMs) continue
+            val d = optArrayDoubleOrNull(dusts, i)
+            val p10 = optArrayDoubleOrNull(pm10s, i)
+            val a = optArrayDoubleOrNull(aods, i)
+            if (d == null && p10 == null && a == null) continue
+            scannedFutureHours++
+
+            val dustClear = d == null || d < 40.0
+            val pm10Clear = p10 == null || p10 < 50.0
+            val aodClear = a == null || a < 0.6
+            if (dustClear && pm10Clear && aodClear) {
+                val cal = java.util.Calendar.getInstance(
+                    java.util.SimpleTimeZone(utcOffsetSeconds * 1000, "CITY")
+                ).apply { timeInMillis = epochMs }
+                val hour24 = cal.get(java.util.Calendar.HOUR_OF_DAY)
+                val hour12 = when {
+                    hour24 == 0 -> 12
+                    hour24 > 12 -> hour24 - 12
+                    else -> hour24
+                }
+                val suffix = if (hour24 < 12) "ص" else "م"
+                val hourAr = CountdownCalculator.applyNumeralStyle(
+                    hour12.toString(),
+                    NumeralStyle.ARABIC_INDIC
+                )
+                return "يصفو الجو قرابة $hourAr $suffix"
+            }
+        }
+        return if (scannedFutureHours > 0) "يستمر الغبار خلال الـ ٢٤ ساعة القادمة" else null
     }
 
     private fun cacheKeyFor(cityId: String): String = "report_cache_$cityId"

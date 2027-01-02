@@ -27,6 +27,49 @@ data class StructuredDhikr(
     val period: AdhkarPeriod? = null // null = both morning and evening
 )
 
+data class WeatherSunnahDua(
+    val id: String,
+    val conditionAr: String,
+    val titleAr: String,
+    val arabicText: String,
+    val sourceAr: String,
+    val isBlessedRainMoment: Boolean = false
+) {
+    fun condition(isArabic: Boolean): String = if (isArabic) conditionAr else when (id) {
+        ID_RAIN -> "Rain Now"
+        ID_THUNDER -> "Thunderstorm"
+        ID_WIND -> "Strong Wind"
+        else -> conditionAr
+    }
+
+    fun title(isArabic: Boolean): String = if (isArabic) titleAr else when (id) {
+        ID_RAIN -> "Du'a During Rainfall"
+        ID_THUNDER -> "Du'a Upon Hearing Thunder"
+        ID_WIND -> "Du'a During Strong Wind"
+        else -> titleAr
+    }
+
+    fun source(isArabic: Boolean): String = if (isArabic) sourceAr else when (id) {
+        ID_RAIN -> "Sahih al-Bukhari"
+        ID_THUNDER -> "Muwatta Malik"
+        ID_WIND -> "Sahih Muslim"
+        else -> sourceAr
+    }
+
+    fun glyph(): String = when (id) {
+        ID_RAIN -> "🌧"
+        ID_THUNDER -> "⛈"
+        ID_WIND -> "💨"
+        else -> "☁"
+    }
+
+    companion object {
+        const val ID_RAIN = "weather_rain"
+        const val ID_THUNDER = "weather_thunder"
+        const val ID_WIND = "weather_wind"
+    }
+}
+
 class StructuredAdhkarRepository private constructor(context: Context) {
     private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
@@ -42,6 +85,20 @@ class StructuredAdhkarRepository private constructor(context: Context) {
             if (it.period == null) (period == AdhkarPeriod.MORNING || period == AdhkarPeriod.EVENING)
             else it.period == period
         }
+
+    fun allWeatherSunnahDuas(): List<WeatherSunnahDua> = Companion.allWeatherSunnahDuas()
+
+    fun isActiveRainCode(weatherCode: Int?): Boolean = Companion.isActiveRainCode(weatherCode)
+
+    fun resolveActiveWeatherSunnahDuas(
+        weatherCode: Int?,
+        windSpeedKmh: Double?
+    ): List<WeatherSunnahDua> = Companion.resolveActiveWeatherSunnahDuas(weatherCode, windSpeedKmh)
+
+    fun resolveActiveWeatherSunnahDuas(
+        report: FullWeatherReport?,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<WeatherSunnahDua> = Companion.resolveActiveWeatherSunnahDuas(report, nowMillis)
 
     fun readRemaining(period: AdhkarPeriod, itemId: String, targetCount: Int): Int {
         val key = "${todayKey()}_${period.name}_$itemId"
@@ -164,6 +221,92 @@ class StructuredAdhkarRepository private constructor(context: Context) {
             return instance ?: synchronized(this) {
                 instance ?: StructuredAdhkarRepository(context.applicationContext).also { instance = it }
             }
+        }
+
+        private const val STRONG_WIND_THRESHOLD_KMH = 32.0
+        private const val WEATHER_CACHE_MAX_AGE_MILLIS = 6L * 60L * 60_000L
+
+        private val RAIN_WMO_CODES = setOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82)
+        private val THUNDERSTORM_WMO_CODES = setOf(95, 96, 99)
+
+        private val WEATHER_DUA_RAIN = WeatherSunnahDua(
+            id = WeatherSunnahDua.ID_RAIN,
+            conditionAr = "أمطار الآن",
+            titleAr = "دعاء نزول المطر",
+            arabicText = "اللَّهُمَّ صَيِّبًا نَافِعًا",
+            sourceAr = "رواه البخاري",
+            isBlessedRainMoment = true
+        )
+
+        private val WEATHER_DUA_THUNDER = WeatherSunnahDua(
+            id = WeatherSunnahDua.ID_THUNDER,
+            conditionAr = "عاصفة رعدية",
+            titleAr = "دعاء سماع الرعد",
+            arabicText = "سُبْحَانَ الَّذِي يُسَبِّحُ الرَّعْدُ بِحَمْدِهِ وَالْمَلَائِكَةُ مِنْ خِيفَتِهِ",
+            sourceAr = "موطأ مالك",
+            isBlessedRainMoment = false
+        )
+
+        private val WEATHER_DUA_WIND = WeatherSunnahDua(
+            id = WeatherSunnahDua.ID_WIND,
+            conditionAr = "رياح نشطة",
+            titleAr = "دعاء هبوب الريح",
+            arabicText = "اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَهَا، وَخَيْرَ مَا فِيهَا، وَخَيْرَ مَا أُرْسِلَتْ بِهِ، وَأَعُوذُ بِكَ مِنْ شَرِّهَا، وَشَرِّ مَا فِيهَا، وَشَرِّ مَا أُرْسِلَتْ بِهِ",
+            sourceAr = "رواه مسلم",
+            isBlessedRainMoment = false
+        )
+
+        private val WEATHER_SUNNAH_DUAS: List<WeatherSunnahDua> = listOf(
+            WEATHER_DUA_RAIN,
+            WEATHER_DUA_THUNDER,
+            WEATHER_DUA_WIND
+        )
+
+        fun allWeatherSunnahDuas(): List<WeatherSunnahDua> = WEATHER_SUNNAH_DUAS
+
+        fun isActiveRainCode(weatherCode: Int?): Boolean =
+            weatherCode != null && (weatherCode in RAIN_WMO_CODES || weatherCode in THUNDERSTORM_WMO_CODES)
+
+        fun isActiveRainCondition(condition: WeatherCondition?): Boolean =
+            condition == WeatherCondition.RAIN || condition == WeatherCondition.STORM
+
+        fun resolveActiveWeatherSunnahDuas(
+            weatherCode: Int?,
+            windSpeedKmh: Double?
+        ): List<WeatherSunnahDua> {
+            val active = mutableListOf<WeatherSunnahDua>()
+            if (weatherCode != null) {
+                when (weatherCode) {
+                    in RAIN_WMO_CODES -> active.add(WEATHER_DUA_RAIN)
+                    in THUNDERSTORM_WMO_CODES -> {
+                        active.add(WEATHER_DUA_THUNDER)
+                        active.add(WEATHER_DUA_RAIN)
+                    }
+                }
+            }
+            if (windSpeedKmh != null && windSpeedKmh >= STRONG_WIND_THRESHOLD_KMH) {
+                active.add(WEATHER_DUA_WIND)
+            }
+            return active.distinctBy { it.id }
+        }
+
+        fun resolveActiveWeatherSunnahDuas(
+            report: FullWeatherReport?,
+            nowMillis: Long = System.currentTimeMillis()
+        ): List<WeatherSunnahDua> {
+            if (report == null) return emptyList()
+            if (report.updatedAtMillis > 0L && (nowMillis - report.updatedAtMillis) > WEATHER_CACHE_MAX_AGE_MILLIS) {
+                return emptyList()
+            }
+            val wmoProxy = when (report.condition) {
+                WeatherCondition.RAIN -> 61
+                WeatherCondition.STORM -> 95
+                else -> null
+            }
+            return resolveActiveWeatherSunnahDuas(
+                weatherCode = wmoProxy,
+                windSpeedKmh = report.windKmh
+            )
         }
 
         private val CURATED_LIST = listOf(

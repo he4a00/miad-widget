@@ -11,12 +11,12 @@
         android:scaleType="fitXY"
         android:contentDescription="@string/weather_widget_name" />
 
-    <!-- Top-end interactive tap zone: force refresh live weather right from home screen -->
+    <!-- Physical top-left interactive tap zone aligned with drawn ↻ refresh pill -->
     <FrameLayout
         android:id="@+id/weather_widget_refresh_zone"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:layout_gravity="top|end"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_gravity="top|left"
         android:contentDescription="@string/refresh_widget" />
 
 </FrameLayout>

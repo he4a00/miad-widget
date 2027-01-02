@@ -3,6 +3,7 @@ package app.miad.countdown.ui
 import android.graphics.RectF
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,10 +31,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Brightness3
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Icon
@@ -43,6 +47,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,13 +78,16 @@ import app.miad.countdown.data.CountdownCalculator
 import app.miad.countdown.data.MiadConfig
 import app.miad.countdown.data.PrayerConfig
 import app.miad.countdown.data.PrayerEngine
+import app.miad.countdown.data.PrayerLogStatus
 import app.miad.countdown.data.PrayerName
 import app.miad.countdown.data.WeatherRepository
+import app.miad.countdown.widget.LivePrayerNotificationHelper
 import app.miad.countdown.widget.ThemeArtworkRenderer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -105,7 +113,13 @@ fun PrayerScreen(
     var prayerStatuses by remember(selectedDayOffset) { mutableStateOf(prayerRepo.readPrayerStatuses(selectedDayOffset)) }
     var statusSheetPrayer by remember { mutableStateOf<PrayerName?>(null) }
     var showPostPrayerBanner by remember { mutableStateOf(false) }
+    var showQadaDialog by remember { mutableStateOf(false) }
+    var showIqamaSettingsDialog by remember { mutableStateOf(false) }
+    var iqamaVersion by remember { mutableIntStateOf(0) }
+    var qadaVersion by remember { mutableIntStateOf(0) }
     val checkedPrayers = remember(prayerStatuses) { prayerStatuses.filterValues { it.isCompleted }.keys }
+    val excusedCount = remember(prayerStatuses) { prayerStatuses.values.count { it == PrayerLogStatus.EXCUSED } }
+    val isDayShielded = remember(prayerStatuses) { prayerStatuses.values.all { it.preservesStreak } }
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -125,10 +139,20 @@ fun PrayerScreen(
             utcOffsetSecondsOverride = cityUtcOffset
         )
     }
+    val activeIqama = remember(schedule, nowMillis / 1000L, iqamaVersion) {
+        PrayerEngine.resolveActiveIqama(context, schedule, nowMillis)
+    }
+    val iqamaEnabled = remember(iqamaVersion) { PrayerEngine.isIqamaCountdownEnabled(context) }
 
     val isArabic = config.isArabic
     val palette = remember(config.theme) { config.theme.resolvePalette(context) }
     val accent = Color(config.customAccentArgb ?: palette.defaultAccent)
+    val iqamaEmerald = if (palette.isLight) Color(0xFF059669) else Color(0xFF34D399)
+    val heroAccent by animateColorAsState(
+        targetValue = if (activeIqama != null) iqamaEmerald else accent,
+        animationSpec = tween(420),
+        label = "prayer_hero_accent"
+    )
     val primaryText = Color(palette.primaryText)
     val secondaryText = Color(palette.secondaryText)
     val dayPhase = remember(nowMillis / 60_000L) { ThemeArtworkRenderer.currentDayPhase(nowMillis, context) }
@@ -200,7 +224,7 @@ fun PrayerScreen(
             }
 
             var showPrayerStats by remember { mutableStateOf(false) }
-            val prayerStreak = remember(checkedPrayers, showPrayerStats) {
+            val prayerStreak = remember(prayerStatuses, showPrayerStats) {
                 app.miad.countdown.data.StreakStatsRepository.getInstance(context)
                     .computeSnapshot(app.miad.countdown.data.HabitTrack.PRAYER).currentStreak
             }
@@ -209,11 +233,36 @@ fun PrayerScreen(
                     track = app.miad.countdown.data.HabitTrack.PRAYER,
                     config = config,
                     accent = accent,
-                    onDismiss = { showPrayerStats = false }
+                    onDismiss = {
+                        showPrayerStats = false
+                        qadaVersion++
+                    }
+                )
+            }
+            if (showQadaDialog) {
+                QadaPayoffStudioDialog(
+                    prayerRepo = prayerRepo,
+                    config = config,
+                    accent = accent,
+                    onQadaChanged = { qadaVersion++ },
+                    onDismiss = { showQadaDialog = false }
+                )
+            }
+            if (showIqamaSettingsDialog) {
+                IqamaSettingsStudioDialog(
+                    config = config,
+                    accent = accent,
+                    iqamaEmerald = iqamaEmerald,
+                    onChanged = {
+                        iqamaVersion++
+                        LivePrayerNotificationHelper.refresh(context)
+                        app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                    },
+                    onDismiss = { showIqamaSettingsDialog = false }
                 )
             }
 
-            // Scroll-reactive sticky top bar: City pill -> collapsed Next Prayer summary on scroll
+            // Scroll-reactive sticky top bar: City pill -> collapsed Next Prayer / Active Iqama summary on scroll
             MiadScrollAwareHeader(
                 isScrolled = isScrolled,
                 isLight = palette.isLight
@@ -227,7 +276,7 @@ fun PrayerScreen(
                 ) {
                     val startPillShape = RoundedCornerShape(100.dp)
                     val startPillBorder = if (isScrolled) {
-                        Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), accent.copy(alpha = 0.18f)))
+                        Brush.verticalGradient(listOf(heroAccent.copy(alpha = 0.55f), heroAccent.copy(alpha = 0.18f)))
                     } else {
                         specularBorder
                     }
@@ -243,7 +292,7 @@ fun PrayerScreen(
                                 } else Modifier
                             )
                             .clip(startPillShape)
-                            .background(if (isScrolled) accent.copy(alpha = 0.14f) else cardBg)
+                            .background(if (isScrolled) heroAccent.copy(alpha = 0.14f) else cardBg)
                             .border(1.dp, startPillBorder, startPillShape)
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
@@ -255,23 +304,29 @@ fun PrayerScreen(
                             label = "prayer_header_badge"
                         ) { scrolled ->
                             if (scrolled) {
-                                val nextLabel = if (isArabic) {
-                                    schedule.nextPrayer.name.labelAr
+                                val iqamaNow = activeIqama
+                                val badgeLabel = if (iqamaNow != null) {
+                                    if (isArabic) "إقامة ${iqamaNow.prayerNameAr}" else "Iqama ${iqamaNow.prayerNameEn}"
                                 } else {
-                                    schedule.nextPrayer.name.labelEn
+                                    if (isArabic) schedule.nextPrayer.name.labelAr else schedule.nextPrayer.name.labelEn
+                                }
+                                val badgeTimer = if (iqamaNow != null) {
+                                    PrayerEngine.formatIqamaCountdown(iqamaNow.remainingMillis, config.numeralStyle)
+                                } else {
+                                    "$remH:$remM:$remS"
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
-                                        imageVector = prayerIconFor(schedule.nextPrayer.name),
+                                        imageVector = if (iqamaNow != null) Icons.Rounded.Schedule else prayerIconFor(schedule.nextPrayer.name),
                                         contentDescription = null,
-                                        tint = accent,
+                                        tint = heroAccent,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = nextLabel,
+                                        text = badgeLabel,
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                         color = primaryText,
                                         maxLines = 1,
@@ -285,12 +340,12 @@ fun PrayerScreen(
                                     )
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                         Text(
-                                            text = "$remH:$remM:$remS",
+                                            text = badgeTimer,
                                             style = MaterialTheme.typography.labelLarge.copy(
                                                 fontWeight = FontWeight.Bold,
                                                 fontFeatureSettings = "tnum"
                                             ),
-                                            color = accent,
+                                            color = heroAccent,
                                             maxLines = 1
                                         )
                                     }
@@ -553,70 +608,170 @@ fun PrayerScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         AmbientBreathingAura(
-                            color = accent,
-                            modifier = Modifier.size(152.dp),
-                            minAlpha = 0.06f,
-                            maxAlpha = 0.16f
+                            color = heroAccent,
+                            modifier = Modifier.size(156.dp),
+                            minAlpha = 0.07f,
+                            maxAlpha = 0.18f
                         )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = nextTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = secondaryText
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
+                        AnimatedContent(
+                            targetState = activeIqama != null,
+                            transitionSpec = {
+                                fadeIn(tween(300)).togetherWith(fadeOut(tween(220)))
+                            },
+                            label = "prayer_hero_iqama_morph"
+                        ) { inIqamaWindow ->
+                            val iqamaNow = activeIqama
+                            if (inIqamaWindow && iqamaNow != null) {
+                                val iqamaTotalSec = (iqamaNow.remainingMillis / 1000L).coerceAtLeast(0L)
+                                val iqamaM = CountdownCalculator.formatDigits(iqamaTotalSec / 60L, 2, config.numeralStyle)
+                                val iqamaS = CountdownCalculator.formatDigits(iqamaTotalSec % 60L, 2, config.numeralStyle)
+                                val iqamaClockLabel = PrayerEngine.formatTime12h(
+                                    iqamaNow.iqamaTimeMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
+                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = if (isArabic) {
+                                            "إقامة صلاة ${iqamaNow.prayerNameAr}"
+                                        } else {
+                                            "Iqama · ${iqamaNow.prayerNameEn}"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = iqamaEmerald
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
 
-                            // Guaranteed LTR orientation so HH : MM : SS ALWAYS reads Hours : Minutes : Seconds!
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    AnimatedNumberText(
-                                        text = remH,
-                                        style = heroTimerStyle,
-                                        color = primaryText
-                                    )
+                                    // Guaranteed LTR orientation so MM : SS reads Minutes : Seconds
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            AnimatedNumberText(
+                                                text = iqamaM,
+                                                style = heroTimerStyle,
+                                                color = primaryText
+                                            )
+                                            Text(
+                                                text = " : ",
+                                                style = heroTimerStyle,
+                                                color = iqamaEmerald.copy(alpha = 0.72f)
+                                            )
+                                            AnimatedNumberText(
+                                                text = iqamaS,
+                                                style = heroTimerStyle,
+                                                color = primaryText
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .miadPressable(scaleDown = 0.95f) { showIqamaSettingsDialog = true }
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(iqamaEmerald.copy(alpha = 0.16f))
+                                            .border(
+                                                width = 1.dp,
+                                                brush = Brush.verticalGradient(
+                                                    listOf(iqamaEmerald.copy(alpha = 0.62f), iqamaEmerald.copy(alpha = 0.24f))
+                                                ),
+                                                shape = RoundedCornerShape(100.dp)
+                                            )
+                                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(iqamaEmerald)
+                                        )
+                                        AnimatedNumberText(
+                                            text = if (isArabic) {
+                                                "الإقامة خلال $iqamaM:$iqamaS"
+                                            } else {
+                                                "Iqama in $iqamaM:$iqamaS"
+                                            },
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = iqamaEmerald
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = " : ",
-                                        style = heroTimerStyle,
-                                        color = primaryText.copy(alpha = 0.55f)
-                                    )
-                                    AnimatedNumberText(
-                                        text = remM,
-                                        style = heroTimerStyle,
-                                        color = primaryText
-                                    )
-                                    Text(
-                                        text = " : ",
-                                        style = heroTimerStyle,
-                                        color = primaryText.copy(alpha = 0.55f)
-                                    )
-                                    AnimatedNumberText(
-                                        text = remS,
-                                        style = heroTimerStyle,
-                                        color = primaryText
+                                        text = if (isArabic) {
+                                            "موعد الإقامة $iqamaClockLabel · التالي: ${schedule.nextPrayer.name.labelAr}"
+                                        } else {
+                                            "Iqama at $iqamaClockLabel · Next: ${schedule.nextPrayer.name.labelEn}"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = secondaryText
                                     )
                                 }
-                            }
-
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(accent.copy(alpha = 0.16f))
-                                    .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.52f), accent.copy(alpha = 0.22f))),
-                                        shape = RoundedCornerShape(100.dp)
+                            } else {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = nextTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = secondaryText
                                     )
-                                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AnimatedNumberText(
-                                    text = nextTimeLabel,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = accent
-                                )
+                                    Spacer(modifier = Modifier.height(2.dp))
+
+                                    // Guaranteed LTR orientation so HH : MM : SS ALWAYS reads Hours : Minutes : Seconds!
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            AnimatedNumberText(
+                                                text = remH,
+                                                style = heroTimerStyle,
+                                                color = primaryText
+                                            )
+                                            Text(
+                                                text = " : ",
+                                                style = heroTimerStyle,
+                                                color = primaryText.copy(alpha = 0.55f)
+                                            )
+                                            AnimatedNumberText(
+                                                text = remM,
+                                                style = heroTimerStyle,
+                                                color = primaryText
+                                            )
+                                            Text(
+                                                text = " : ",
+                                                style = heroTimerStyle,
+                                                color = primaryText.copy(alpha = 0.55f)
+                                            )
+                                            AnimatedNumberText(
+                                                text = remS,
+                                                style = heroTimerStyle,
+                                                color = primaryText
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(accent.copy(alpha = 0.16f))
+                                            .border(
+                                                width = 1.dp,
+                                                brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.52f), accent.copy(alpha = 0.22f))),
+                                                shape = RoundedCornerShape(100.dp)
+                                            )
+                                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AnimatedNumberText(
+                                            text = nextTimeLabel,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = accent
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -808,6 +963,26 @@ fun PrayerScreen(
                                         color = if (doneCount == 5) Color(0xFF4ADE80) else accent
                                     )
                                 }
+                                if (excusedCount > 0) {
+                                    val excusedSky = Color(0xFF7DD3FC)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(excusedSky.copy(alpha = 0.16f))
+                                            .border(0.8.dp, excusedSky.copy(alpha = 0.45f), RoundedCornerShape(100.dp))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isDayShielded) {
+                                                if (isArabic) "🛡 محمي" else "🛡 Shielded"
+                                            } else {
+                                                if (isArabic) "معذور" else "Excused"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = excusedSky
+                                        )
+                                    }
+                                }
                             }
                             Text(
                                 text = if (isArabic) prayerConfig.method.labelAr else prayerConfig.method.labelEn,
@@ -860,7 +1035,7 @@ fun PrayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             obligatoryOrder.forEach { p ->
-                                val st = prayerStatuses[p] ?: app.miad.countdown.data.PrayerLogStatus.UNLOGGED
+                                val st = prayerStatuses[p] ?: PrayerLogStatus.UNLOGGED
                                 val segColor = prayerStatusColor(st, cardBorder)
                                 Box(
                                     modifier = Modifier
@@ -876,12 +1051,14 @@ fun PrayerScreen(
                             schedule.entries.forEach { entry ->
                                 if (selectedDayOffset != 0 && !entry.name.isObligatory) return@forEach
                                 val isNextToday = selectedDayOffset == 0 && !schedule.isNextPrayerTomorrow && entry.name == schedule.nextPrayer.name
+                                val isRowActiveIqama = selectedDayOffset == 0 && activeIqama != null &&
+                                    entry.name.name.equals(activeIqama.prayerId, ignoreCase = true)
                                 val isFutureToday = selectedDayOffset == 0 && entry.epochMillis > nowMillis
                                 val passed = selectedDayOffset < 0 || (entry.epochMillis <= nowMillis && !isNextToday)
                                 val status = if (entry.name.isObligatory) {
-                                    prayerStatuses[entry.name] ?: app.miad.countdown.data.PrayerLogStatus.UNLOGGED
-                                } else app.miad.countdown.data.PrayerLogStatus.UNLOGGED
-                                val isLogged = status != app.miad.countdown.data.PrayerLogStatus.UNLOGGED
+                                    prayerStatuses[entry.name] ?: PrayerLogStatus.UNLOGGED
+                                } else PrayerLogStatus.UNLOGGED
+                                val isLogged = status != PrayerLogStatus.UNLOGGED
                                 val stColor = prayerStatusColor(status, secondaryText)
                                 val weatherBadge = if (selectedDayOffset == 0) {
                                     remember(cachedWeather, entry.epochMillis, config.tempUnit, config.numeralStyle) {
@@ -908,21 +1085,31 @@ fun PrayerScreen(
                                         .clip(rowShape)
                                         .background(
                                             when {
+                                                isRowActiveIqama -> iqamaEmerald.copy(alpha = 0.16f)
                                                 isNextToday -> accent.copy(alpha = 0.18f)
-                                                status == app.miad.countdown.data.PrayerLogStatus.MISSED -> Color(0x18F87171)
+                                                status == PrayerLogStatus.MISSED -> Color(0x18F87171)
+                                                status == PrayerLogStatus.EXCUSED -> Color(0x167DD3FC)
                                                 else -> Color.Transparent
                                             }
                                         )
                                         .then(
-                                            if (isNextToday) {
-                                                Modifier.border(
+                                            when {
+                                                isRowActiveIqama -> Modifier.border(
+                                                    width = 1.dp,
+                                                    brush = Brush.verticalGradient(
+                                                        listOf(iqamaEmerald.copy(alpha = 0.68f), iqamaEmerald.copy(alpha = 0.22f))
+                                                    ),
+                                                    shape = rowShape
+                                                )
+                                                isNextToday -> Modifier.border(
                                                     width = 1.dp,
                                                     brush = Brush.verticalGradient(
                                                         listOf(accent.copy(alpha = 0.68f), accent.copy(alpha = 0.22f))
                                                     ),
                                                     shape = rowShape
                                                 )
-                                            } else Modifier
+                                                else -> Modifier
+                                            }
                                         )
                                         .padding(horizontal = 12.dp, vertical = 9.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -942,6 +1129,7 @@ fun PrayerScreen(
                                                         width = 1.4.dp,
                                                         color = when {
                                                             isLogged -> stColor
+                                                            isRowActiveIqama -> iqamaEmerald.copy(alpha = 0.80f)
                                                             isFutureToday -> secondaryText.copy(alpha = 0.20f)
                                                             isNextToday -> accent.copy(alpha = 0.75f)
                                                             else -> secondaryText.copy(alpha = 0.45f)
@@ -951,9 +1139,9 @@ fun PrayerScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 when (status) {
-                                                    app.miad.countdown.data.PrayerLogStatus.ON_TIME,
-                                                    app.miad.countdown.data.PrayerLogStatus.CONGREGATION,
-                                                    app.miad.countdown.data.PrayerLogStatus.LATE -> {
+                                                    PrayerLogStatus.ON_TIME,
+                                                    PrayerLogStatus.CONGREGATION,
+                                                    PrayerLogStatus.LATE -> {
                                                         Text(
                                                             text = "✓",
                                                             style = MaterialTheme.typography.labelSmall.copy(
@@ -963,7 +1151,17 @@ fun PrayerScreen(
                                                             color = Color(0xFF07120C)
                                                         )
                                                     }
-                                                    app.miad.countdown.data.PrayerLogStatus.MISSED -> {
+                                                    PrayerLogStatus.EXCUSED -> {
+                                                        Text(
+                                                            text = "☾",
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontWeight = FontWeight.Bold,
+                                                                fontSize = 11.sp
+                                                            ),
+                                                            color = Color(0xFF071620)
+                                                        )
+                                                    }
+                                                    PrayerLogStatus.MISSED -> {
                                                         Text(
                                                             text = "!",
                                                             style = MaterialTheme.typography.labelSmall.copy(
@@ -973,7 +1171,7 @@ fun PrayerScreen(
                                                             color = Color(0xFF1F0707)
                                                         )
                                                     }
-                                                    else -> Unit
+                                                    PrayerLogStatus.UNLOGGED -> Unit
                                                 }
                                             }
                                         } else {
@@ -988,18 +1186,41 @@ fun PrayerScreen(
                                         Text(
                                             text = if (isArabic) entry.name.labelAr else entry.name.labelEn,
                                             style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
+                                                fontWeight = if (isNextToday || isRowActiveIqama) FontWeight.Bold else FontWeight.Medium
                                             ),
                                             color = when {
                                                 status.isCompleted -> primaryText.copy(alpha = 0.85f)
-                                                isNextToday -> primaryText
+                                                status == PrayerLogStatus.EXCUSED -> primaryText.copy(alpha = 0.86f)
+                                                isRowActiveIqama || isNextToday -> primaryText
                                                 isFutureToday -> secondaryText.copy(alpha = 0.65f)
                                                 passed -> primaryText.copy(alpha = 0.90f)
                                                 else -> primaryText
                                             }
                                         )
 
-                                        if (entry.name.isObligatory && isLogged) {
+                                        if (isRowActiveIqama && activeIqama != null) {
+                                            val rowIqamaStr = PrayerEngine.formatIqamaCountdown(
+                                                activeIqama.remainingMillis,
+                                                config.numeralStyle
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(100.dp))
+                                                    .background(iqamaEmerald.copy(alpha = 0.20f))
+                                                    .border(0.7.dp, iqamaEmerald.copy(alpha = 0.60f), RoundedCornerShape(100.dp))
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isArabic) "الإقامة $rowIqamaStr" else "Iqama $rowIqamaStr",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFeatureSettings = "tnum"
+                                                    ),
+                                                    color = iqamaEmerald
+                                                )
+                                            }
+                                        } else if (entry.name.isObligatory && isLogged) {
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(100.dp))
@@ -1041,9 +1262,13 @@ fun PrayerScreen(
                                                     entry.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds
                                                 ),
                                                 style = MaterialTheme.typography.bodyLarge.copy(
-                                                    fontWeight = if (isNextToday) FontWeight.Bold else FontWeight.Medium
+                                                    fontWeight = if (isNextToday || isRowActiveIqama) FontWeight.Bold else FontWeight.Medium
                                                 ),
-                                                color = if (isNextToday) accent else secondaryText
+                                                color = when {
+                                                    isRowActiveIqama -> iqamaEmerald
+                                                    isNextToday -> accent
+                                                    else -> secondaryText
+                                                }
                                             )
                                         }
                                     }
@@ -1090,10 +1315,145 @@ fun PrayerScreen(
                     }
                 }
 
-                // Compact Prayer Status Picker Dialog
+                // 3. Calm Prayer Companion Controls: Qada Payoff Plan & Iqama Times
+                val qadaCounts = remember(prayerStatuses, qadaVersion, showQadaDialog, showPrayerStats) {
+                    prayerRepo.readQadaCounts()
+                }
+                val totalPendingQada = remember(qadaCounts) { qadaCounts.values.sum() }
+                val qadaCountStr = CountdownCalculator.applyNumeralStyle(totalPendingQada.toString(), config.numeralStyle)
+                val quickPayoffDays = remember(totalPendingQada) {
+                    PrayerEngine.estimateQadaPayoffDays(totalPendingQada, 2)
+                }
+                val quickPayoffDaysStr = CountdownCalculator.applyNumeralStyle(quickPayoffDays.toString(), config.numeralStyle)
+                val fajrIqamaMin = remember(iqamaVersion) {
+                    CountdownCalculator.applyNumeralStyle(
+                        PrayerEngine.readIqamaOffsetMinutes(context, PrayerName.FAJR.name).toString(),
+                        config.numeralStyle
+                    )
+                }
+                val maghribIqamaMin = remember(iqamaVersion) {
+                    CountdownCalculator.applyNumeralStyle(
+                        PrayerEngine.readIqamaOffsetMinutes(context, PrayerName.MAGHRIB.name).toString(),
+                        config.numeralStyle
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MiadGlassCard(
+                        isLight = palette.isLight,
+                        modifier = Modifier
+                            .weight(1f)
+                            .miadPressable(scaleDown = 0.97f) { showQadaDialog = true },
+                        cornerRadius = 22.dp,
+                        contentPaddingHorizontal = 14.dp,
+                        contentPaddingVertical = 13.dp
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = if (isArabic) "خطة القضاء" else "Qada Plan",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = secondaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (totalPendingQada > 0) {
+                                if (isArabic) "$qadaCountStr فائتة" else "$qadaCountStr pending"
+                            } else {
+                                if (isArabic) "لا فوائت ✓" else "All clear ✓"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (totalPendingQada > 0) accent else Color(0xFF4ADE80),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (totalPendingQada > 0) {
+                                if (isArabic) "تنتهي خلال $quickPayoffDaysStr يوماً" else "~$quickPayoffDaysStr days (+2/day)"
+                            } else {
+                                if (isArabic) "اضغط للإدارة والتخطيط" else "Tap to manage plan"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    MiadGlassCard(
+                        isLight = palette.isLight,
+                        modifier = Modifier
+                            .weight(1f)
+                            .miadPressable(scaleDown = 0.97f) { showIqamaSettingsDialog = true },
+                        cornerRadius = 22.dp,
+                        accentBorder = if (activeIqama != null) iqamaEmerald else null,
+                        contentPaddingHorizontal = 14.dp,
+                        contentPaddingVertical = 13.dp
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = if (iqamaEnabled) iqamaEmerald else secondaryText,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = if (isArabic) "أوقات الإقامة" else "Iqama Times",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = secondaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (iqamaEnabled) {
+                                if (isArabic) "مفعّل · بعد الأذان" else "Active"
+                            } else {
+                                if (isArabic) "متوقف" else "Off"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (iqamaEnabled) iqamaEmerald else secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (isArabic) {
+                                "الفجر $fajrIqamaMin د · المغرب $maghribIqamaMin د"
+                            } else {
+                                "Fajr ${fajrIqamaMin}m · Maghrib ${maghribIqamaMin}m"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Compact Prayer Status Picker Dialog (MiadStudioDialog with EXCUSED streak shield)
                 val activeSheetPrayer = statusSheetPrayer
                 if (activeSheetPrayer != null) {
-                    val curStatus = prayerStatuses[activeSheetPrayer] ?: app.miad.countdown.data.PrayerLogStatus.UNLOGGED
+                    val curStatus = prayerStatuses[activeSheetPrayer] ?: PrayerLogStatus.UNLOGGED
                     PrayerStatusPickerDialog(
                         prayer = activeSheetPrayer,
                         currentStatus = curStatus,
@@ -1103,10 +1463,19 @@ fun PrayerScreen(
                         onSelectStatus = { newStatus ->
                             prayerRepo.setPrayerStatus(activeSheetPrayer, newStatus, selectedDayOffset)
                             prayerStatuses = prayerRepo.readPrayerStatuses(selectedDayOffset)
+                            qadaVersion++
                             statusSheetPrayer = null
                             if (selectedDayOffset == 0 && newStatus.isCompleted) {
                                 showPostPrayerBanner = true
                             }
+                            app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
+                        },
+                        onMarkDayExcused = {
+                            prayerRepo.markDayExcused(selectedDayOffset, onlyRemaining = true)
+                            prayerStatuses = prayerRepo.readPrayerStatuses(selectedDayOffset)
+                            qadaVersion++
+                            statusSheetPrayer = null
+                            showPostPrayerBanner = false
                             app.miad.countdown.widget.MiadTodayGlanceWidgetProvider.updateAllWidgets(context)
                         },
                         onDismiss = { statusSheetPrayer = null }
@@ -1129,97 +1498,70 @@ private fun prayerIconFor(name: PrayerName): ImageVector = when (name) {
 }
 
 private fun prayerStatusColor(
-    status: app.miad.countdown.data.PrayerLogStatus,
+    status: PrayerLogStatus,
     fallback: Color
 ): Color = when (status) {
-    app.miad.countdown.data.PrayerLogStatus.ON_TIME -> Color(0xFF4ADE80)
-    app.miad.countdown.data.PrayerLogStatus.CONGREGATION -> Color(0xFFF5C86B)
-    app.miad.countdown.data.PrayerLogStatus.LATE -> Color(0xFFFB923C)
-    app.miad.countdown.data.PrayerLogStatus.MISSED -> Color(0xFFF87171)
-    app.miad.countdown.data.PrayerLogStatus.UNLOGGED -> fallback
+    PrayerLogStatus.ON_TIME -> Color(0xFF4ADE80)
+    PrayerLogStatus.CONGREGATION -> Color(0xFFF5C86B)
+    PrayerLogStatus.LATE -> Color(0xFFFB923C)
+    PrayerLogStatus.EXCUSED -> Color(0xFF7DD3FC)
+    PrayerLogStatus.MISSED -> Color(0xFFF87171)
+    PrayerLogStatus.UNLOGGED -> fallback
 }
 
 @Composable
 private fun PrayerStatusPickerDialog(
     prayer: PrayerName,
-    currentStatus: app.miad.countdown.data.PrayerLogStatus,
+    currentStatus: PrayerLogStatus,
     dayLabel: String,
     isArabic: Boolean,
     accent: Color,
-    onSelectStatus: (app.miad.countdown.data.PrayerLogStatus) -> Unit,
+    onSelectStatus: (PrayerLogStatus) -> Unit,
+    onMarkDayExcused: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val options = listOf(
         Triple(
-            app.miad.countdown.data.PrayerLogStatus.ON_TIME,
+            PrayerLogStatus.ON_TIME,
             if (isArabic) "في وقتها" else "On Time",
             if (isArabic) "أُدّيت في وقتها المحدد" else "Prayed within its prescribed window"
         ),
         Triple(
-            app.miad.countdown.data.PrayerLogStatus.CONGREGATION,
+            PrayerLogStatus.CONGREGATION,
             if (isArabic) "في جماعة" else "In Congregation",
             if (isArabic) "في المسجد أو جماعة (٢٧ درجة)" else "Prayed in Jama'ah (27× reward)"
         ),
         Triple(
-            app.miad.countdown.data.PrayerLogStatus.LATE,
+            PrayerLogStatus.LATE,
             if (isArabic) "متأخرة / قضاءً" else "Late / Made Up",
             if (isArabic) "أُدّيت بعد خروج وقتها" else "Prayed after its window ended"
         ),
         Triple(
-            app.miad.countdown.data.PrayerLogStatus.MISSED,
+            PrayerLogStatus.EXCUSED,
+            if (isArabic) "معذور" else "Excused",
+            if (isArabic) "يحمي سلسلتك في أيام العذر دون تضخيم إحصاءات الأداء" else "Shields your streak on excused days without inflating prayed stats"
+        ),
+        Triple(
+            PrayerLogStatus.MISSED,
             if (isArabic) "فاتتني" else "Missed",
             if (isArabic) "تُضاف تلقائياً إلى سجل القضاء (+١)" else "Automatically adds +1 to your Qada tracker"
         )
     )
 
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    MiadStudioDialog(
+        title = if (isArabic) "تسجيل صلاة ${prayer.labelAr}" else "Log ${prayer.labelEn} Prayer",
+        subtitle = dayLabel,
+        isArabic = isArabic,
+        accent = accent,
+        onDismiss = onDismiss
     ) {
-        val dialogShape = RoundedCornerShape(22.dp)
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .clip(dialogShape)
-                .background(Color(0xFF101522))
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))),
-                    shape = dialogShape
-                )
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = if (isArabic) "تسجيل صلاة ${prayer.labelAr}" else "Log ${prayer.labelEn} Prayer",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFFF8F1E3)
-                    )
-                    Text(
-                        text = dayLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .miadPressable(scaleDown = 0.90f, onClick = onDismiss)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("✕", color = Color(0xFFF8F1E3), style = MaterialTheme.typography.labelMedium)
-                }
-            }
-
             options.forEach { (status, title, subtitle) ->
                 val selected = currentStatus == status
                 val stColor = prayerStatusColor(status, accent)
@@ -1237,7 +1579,7 @@ private fun PrayerStatusPickerDialog(
                             color = if (selected) stColor else Color.White.copy(alpha = 0.10f),
                             shape = RoundedCornerShape(16.dp)
                         )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -1251,12 +1593,12 @@ private fun PrayerStatusPickerDialog(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = if (selected) stColor else Color(0xFFF8F1E3)
+                            color = if (selected) stColor else MiadStudioInk
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF94A3B8)
+                            color = MiadStudioMuted
                         )
                     }
                     if (selected) {
@@ -1269,24 +1611,430 @@ private fun PrayerStatusPickerDialog(
                 }
             }
 
-            if (currentStatus != app.miad.countdown.data.PrayerLogStatus.UNLOGGED) {
+            MiadStudioSecondaryButton(
+                label = if (isArabic) "🛡 تعيين باقي اليوم كـ معذور (درع السلسلة)" else "🛡 Shield Remaining Day as Excused",
+                onClick = onMarkDayExcused,
+                accent = Color(0xFF7DD3FC),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (currentStatus != PrayerLogStatus.UNLOGGED) {
+                MiadStudioSecondaryButton(
+                    label = if (isArabic) "إزالة التسجيل" else "Clear Status",
+                    onClick = { onSelectStatus(PrayerLogStatus.UNLOGGED) },
+                    accent = accent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QadaPayoffStudioDialog(
+    prayerRepo: app.miad.countdown.data.PrayerRepository,
+    config: MiadConfig,
+    accent: Color,
+    onQadaChanged: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isArabic = config.isArabic
+    var qadaMap by remember { mutableStateOf(prayerRepo.readQadaCounts()) }
+    var extraPerDay by remember { mutableIntStateOf(2) }
+    val totalQada = qadaMap.values.sum()
+    val paceOptions = remember { listOf(1, 2, 3, 5) }
+
+    fun fmt(value: Int): String = CountdownCalculator.applyNumeralStyle(value.toString(), config.numeralStyle)
+
+    MiadStudioDialog(
+        title = if (isArabic) "سجل القضاء وخطة الفوائت" else "Qada Tracker & Payoff Plan",
+        subtitle = if (isArabic) {
+            "إجمالي الصلوات المتبقية: ${fmt(totalQada)}"
+        } else {
+            "Total pending Qada prayers: ${fmt(totalQada)}"
+        },
+        isArabic = isArabic,
+        accent = accent,
+        onDismiss = onDismiss,
+        footer = {
+            MiadStudioPrimaryButton(
+                label = if (isArabic) "تم" else "Done",
+                onClick = onDismiss,
+                accent = accent,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Per-prayer Qada stepper list
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                PrayerName.entries.filter { it.isObligatory }.forEach { prayer ->
+                    val count = qadaMap[prayer] ?: 0
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = prayerIconFor(prayer),
+                                contentDescription = null,
+                                tint = accent.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isArabic) prayer.labelAr else prayer.labelEn,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MiadStudioInk
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .miadPressable(enabled = count > 0, scaleDown = 0.90f) {
+                                        prayerRepo.adjustQadaCount(prayer, -1)
+                                        qadaMap = prayerRepo.readQadaCounts()
+                                        onQadaChanged()
+                                    }
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = if (count > 0) 0.10f else 0.04f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "−",
+                                    color = if (count > 0) MiadStudioInk else MiadStudioMuted.copy(alpha = 0.45f),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            AnimatedNumberText(
+                                text = fmt(count),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = if (count > 0) accent else MiadStudioMuted
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .miadPressable(scaleDown = 0.90f) {
+                                        prayerRepo.adjustQadaCount(prayer, +1)
+                                        qadaMap = prayerRepo.readQadaCounts()
+                                        onQadaChanged()
+                                    }
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("+", color = MiadStudioInk, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Calm Qada Payoff Pace Estimator Card (خطة قضاء الفوائت)
+            val payoffDays = PrayerEngine.estimateQadaPayoffDays(totalQada, extraPerDay)
+            val monthsRounded = ((payoffDays / 30.0) * 10.0).roundToInt() / 10.0
+            val monthsFormattedRaw = if (monthsRounded % 1.0 == 0.0) {
+                monthsRounded.toInt().toString()
+            } else {
+                String.format(java.util.Locale.US, "%.1f", monthsRounded)
+            }
+            val daysStr = fmt(payoffDays)
+            val monthsStr = CountdownCalculator.applyNumeralStyle(monthsFormattedRaw, config.numeralStyle)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(accent.copy(alpha = 0.09f))
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.48f), accent.copy(alpha = 0.14f))),
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (isArabic) "خطة قضاء الفوائت" else "Qada Payoff Plan",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MiadStudioInk
+                    )
+                    Text(
+                        text = if (isArabic) {
+                            "اختر عدد الصلوات الإضافية يومياً لمعرفة مدة الإنجاز"
+                        } else {
+                            "Choose extra Qada prayers per day to estimate completion"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MiadStudioMuted
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    paceOptions.forEach { pace ->
+                        val paceStr = fmt(pace)
+                        MiadStudioPill(
+                            label = if (isArabic) "$paceStr يومياً" else "+$paceStr/day",
+                            selected = extraPerDay == pace,
+                            onClick = { extraPerDay = pace },
+                            accent = accent,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .miadPressable(scaleDown = 0.97f) {
-                            onSelectStatus(app.miad.countdown.data.PrayerLogStatus.UNLOGGED)
-                        }
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.05f))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(Color(0xFF0B0F18).copy(alpha = 0.72f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(13.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    Text(
-                        text = if (isArabic) "إزالة التسجيل" else "Clear Status",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color(0xFFCBD5E1)
-                    )
+                    if (totalQada > 0) {
+                        AnimatedNumberText(
+                            text = if (isArabic) {
+                                "تنتهي خلال $daysStr يوماً · قرابة $monthsStr شهراً"
+                            } else {
+                                "Finishes in $daysStr days · approx. $monthsStr months"
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = accent,
+                            maxLines = 2
+                        )
+                    } else {
+                        Text(
+                            text = if (isArabic) {
+                                "لا توجد صلوات فائتة متبقية · الحمد لله"
+                            } else {
+                                "No pending Qada prayers · Alhamdulillah"
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF4ADE80)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IqamaSettingsStudioDialog(
+    config: MiadConfig,
+    accent: Color,
+    iqamaEmerald: Color,
+    onChanged: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val isArabic = config.isArabic
+    val obligatoryPrayers = remember { PrayerName.entries.filter { it.isObligatory } }
+    var enabled by remember { mutableStateOf(PrayerEngine.isIqamaCountdownEnabled(context)) }
+    var offsets by remember {
+        mutableStateOf(
+            obligatoryPrayers.associateWith { p ->
+                PrayerEngine.readIqamaOffsetMinutes(context, p.name)
+            }
+        )
+    }
+
+    fun fmtMin(minutes: Int): String {
+        val num = CountdownCalculator.applyNumeralStyle(minutes.toString(), config.numeralStyle)
+        return if (isArabic) "$num د" else "${num}m"
+    }
+
+    MiadStudioDialog(
+        title = if (isArabic) "أوقات الإقامة" else "Iqama Countdown Times",
+        subtitle = if (isArabic) {
+            "العد التنازلي المباشر بين الأذان والإقامة"
+        } else {
+            "Live post-Adhan countdown before Iqama"
+        },
+        isArabic = isArabic,
+        accent = if (enabled) iqamaEmerald else accent,
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MiadStudioSecondaryButton(
+                    label = if (isArabic) "افتراضي مصر" else "Egypt Defaults",
+                    onClick = {
+                        obligatoryPrayers.forEach { p ->
+                            PrayerEngine.saveIqamaOffsetMinutes(
+                                context,
+                                p.name,
+                                PrayerEngine.defaultIqamaOffsetMinutes(p.name)
+                            )
+                        }
+                        offsets = obligatoryPrayers.associateWith { p ->
+                            PrayerEngine.readIqamaOffsetMinutes(context, p.name)
+                        }
+                        onChanged()
+                    },
+                    accent = accent,
+                    modifier = Modifier.weight(1f)
+                )
+                MiadStudioPrimaryButton(
+                    label = if (isArabic) "تم" else "Done",
+                    onClick = onDismiss,
+                    accent = if (enabled) iqamaEmerald else accent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 440.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            MiadStudioToggleRow(
+                title = if (isArabic) "تفعيل عدّاد الإقامة بعد الأذان" else "Enable Post-Adhan Iqama Countdown",
+                subtitle = if (isArabic) {
+                    "يظهر تلقائياً في شاشة الصلاة والإشعار المباشر"
+                } else {
+                    "Morphs the Prayer Hero & Live Notification during Iqama window"
+                },
+                checked = enabled,
+                onCheckedChange = { next ->
+                    enabled = next
+                    PrayerEngine.setIqamaCountdownEnabled(context, next)
+                    onChanged()
+                },
+                accent = iqamaEmerald
+            )
+
+            MiadStudioSectionLabel(
+                text = if (isArabic) "دقائق الانتظار لكل صلاة (٥ – ٤٥ د)" else "Minutes per prayer (5 – 45 min)"
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                obligatoryPrayers.forEach { prayer ->
+                    val mins = offsets[prayer] ?: PrayerEngine.defaultIqamaOffsetMinutes(prayer.name)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = prayerIconFor(prayer),
+                                contentDescription = null,
+                                tint = if (enabled) iqamaEmerald else MiadStudioMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isArabic) prayer.labelAr else prayer.labelEn,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = if (enabled) MiadStudioInk else MiadStudioMuted
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val canDec = enabled && mins > 5
+                            val canInc = enabled && mins < 45
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .miadPressable(enabled = canDec, scaleDown = 0.90f) {
+                                        val next = (mins - 1).coerceIn(5, 45)
+                                        PrayerEngine.saveIqamaOffsetMinutes(context, prayer.name, next)
+                                        offsets = offsets + (prayer to next)
+                                        onChanged()
+                                    }
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = if (canDec) 0.10f else 0.04f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "−",
+                                    color = if (canDec) MiadStudioInk else MiadStudioMuted.copy(alpha = 0.40f),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            AnimatedNumberText(
+                                text = fmtMin(mins),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = if (enabled) iqamaEmerald else MiadStudioMuted
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .miadPressable(enabled = canInc, scaleDown = 0.90f) {
+                                        val next = (mins + 1).coerceIn(5, 45)
+                                        PrayerEngine.saveIqamaOffsetMinutes(context, prayer.name, next)
+                                        offsets = offsets + (prayer to next)
+                                        onChanged()
+                                    }
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = if (canInc) 0.10f else 0.04f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "+",
+                                    color = if (canInc) MiadStudioInk else MiadStudioMuted.copy(alpha = 0.40f),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

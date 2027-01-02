@@ -207,14 +207,18 @@ fun MiadApp(
         mutableIntStateOf(if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) 1 else 0)
     }
     var postPrayerAdhkarRequestId by remember { mutableIntStateOf(0) }
+    var openDuaVaultRequestId by remember { mutableIntStateOf(0) }
     var localOpenSurahRequest by remember(openSurahRequest) { mutableIntStateOf(openSurahRequest) }
     var localOpenAyahRequest by remember(openAyahRequest) { mutableIntStateOf(openAyahRequest) }
+    var localOpenPageRequest by remember { mutableIntStateOf(0) }
+    var openWirdRequestId by remember { mutableIntStateOf(0) }
     var previousRoute by remember { mutableStateOf(route) }
 
     LaunchedEffect(initialDestination, focusReaderRequestId, openSurahRequest, openAyahRequest, openQiblaRequest, openHadithId) {
         if (openSurahRequest in 1..114) {
             localOpenSurahRequest = openSurahRequest
             localOpenAyahRequest = openAyahRequest
+            localOpenPageRequest = 0
         }
         if (initialDestination == MainActivity.DEST_HADITH || openHadithId > 0) {
             adhkarHubSubTab = 1
@@ -235,7 +239,12 @@ fun MiadApp(
             if (previousRoute == AppRoute.QURAN) {
                 localOpenSurahRequest = 0
                 localOpenAyahRequest = 0
+                localOpenPageRequest = 0
+                openWirdRequestId = 0
             }
+        }
+        if (route != AppRoute.ADHKAR && previousRoute == AppRoute.ADHKAR) {
+            openDuaVaultRequestId = 0
         }
         previousRoute = route
     }
@@ -280,14 +289,39 @@ fun MiadApp(
                             onOpenWird = {
                                 localOpenSurahRequest = 0
                                 localOpenAyahRequest = 0
+                                localOpenPageRequest = 0
+                                openWirdRequestId++
                                 route = AppRoute.QURAN
                             },
                             onOpenSurahMulk = {
+                                localOpenPageRequest = 0
                                 localOpenSurahRequest = 67
                                 localOpenAyahRequest = 1
                                 route = AppRoute.QURAN
                             },
-                            onOpenRamadanSanctuary = {}
+                            onOpenRamadanSanctuary = {},
+                            onNowOpenPrayer = {
+                                route = AppRoute.PRAYER
+                            },
+                            onNowOpenWird = {
+                                localOpenSurahRequest = 0
+                                localOpenAyahRequest = 0
+                                localOpenPageRequest = 0
+                                openWirdRequestId++
+                                route = AppRoute.QURAN
+                            },
+                            onNowOpenKahf = {
+                                localOpenSurahRequest = 18
+                                localOpenAyahRequest = 1
+                                localOpenPageRequest = 293
+                                route = AppRoute.QURAN
+                            },
+                            onNowOpenDuaVault = {
+                                postPrayerAdhkarRequestId = 0
+                                adhkarHubSubTab = 0
+                                openDuaVaultRequestId++
+                                route = AppRoute.ADHKAR
+                            }
                         )
                         AppRoute.WEATHER -> WeatherScreen(
                             countdownConfig = config,
@@ -316,6 +350,8 @@ fun MiadApp(
                             config = config,
                             openSurahRequest = localOpenSurahRequest,
                             openAyahRequest = localOpenAyahRequest,
+                            openPageRequest = localOpenPageRequest,
+                            openWirdRequestId = openWirdRequestId,
                             onReadingModeChanged = { isReadingQuran = it },
                             onOpenStudio = {
                                 studioScope = StudioScope.QURAN
@@ -326,6 +362,7 @@ fun MiadApp(
                             config = config,
                             focusReaderRequestId = focusReaderRequestId,
                             postPrayerAdhkarRequestId = postPrayerAdhkarRequestId,
+                            openDuaVaultRequestId = openDuaVaultRequestId,
                             initialSubTab = adhkarHubSubTab,
                             openHadithId = openHadithId,
                             onOpenAdhkarStudio = {
@@ -1008,6 +1045,9 @@ private fun StudioScreen(
             var hadithDaily by remember { mutableStateOf(hadithRepo.isDailyNotificationEnabled()) }
             val ramadanRepo = remember { app.miad.countdown.data.RamadanRepository.getInstance(context) }
             var previewRamadan by remember { mutableStateOf(ramadanRepo.isPreviewEnabled()) }
+            var widgetArtBackdrop by remember {
+                mutableStateOf(app.miad.countdown.widget.WidgetEditorialCanvas.isArtBackdropEnabled(context))
+            }
             var shareStyle by remember { mutableStateOf(app.miad.countdown.widget.PosterCardExporter.readShareStyle(context)) }
 
             MiadStudioDialog(
@@ -1084,6 +1124,17 @@ private fun StudioScreen(
                                 subtitle = if (isArabic) "خلفية فنية ذكية تتغير حسب القسم والوقت" else "Smart painterly atmosphere per tab & time",
                                 checked = config.perCategoryWorlds,
                                 onCheckedChange = { onConfigChange(config.copy(perCategoryWorlds = it)) }
+                            )
+
+                            MiadStudioToggleRow(
+                                title = if (isArabic) "خلفيات فنية مميزة للويدجت" else "Artistic Widget Backdrops",
+                                subtitle = if (isArabic) "الإيقاف = زجاج داكن نقي متناسق على الشاشة الرئيسية" else "Off = Pure obsidian frosted glass across widgets",
+                                checked = widgetArtBackdrop,
+                                onCheckedChange = { enabled ->
+                                    widgetArtBackdrop = enabled
+                                    app.miad.countdown.widget.WidgetEditorialCanvas.setArtBackdropEnabled(context, enabled)
+                                    app.miad.countdown.widget.WidgetEditorialCanvas.refreshAllWidgets(context)
+                                }
                             )
 
                             MiadStudioToggleRow(

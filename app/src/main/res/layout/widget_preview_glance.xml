@@ -2,45 +2,83 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0F172A"
-    android:padding="16dp">
-
-    <ImageView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:alpha="0.45"
-        android:src="@drawable/art_desert_night"
-        android:contentDescription="@string/glance_widget_name" />
+    android:background="#0E121A"
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
+        android:layoutDirection="ltr"
+        android:orientation="horizontal"
         android:gravity="center_vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- Left compact action & weather column -->
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="١٩° الزقازيق  ·  ٣٥ يوم"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold"
-            android:textSize="16sp" />
+            android:layout_weight="0.38"
+            android:orientation="vertical"
+            android:gravity="start">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="صلاة المغرب بعد ١س ٤٥د · ٥:٠٥ م"
-            android:textColor="#FBBF24"
-            android:textSize="13sp"
-            android:layout_marginTop="6dp" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:src="@drawable/ic_weather_partly"
+                    android:contentDescription="@string/weather_widget_name" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:text="١٩°"
+                    android:textColor="#F5F2EA"
+                    android:textStyle="bold"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:background="#1D2433"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="3dp"
+                android:text="✓ صليت"
+                android:textColor="#D6B46C"
+                android:textStyle="bold"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Right hero next prayer + 5-prayer dot indicator -->
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ↻"
-            android:textColor="#E2E8F0"
-            android:textSize="11sp"
-            android:layout_marginTop="8dp" />
+            android:layout_weight="0.62"
+            android:orientation="vertical"
+            android:gravity="end">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="الفجر · ٢ س ٥ د"
+                android:textColor="#F5F2EA"
+                android:textStyle="bold"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="● ● ● ○ ○  ·  ٣/٥  ·  ٥:٢١ ص"
+                android:textColor="#D6B46C"
+                android:textSize="10sp" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

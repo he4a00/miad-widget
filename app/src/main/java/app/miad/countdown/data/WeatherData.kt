@@ -187,8 +187,36 @@ data class WeatherSnapshot(
     val condition: WeatherCondition,
     val isDay: Boolean,
     val cityName: String,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    val dustUgM3: Double? = null,
+    val pm10: Double? = null,
+    val pm25: Double? = null,
+    val aod: Double? = null,
+    val dustClearingLabel: String? = null,
+    val yesterdayDeltaC: Int? = null,
+    val dewPointC: Double? = null,
+    val next2hRainMm: List<Double> = emptyList(),
+    val windKmh: Double = 0.0,
+    val weatherCode: Int = 0
 ) {
+    val isDustAlert: Boolean
+        get() = (dustUgM3 != null && dustUgM3 >= 40.0) ||
+            (pm10 != null && pm10 >= 50.0) ||
+            (aod != null && aod >= 0.6)
+
+    val isRainingNow: Boolean
+        get() = condition == WeatherCondition.RAIN ||
+            condition == WeatherCondition.STORM ||
+            weatherCode in RAIN_WMO_CODES ||
+            (next2hRainMm.firstOrNull() ?: 0.0) >= 0.1
+
+    val isThunderNow: Boolean
+        get() = condition == WeatherCondition.STORM ||
+            weatherCode in THUNDER_WMO_CODES
+
+    val isStrongWindNow: Boolean
+        get() = windKmh >= 30.0
+
     fun displayTemp(unit: TempUnit, numeralStyle: NumeralStyle): String =
         formatTempValue(temperatureC, unit, numeralStyle)
 
@@ -197,6 +225,11 @@ data class WeatherSnapshot(
 
     fun conditionLabel(isArabic: Boolean): String =
         if (isArabic) condition.labelAr else condition.labelEn
+
+    companion object {
+        private val RAIN_WMO_CODES = setOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99)
+        private val THUNDER_WMO_CODES = setOf(95, 96, 99)
+    }
 }
 
 data class FullWeatherReport(
@@ -220,14 +253,45 @@ data class FullWeatherReport(
     val hourly: List<HourlyForecastPoint>,
     val daily: List<DailyForecastPoint>,
     val updatedAtMillis: Long,
-    val utcOffsetSeconds: Int? = null
+    val utcOffsetSeconds: Int? = null,
+    val weatherCode: Int = 0,
+    val dustUgM3: Double? = null,
+    val pm10: Double? = null,
+    val pm25: Double? = null,
+    val aod: Double? = null,
+    val dustClearingLabel: String? = null,
+    val yesterdayDeltaC: Int? = null,
+    val dewPointC: Double? = null,
+    val next2hRainMm: List<Double> = emptyList()
 ) {
+    val isDustAlert: Boolean
+        get() = toSnapshot().isDustAlert
+
+    val isRainingNow: Boolean
+        get() = toSnapshot().isRainingNow
+
+    val isThunderNow: Boolean
+        get() = toSnapshot().isThunderNow
+
+    val isStrongWindNow: Boolean
+        get() = toSnapshot().isStrongWindNow
+
     fun toSnapshot(): WeatherSnapshot = WeatherSnapshot(
         temperatureC = temperatureC,
         condition = condition,
         isDay = isDay,
         cityName = cityName,
-        updatedAtMillis = updatedAtMillis
+        updatedAtMillis = updatedAtMillis,
+        dustUgM3 = dustUgM3,
+        pm10 = pm10,
+        pm25 = pm25,
+        aod = aod,
+        dustClearingLabel = dustClearingLabel,
+        yesterdayDeltaC = yesterdayDeltaC,
+        dewPointC = dewPointC,
+        next2hRainMm = next2hRainMm,
+        windKmh = windKmh,
+        weatherCode = weatherCode
     )
 
     fun displayTemp(unit: TempUnit, numeralStyle: NumeralStyle): String =
@@ -533,5 +597,66 @@ object WeatherAdvisor {
                 else "Calm autumn skies expected — $daysStr days to go."
         }
         return title to seasonal
+    }
+
+    /**
+     * Returns ONE crisp editorial yesterday-vs-today delta line ONLY when |deltaC| >= 2.
+     */
+    fun yesterdayDeltaLabel(
+        deltaC: Int?,
+        unit: TempUnit,
+        numeralStyle: NumeralStyle,
+        isArabic: Boolean
+    ): String? {
+        if (deltaC == null || kotlin.math.abs(deltaC) < 2) return null
+        val mag = if (unit == TempUnit.FAHRENHEIT) {
+            (kotlin.math.abs(deltaC) * 9.0 / 5.0).roundToInt()
+        } else {
+            kotlin.math.abs(deltaC)
+        }
+        val deg = "${CountdownCalculator.applyNumeralStyle(mag.toString(), numeralStyle)}°"
+        return if (deltaC < 0) {
+            if (isArabic) "أبرد $deg من أمس" else "$deg cooler than yesterday"
+        } else {
+            if (isArabic) "أدفأ $deg من أمس" else "$deg warmer than yesterday"
+        }
+    }
+
+    fun isSevereDust(snapshot: WeatherSnapshot): Boolean =
+        (snapshot.dustUgM3 != null && snapshot.dustUgM3 >= 100.0) ||
+            (snapshot.pm10 != null && snapshot.pm10 >= 150.0) ||
+            (snapshot.aod != null && snapshot.aod >= 1.0)
+
+    fun dustSeverityLabel(snapshot: WeatherSnapshot, isArabic: Boolean): String =
+        if (isSevereDust(snapshot)) {
+            if (isArabic) "غبار كثيف" else "Heavy Dust"
+        } else {
+            if (isArabic) "غبار ملحوظ" else "Elevated Dust"
+        }
+
+    fun dustRespiratoryTip(snapshot: WeatherSnapshot, isArabic: Boolean): String =
+        if (isSevereDust(snapshot)) {
+            if (isArabic) "أغلق النوافذ وقلّل الخروج، وارتدِ كمامة لمرضى الحساسية والربو."
+            else "Keep windows closed, limit outdoor exposure, and wear a mask if sensitive."
+        } else {
+            if (isArabic) "أجواء مغبّرة — يُفضّل ارتداء كمامة عند الخروج وحماية العينين."
+            else "Dusty air — consider a mask outdoors, especially for asthma or allergies."
+        }
+
+    fun next2hRainSummary(
+        next2hRainMm: List<Double>,
+        isArabic: Boolean,
+        numeralStyle: NumeralStyle
+    ): String {
+        val peak = next2hRainMm.maxOrNull() ?: 0.0
+        val peakFormatted = CountdownCalculator.applyNumeralStyle(
+            String.format(Locale.US, "%.1f", peak),
+            numeralStyle
+        )
+        return when {
+            peak >= 2.0 -> if (isArabic) "أمطار غزيرة · $peakFormatted مم" else "Heavy · $peakFormatted mm"
+            peak >= 0.5 -> if (isArabic) "أمطار متوسطة · $peakFormatted مم" else "Moderate · $peakFormatted mm"
+            else -> if (isArabic) "رذاذ خفيف · $peakFormatted مم" else "Light · $peakFormatted mm"
+        }
     }
 }

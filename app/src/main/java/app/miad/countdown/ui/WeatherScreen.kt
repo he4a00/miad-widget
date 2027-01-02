@@ -97,6 +97,7 @@ import app.miad.countdown.data.RadarRepository
 import app.miad.countdown.data.SavedCity
 import app.miad.countdown.data.WeatherAdvisor
 import app.miad.countdown.data.WeatherRepository
+import app.miad.countdown.data.WeatherSnapshot
 import app.miad.countdown.data.WeatherWidgetConfig
 import app.miad.countdown.data.formatTempValue
 import app.miad.countdown.widget.MiadWeatherWidgetProvider
@@ -543,6 +544,7 @@ fun WeatherScreen(
                         }
                     },
                     config = effective,
+                    isLight = palette.isLight,
                     primaryText = primaryText,
                     secondaryText = secondaryText,
                     accent = accent,
@@ -568,6 +570,7 @@ private fun CityWeatherPage(
     loadFailed: Boolean,
     onRetry: () -> Unit,
     config: MiadConfig,
+    isLight: Boolean,
     primaryText: Color,
     secondaryText: Color,
     accent: Color,
@@ -690,6 +693,36 @@ private fun CityWeatherPage(
                 style = MaterialTheme.typography.bodyMedium,
                 color = secondaryText
             )
+            val yesterdayDeltaText = remember(report.yesterdayDeltaC, config.tempUnit, config.numeralStyle, isArabic) {
+                WeatherAdvisor.yesterdayDeltaLabel(
+                    deltaC = report.yesterdayDeltaC,
+                    unit = config.tempUnit,
+                    numeralStyle = config.numeralStyle,
+                    isArabic = isArabic
+                )
+            }
+            if (yesterdayDeltaText != null) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = yesterdayDeltaText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = secondaryText.copy(alpha = 0.90f)
+                )
+            }
+        }
+
+        val snapshot = remember(report) { report.toSnapshot() }
+
+        // 1.25 Calm warm sand-tinted Dust / Khamsin Respiratory Shield (ONLY when elevated)
+        if (snapshot.isDustAlert) {
+            DustKhamsinShieldCard(
+                snapshot = snapshot,
+                isArabic = isArabic,
+                isLight = isLight,
+                numeralStyle = config.numeralStyle,
+                primaryText = primaryText,
+                secondaryText = secondaryText
+            )
         }
 
         // 1.5 Unified Calm Daily Tip Card (merges Practical Signal, Outfit Advice & Best Window into 1 card)
@@ -768,6 +801,18 @@ private fun CityWeatherPage(
                     )
                 }
             }
+        }
+
+        // 2.5 Compact Next-2h Rain Timeline (8×15-min bars in soft sky-blue glass; ONLY when rain > 0.05 mm)
+        if (snapshot.next2hRainMm.any { it > 0.05 }) {
+            Next2hRainTimelineCard(
+                rainSlotsMm = snapshot.next2hRainMm,
+                isArabic = isArabic,
+                isLight = isLight,
+                numeralStyle = config.numeralStyle,
+                primaryText = primaryText,
+                secondaryText = secondaryText
+            )
         }
 
         // 3. 24-Hour Interactive Metric Curve + Scrollable Hourly Strip (Temp · Rain · Wind · UV)
@@ -1063,6 +1108,16 @@ private fun CityWeatherPage(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     Text(if (isArabic) "الرطوبة" else "Humidity", style = MaterialTheme.typography.labelSmall, color = secondaryText)
                     Text(num("${report.humidity}%"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = primaryText)
+                    val dewC = snapshot.dewPointC
+                    if (dewC != null) {
+                        val dewStr = formatTempValue(dewC, config.tempUnit, config.numeralStyle)
+                        Text(
+                            text = if (isArabic) "نقطة الندى $dewStr" else "Dew $dewStr",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = secondaryText.copy(alpha = 0.85f),
+                            maxLines = 1
+                        )
+                    }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     Text(if (isArabic) "الأشعة" else "UV", style = MaterialTheme.typography.labelSmall, color = secondaryText)
@@ -1220,7 +1275,14 @@ private fun CityWeatherPage(
                                         icon = Icons.Rounded.WaterDrop,
                                         label = if (isArabic) "الرطوبة" else "Humidity",
                                         value = num("${report.humidity}%"),
-                                        sub = if (report.humidity > 70) (if (isArabic) "رطب" else "Humid") else (if (isArabic) "مريح" else "Comfortable"),
+                                        sub = snapshot.dewPointC?.let { dewC ->
+                                            val dewStr = formatTempValue(dewC, config.tempUnit, config.numeralStyle)
+                                            if (isArabic) "نقطة الندى $dewStr" else "Dew point $dewStr"
+                                        } ?: if (report.humidity > 70) {
+                                            if (isArabic) "رطب" else "Humid"
+                                        } else {
+                                            if (isArabic) "مريح" else "Comfortable"
+                                        },
                                         primary = primaryText, secondary = secondaryText, accent = accent,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -1631,6 +1693,305 @@ private fun LiveRadarCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = secondaryText
                 )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = RadarRepository.radarSourceCaption(isArabic),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            color = secondaryText.copy(alpha = 0.72f)
+        )
+    }
+}
+
+@Composable
+private fun DustKhamsinShieldCard(
+    snapshot: WeatherSnapshot,
+    isArabic: Boolean,
+    isLight: Boolean,
+    numeralStyle: app.miad.countdown.data.NumeralStyle,
+    primaryText: Color,
+    secondaryText: Color
+) {
+    val num = { s: String -> CountdownCalculator.applyNumeralStyle(s, numeralStyle) }
+    val sandAccent = Color(0xFFD9A663)
+    val sandWash = if (isLight) Color(0x1EC98E3E) else Color(0x22D9A663)
+    val pillBg = if (isLight) Color(0x1AC98E3E) else Color(0x24D9A663)
+    val pillBorder = sandAccent.copy(alpha = if (isLight) 0.42f else 0.36f)
+    val dustVal = snapshot.dustUgM3?.let { "${num(it.roundToInt().toString())} μg/m³" } ?: "--"
+    val pm10Val = snapshot.pm10?.let { "${num(it.roundToInt().toString())} μg/m³" } ?: "--"
+    val aodVal = snapshot.aod?.let { num(String.format(java.util.Locale.US, "%.2f", it)) }
+
+    MiadGlassCard(
+        isLight = isLight,
+        cornerRadius = app.miad.countdown.ui.theme.MiadDesignTokens.CardRadius,
+        accentBorder = sandAccent,
+        contentPaddingHorizontal = 0.dp,
+        contentPaddingVertical = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(sandWash)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Air,
+                        contentDescription = null,
+                        tint = sandAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (isArabic) "درع الغبار والخماسين" else "Dust & Khamsin Shield",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = primaryText
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(pillBg)
+                        .border(0.8.dp, pillBorder, RoundedCornerShape(100.dp))
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = WeatherAdvisor.dustSeverityLabel(snapshot, isArabic),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isLight) Color(0xFF925E18) else sandAccent
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(app.miad.countdown.ui.theme.MiadDesignTokens.TileShape)
+                        .background(pillBg)
+                        .border(0.8.dp, pillBorder.copy(alpha = 0.65f), app.miad.countdown.ui.theme.MiadDesignTokens.TileShape)
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "الغبار" else "Dust",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryText
+                    )
+                    Text(
+                        text = dustVal,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = primaryText,
+                        maxLines = 1
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(app.miad.countdown.ui.theme.MiadDesignTokens.TileShape)
+                        .background(pillBg)
+                        .border(0.8.dp, pillBorder.copy(alpha = 0.65f), app.miad.countdown.ui.theme.MiadDesignTokens.TileShape)
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "PM10",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryText
+                    )
+                    Text(
+                        text = pm10Val,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = primaryText,
+                        maxLines = 1
+                    )
+                }
+                if (aodVal != null) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.8f)
+                            .clip(app.miad.countdown.ui.theme.MiadDesignTokens.TileShape)
+                            .background(pillBg)
+                            .border(0.8.dp, pillBorder.copy(alpha = 0.65f), app.miad.countdown.ui.theme.MiadDesignTokens.TileShape)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "AOD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = secondaryText
+                        )
+                        Text(
+                            text = aodVal,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = primaryText,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = WeatherAdvisor.dustRespiratoryTip(snapshot, isArabic),
+                style = MaterialTheme.typography.bodySmall,
+                color = primaryText.copy(alpha = 0.92f)
+            )
+
+            val clearing = snapshot.dustClearingLabel
+            if (!clearing.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(pillBg)
+                        .border(0.8.dp, pillBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Schedule,
+                        contentDescription = null,
+                        tint = sandAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = if (isArabic) "متى يصفو الجو؟  ·  $clearing" else "Clearing · $clearing",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = primaryText,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Next2hRainTimelineCard(
+    rainSlotsMm: List<Double>,
+    isArabic: Boolean,
+    isLight: Boolean,
+    numeralStyle: app.miad.countdown.data.NumeralStyle,
+    primaryText: Color,
+    secondaryText: Color
+) {
+    val num = { s: String -> CountdownCalculator.applyNumeralStyle(s, numeralStyle) }
+    val rainBlue = Color(0xFF60A5FA)
+    val rainWash = if (isLight) Color(0x183B82F6) else Color(0x1E60A5FA)
+    val slots = remember(rainSlotsMm) {
+        List(8) { idx -> rainSlotsMm.getOrElse(idx) { 0.0 }.coerceAtLeast(0.0) }
+    }
+    val maxMm = remember(slots) { slots.max().coerceAtLeast(1.0) }
+    val maxBarHeight = 40.dp
+
+    MiadGlassCard(
+        isLight = isLight,
+        cornerRadius = app.miad.countdown.ui.theme.MiadDesignTokens.CardRadius,
+        accentBorder = rainBlue,
+        contentPaddingHorizontal = 0.dp,
+        contentPaddingVertical = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(rainWash)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WaterDrop,
+                        contentDescription = null,
+                        tint = rainBlue,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (isArabic) "أمطار الساعتين القادمتين" else "Next 2h Rain",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = primaryText
+                    )
+                }
+                Text(
+                    text = WeatherAdvisor.next2hRainSummary(slots, isArabic, numeralStyle),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isLight) Color(0xFF1D4ED8) else Color(0xFF93C5FD)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(maxBarHeight),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                slots.forEach { mm ->
+                    val frac = if (mm > 0.05) (mm / maxMm).toFloat().coerceIn(0.18f, 1f) else 0f
+                    val barBrush = Brush.verticalGradient(
+                        colors = if (mm >= 1.5) {
+                            listOf(Color(0xFF93C5FD), Color(0xFF3B82F6))
+                        } else {
+                            listOf(Color(0xFFBAE6FD), Color(0xFF60A5FA))
+                        }
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(maxBarHeight)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(rainBlue.copy(alpha = if (isLight) 0.14f else 0.12f)),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        if (frac > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(maxBarHeight * frac)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(barBrush)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                val markers = if (isArabic) {
+                    listOf("الآن", "+${num("30")} د", "+${num("1")} س", "+${num("2")} س")
+                } else {
+                    listOf("Now", "+${num("30")}m", "+${num("1")}h", "+${num("2")}h")
+                }
+                markers.forEach { label ->
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        color = secondaryText
+                    )
+                }
             }
         }
     }

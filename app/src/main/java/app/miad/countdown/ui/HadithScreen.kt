@@ -112,6 +112,7 @@ fun AdhkarAndHadithHubScreen(
     config: MiadConfig,
     focusReaderRequestId: Int = 0,
     postPrayerAdhkarRequestId: Int = 0,
+    openDuaVaultRequestId: Int = 0,
     initialSubTab: Int = 0, // 0 = Adhkar, 1 = Hadith
     openHadithId: Int = 0,
     onOpenAdhkarStudio: () -> Unit,
@@ -131,15 +132,16 @@ fun AdhkarAndHadithHubScreen(
 
     var subTab by remember {
         mutableIntStateOf(
-            if (postPrayerAdhkarRequestId > 0) 0
+            if (postPrayerAdhkarRequestId > 0 || openDuaVaultRequestId > 0) 0
             else if (openHadithId > 0) 1
             else initialSubTab
         )
     }
 
-    LaunchedEffect(focusReaderRequestId, postPrayerAdhkarRequestId, openHadithId, initialSubTab) {
+    LaunchedEffect(focusReaderRequestId, postPrayerAdhkarRequestId, openDuaVaultRequestId, openHadithId, initialSubTab) {
         when {
             postPrayerAdhkarRequestId > 0 -> subTab = 0
+            openDuaVaultRequestId > 0 -> subTab = 0
             focusReaderRequestId > 0 -> subTab = 0
             openHadithId > 0 || initialSubTab == 1 -> subTab = 1
         }
@@ -350,6 +352,7 @@ fun AdhkarAndHadithHubScreen(
                         config = config,
                         focusReaderRequestId = focusReaderRequestId,
                         postPrayerAdhkarRequestId = postPrayerAdhkarRequestId,
+                        openDuaVaultRequestId = openDuaVaultRequestId,
                         embeddedInHub = true,
                         externalOpenAlerts = openAyahAlerts,
                         onExternalAlertsHandled = { openAyahAlerts = false },

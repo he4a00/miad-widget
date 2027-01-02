@@ -11,40 +11,114 @@
         android:scaleType="fitXY"
         android:contentDescription="@string/quran_widget_name" />
 
-    <!-- Interactive Widgets 2.0: Main top area opens Wird in Quran; bottom strip has +1 Page (left) and Toggle Done (right) -->
+    <!-- COMPACT 4x1 overlay: Left 20% = +1 Page, Next 20% = Done toggle, Right 60% = Open Quran -->
     <LinearLayout
+        android:id="@+id/quran_overlay_4x1"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layoutDirection="ltr"
+        android:orientation="horizontal"
+        android:weightSum="1">
 
         <FrameLayout
-            android:id="@+id/wird_open_zone"
+            android:id="@+id/wird_plus_4x1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.20"
+            android:contentDescription="@string/quran_widget_name" />
+
+        <FrameLayout
+            android:id="@+id/wird_done_4x1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.20"
+            android:contentDescription="@string/quran_widget_name" />
+
+        <FrameLayout
+            android:id="@+id/wird_open_4x1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.60"
+            android:contentDescription="@string/quran_widget_name" />
+    </LinearLayout>
+
+    <!-- SQUARE 2x2 overlay: Top 70% opens Quran, Bottom 30% has +1 (left) and Done (right) -->
+    <LinearLayout
+        android:id="@+id/quran_overlay_2x2"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:weightSum="1">
+
+        <FrameLayout
+            android:id="@+id/wird_open_2x2"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_weight="0.70"
             android:contentDescription="@string/quran_widget_name" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="0dp"
+            android:layout_weight="0.30"
             android:layoutDirection="ltr"
             android:orientation="horizontal"
             android:weightSum="1">
 
             <FrameLayout
-                android:id="@+id/wird_plus_page_zone"
+                android:id="@+id/wird_plus_2x2"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.5"
+                android:layout_weight="0.50"
                 android:contentDescription="@string/quran_widget_name" />
 
             <FrameLayout
-                android:id="@+id/wird_done_zone"
+                android:id="@+id/wird_done_2x2"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.5"
+                android:layout_weight="0.50"
+                android:contentDescription="@string/quran_widget_name" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- EXPANDED 4x2 overlay: Top 70% opens Quran, Bottom 30% has +1 Page (left) and Done (right) -->
+    <LinearLayout
+        android:id="@+id/quran_overlay_4x2"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:weightSum="1">
+
+        <FrameLayout
+            android:id="@+id/wird_open_4x2"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.70"
+            android:contentDescription="@string/quran_widget_name" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.30"
+            android:layoutDirection="ltr"
+            android:orientation="horizontal"
+            android:weightSum="1">
+
+            <FrameLayout
+                android:id="@+id/wird_plus_4x2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="0.50"
                 android:contentDescription="@string/quran_widget_name" />
 
+            <FrameLayout
+                android:id="@+id/wird_done_4x2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="0.50"
+                android:contentDescription="@string/quran_widget_name" />
         </LinearLayout>
     </LinearLayout>
 

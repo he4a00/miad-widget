@@ -50,13 +50,40 @@ object LivePrayerNotificationHelper {
         ensureChannel(context, isArabic)
         val now = System.currentTimeMillis()
         val schedule = PrayerEngine.computeForContext(context, now)
+        val activeIqama = PrayerEngine.resolveActiveIqama(context, schedule, now)
         val next = schedule.nextPrayer
-        val timeLabel = PrayerEngine.formatTime12h(next.epochMillis, isArabic, config.numeralStyle, schedule.utcOffsetSeconds)
 
-        val title = if (isArabic) {
-            "الصلاة القادمة: ${next.name.labelAr} · $timeLabel"
+        val title: String
+        val targetWhenMillis: Long
+        val accentColor: Int
+        if (activeIqama != null) {
+            val iqamaTimeLabel = PrayerEngine.formatTime12h(
+                activeIqama.iqamaTimeMillis,
+                isArabic,
+                config.numeralStyle,
+                schedule.utcOffsetSeconds
+            )
+            title = if (isArabic) {
+                "إقامة صلاة ${activeIqama.prayerNameAr} · $iqamaTimeLabel"
+            } else {
+                "Iqama: ${activeIqama.prayerNameEn} · $iqamaTimeLabel"
+            }
+            targetWhenMillis = activeIqama.iqamaTimeMillis
+            accentColor = Color.parseColor("#34D399")
         } else {
-            "Next Prayer: ${next.name.labelEn} · $timeLabel"
+            val timeLabel = PrayerEngine.formatTime12h(
+                next.epochMillis,
+                isArabic,
+                config.numeralStyle,
+                schedule.utcOffsetSeconds
+            )
+            title = if (isArabic) {
+                "الصلاة القادمة: ${next.name.labelAr} · $timeLabel"
+            } else {
+                "Next Prayer: ${next.name.labelEn} · $timeLabel"
+            }
+            targetWhenMillis = next.epochMillis
+            accentColor = Color.parseColor("#E8C680")
         }
 
         val ramadanTag = if (RamadanRepository.getInstance(context).isRamadanModeActive(prayerCfg.hijriOffsetDays, now)) {
@@ -102,10 +129,10 @@ object LivePrayerNotificationHelper {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_miad)
-            .setColor(Color.parseColor("#E8C680"))
+            .setColor(accentColor)
             .setContentTitle(title)
             .setContentText(body)
-            .setWhen(next.epochMillis)
+            .setWhen(targetWhenMillis)
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)

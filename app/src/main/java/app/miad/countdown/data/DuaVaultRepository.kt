@@ -17,13 +17,21 @@ enum class BlessedMomentTag(
     FRIDAY_HOUR("friday_hour", "ساعة الإجابة (الجمعة)", "Friday Hour"),
     LAST_THIRD("last_third", "الثلث الأخير", "Last Third"),
     PRE_IFTAR("pre_iftar", "قبل الإفطار", "Pre-Iftar"),
+    RAIN("rain", "وقت نزول المطر", "During Rain"),
     SUJOOD("sujood", "في السجود", "In Sujood");
 
     fun label(isArabic: Boolean): String = if (isArabic) labelAr else labelEn
 
+    fun chipLabel(isArabic: Boolean): String = when (this) {
+        RAIN -> if (isArabic) "وقت المطر" else "During Rain"
+        else -> label(isArabic)
+    }
+
     companion object {
         fun fromId(id: String?): BlessedMomentTag =
-            entries.firstOrNull { it.id == id } ?: GENERAL
+            entries.firstOrNull {
+                it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true)
+            } ?: GENERAL
     }
 }
 
@@ -147,16 +155,51 @@ class DuaVaultRepository private constructor(context: Context) {
     }
 
     /**
+     * Returns personal du'as suited for the given blessed moment:
+     * exact matches for [tag] first, followed by [BlessedMomentTag.GENERAL] du'as.
+     * Ensures active rainfall surfaces Rain-tagged and general personal du'as together.
+     */
+    fun duasForBlessedMoment(
+        tag: BlessedMomentTag,
+        includeAnswered: Boolean = false
+    ): List<PersonalDua> {
+        val pool = readAll().let { list ->
+            if (includeAnswered) list else list.filter { !it.isAnswered }
+        }
+        val exact = pool.filter { it.tag == tag }
+        if (tag == BlessedMomentTag.GENERAL) return exact
+        val general = pool.filter { it.tag == BlessedMomentTag.GENERAL }
+        return exact + general
+    }
+
+    /**
+     * Checks cached local weather safely to see if active rainfall / thunderstorm is occurring now.
+     */
+    fun isActiveRainBlessedMoment(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        return runCatching {
+            val report = WeatherRepository.getInstance(context).readCachedReport() ?: return@runCatching false
+            if (report.updatedAtMillis > 0L && (nowMillis - report.updatedAtMillis) > RAIN_CACHE_MAX_AGE_MILLIS) {
+                return@runCatching false
+            }
+            StructuredAdhkarRepository.isActiveRainCondition(report.condition)
+        }.getOrDefault(false)
+    }
+
+    /**
      * Detects whether the user is currently in a blessed time of acceptance (أوقات الإجابة):
      * - FRIDAY_HOUR: Fridays within 75 minutes before Maghrib.
      * - PRE_IFTAR: Ramadan mode active and within 60 minutes before Maghrib.
      * - LAST_THIRD: Computed Last Third of Night (between Maghrib and Fajr) before Fajr.
+     * - RAIN: Active rainfall / storm in cached local weather.
      */
     fun detectActiveBlessedMoment(
         context: Context,
         nowMillis: Long = System.currentTimeMillis()
     ): BlessedMomentTag? {
-        return runCatching {
+        val prayerWindowTag = runCatching {
             val prayerConfig = PrayerRepository.getInstance(context).readConfig()
             val schedule = PrayerEngine.computeForContext(context, nowMillis, prayerConfig)
             val tz = SimpleTimeZone(schedule.utcOffsetSeconds * 1000, "CITY")
@@ -221,6 +264,15 @@ class DuaVaultRepository private constructor(context: Context) {
 
             null
         }.getOrNull()
+
+        if (prayerWindowTag != null) return prayerWindowTag
+
+        // 4. Active Rainfall Blessed Moment (وقت نزول المطر)
+        if (isActiveRainBlessedMoment(context, nowMillis)) {
+            return BlessedMomentTag.RAIN
+        }
+
+        return null
     }
 
     private fun saveAll(list: List<PersonalDua>) {
@@ -247,6 +299,7 @@ class DuaVaultRepository private constructor(context: Context) {
         private const val KEY_BIOMETRIC_LOCK = "biometric_lock_enabled"
         private const val FRIDAY_HOUR_WINDOW_MILLIS = 75L * 60_000L
         private const val PRE_IFTAR_WINDOW_MILLIS = 60L * 60_000L
+        private const val RAIN_CACHE_MAX_AGE_MILLIS = 6L * 60L * 60_000L
         private const val ONE_DAY_MILLIS = 24L * 60L * 60_000L
 
         @Volatile

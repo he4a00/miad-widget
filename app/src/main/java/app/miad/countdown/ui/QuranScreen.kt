@@ -118,6 +118,8 @@ fun QuranScreen(
     config: MiadConfig,
     openSurahRequest: Int = 0,
     openAyahRequest: Int = 0,
+    openPageRequest: Int = 0,
+    openWirdRequestId: Int = 0,
     onReadingModeChanged: (Boolean) -> Unit = {},
     onOpenStudio: () -> Unit
 ) {
@@ -171,15 +173,39 @@ fun QuranScreen(
         val loaded = withContext(Dispatchers.IO) { repo.loadSurahs() }
         surahs = loaded
         loading = false
-        if (openSurahRequest in 1..114) {
+        if (openWirdRequestId > 0) {
+            isWirdSession = true
+            activeSurah = null
+            activePageOverride = repo.readBookmark().page.coerceIn(1, 604)
+        } else if (openPageRequest in 1..604) {
+            isWirdSession = false
+            activeSurah = null
+            activePageOverride = openPageRequest
+        } else if (openSurahRequest in 1..114) {
             isWirdSession = (openSurahRequest == bookmark.surahNumber)
             activeSurah = loaded.firstOrNull { it.number == openSurahRequest }
             activeScrollAyah = openAyahRequest.coerceAtLeast(1)
         }
     }
 
+    LaunchedEffect(openWirdRequestId) {
+        if (openWirdRequestId > 0) {
+            isWirdSession = true
+            activeSurah = null
+            activePageOverride = repo.readBookmark().page.coerceIn(1, 604)
+        }
+    }
+
+    LaunchedEffect(openPageRequest) {
+        if (openPageRequest in 1..604) {
+            isWirdSession = false
+            activeSurah = null
+            activePageOverride = openPageRequest
+        }
+    }
+
     LaunchedEffect(openSurahRequest, openAyahRequest, surahs) {
-        if (openSurahRequest in 1..114 && surahs.isNotEmpty()) {
+        if (openPageRequest !in 1..604 && openSurahRequest in 1..114 && surahs.isNotEmpty()) {
             isWirdSession = (openSurahRequest == bookmark.surahNumber)
             activeSurah = surahs.firstOrNull { it.number == openSurahRequest }
             activeScrollAyah = openAyahRequest.coerceAtLeast(1)

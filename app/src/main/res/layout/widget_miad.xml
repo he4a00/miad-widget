@@ -11,7 +11,7 @@
         android:scaleType="fitXY"
         android:contentDescription="@string/widget_name" />
 
-    <!-- Top title corner tap zone: cycles through pinned countdowns right on the home screen -->
+    <!-- Top title tap zone: cycles through saved countdowns when 2+ exist -->
     <FrameLayout
         android:id="@+id/widget_cycle_tap_zone"
         android:layout_width="match_parent"
@@ -19,7 +19,7 @@
         android:layout_gravity="top"
         android:contentDescription="@string/widget_name" />
 
-    <!-- Bottom interactive tap zone: tap the Dhikr line to shuffle instantly on home screen -->
+    <!-- Bottom interactive tap zone: shuffles Dhikr when shown in 4x2, otherwise opens app -->
     <FrameLayout
         android:id="@+id/widget_dhikr_tap_zone"
         android:layout_width="match_parent"

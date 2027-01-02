@@ -7,11 +7,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import app.miad.countdown.MainActivity
 import app.miad.countdown.R
 import app.miad.countdown.data.AdhkarRepository
 import app.miad.countdown.data.MiadPreferences
+import app.miad.countdown.data.SensoryAudioEngine
+import app.miad.countdown.data.StructuredAdhkarRepository
+import app.miad.countdown.widget.WidgetEditorialCanvas.WidgetFormFactor
 
 class MiadAdhkarWidgetProvider : AppWidgetProvider() {
 
@@ -42,8 +46,8 @@ class MiadAdhkarWidgetProvider : AppWidgetProvider() {
                 val repo = AdhkarRepository.getInstance(context)
                 val nextCount = repo.readTasbihCount() + 1
                 repo.saveTasbihCount(nextCount)
-                app.miad.countdown.data.StructuredAdhkarRepository.getInstance(context).recordTasbihActivity()
-                app.miad.countdown.data.SensoryAudioEngine.playTasbihClickIfEnabled(context, nextCount % 33 == 0)
+                StructuredAdhkarRepository.getInstance(context).recordTasbihActivity()
+                SensoryAudioEngine.playTasbihClickIfEnabled(context, nextCount % 33 == 0)
                 updateAllWidgets(context)
             }
             ACTION_SHUFFLE -> {
@@ -75,62 +79,78 @@ class MiadAdhkarWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 290).coerceAtLeast(220)
-            val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130).coerceAtLeast(100)
-
-            val density = context.resources.displayMetrics.density
-            val maxDim = 960f
-            var widthPx = minWidthDp * density
-            var heightPx = minHeightDp * density
-            val scale = minOf(1f, maxDim / maxOf(widthPx, heightPx))
-            widthPx *= scale
-            heightPx *= scale
+            val spec = WidgetEditorialCanvas.resolveCanvasSpec(
+                context = context,
+                options = options,
+                defaultWidthDp = 300,
+                defaultHeightDp = 76
+            )
 
             val config = MiadPreferences.getInstance(context).readConfig()
             val bitmap = AdhkarWidgetRenderer.render(
                 context = context,
                 config = config,
-                widthPx = widthPx.toInt(),
-                heightPx = heightPx.toInt(),
-                density = density * scale
+                widthPx = spec.widthPx,
+                heightPx = spec.heightPx,
+                density = spec.density,
+                formFactor = spec.formFactor
             )
 
             val views = RemoteViews(context.packageName, R.layout.widget_miad_adhkar)
             views.setImageViewBitmap(R.id.adhkar_widget_canvas, bitmap)
 
-            val openIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_START_DESTINATION, MainActivity.DEST_ADHKAR)
-            }
+            views.setViewVisibility(
+                R.id.adhkar_overlay_4x1,
+                if (spec.formFactor == WidgetFormFactor.COMPACT_4X1) View.VISIBLE else View.GONE
+            )
+            views.setViewVisibility(
+                R.id.adhkar_overlay_2x2,
+                if (spec.formFactor == WidgetFormFactor.SQUARE_2X2) View.VISIBLE else View.GONE
+            )
+            views.setViewVisibility(
+                R.id.adhkar_overlay_4x2,
+                if (spec.formFactor == WidgetFormFactor.EXPANDED_4X2) View.VISIBLE else View.GONE
+            )
+
             val openPi = PendingIntent.getActivity(
                 context,
                 6100 + appWidgetId,
-                openIntent,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_START_DESTINATION, MainActivity.DEST_ADHKAR)
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.adhkar_open_zone, openPi)
-
-            val tasbihIntent = Intent(context, MiadAdhkarWidgetProvider::class.java).apply {
-                action = ACTION_TASBIH_TAP
-            }
             val tasbihPi = PendingIntent.getBroadcast(
                 context,
                 6200 + appWidgetId,
-                tasbihIntent,
+                Intent(context, MiadAdhkarWidgetProvider::class.java).apply {
+                    action = ACTION_TASBIH_TAP
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.adhkar_tasbih_zone, tasbihPi)
-
-            val shuffleIntent = Intent(context, MiadAdhkarWidgetProvider::class.java).apply {
-                action = ACTION_SHUFFLE
-            }
             val shufflePi = PendingIntent.getBroadcast(
                 context,
                 6300 + appWidgetId,
-                shuffleIntent,
+                Intent(context, MiadAdhkarWidgetProvider::class.java).apply {
+                    action = ACTION_SHUFFLE
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.adhkar_shuffle_zone, shufflePi)
+
+            views.setOnClickPendingIntent(R.id.adhkar_tasbih_4x1, tasbihPi)
+            views.setOnClickPendingIntent(R.id.adhkar_shuffle_4x1, shufflePi)
+            views.setOnClickPendingIntent(R.id.adhkar_open_4x1, openPi)
+
+            views.setOnClickPendingIntent(R.id.adhkar_open_top_2x2, openPi)
+            views.setOnClickPendingIntent(R.id.adhkar_tasbih_2x2, tasbihPi)
+            views.setOnClickPendingIntent(R.id.adhkar_shuffle_2x2, shufflePi)
+            views.setOnClickPendingIntent(R.id.adhkar_open_bot_2x2, openPi)
+
+            views.setOnClickPendingIntent(R.id.adhkar_open_top_4x2, openPi)
+            views.setOnClickPendingIntent(R.id.adhkar_tasbih_4x2, tasbihPi)
+            views.setOnClickPendingIntent(R.id.adhkar_open_body_4x2, openPi)
+            views.setOnClickPendingIntent(R.id.adhkar_shuffle_4x2, shufflePi)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

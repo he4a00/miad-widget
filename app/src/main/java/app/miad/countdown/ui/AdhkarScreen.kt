@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
@@ -82,6 +83,9 @@ import app.miad.countdown.data.DhikrCategory
 import app.miad.countdown.data.DhikrItem
 import app.miad.countdown.data.DuaVaultRepository
 import app.miad.countdown.data.MiadConfig
+import app.miad.countdown.data.StructuredAdhkarRepository
+import app.miad.countdown.data.WeatherRepository
+import app.miad.countdown.data.WeatherSunnahDua
 import app.miad.countdown.widget.MiadWidgetProvider
 import app.miad.countdown.widget.PosterCardExporter
 import app.miad.countdown.widget.ThemeArtworkRenderer
@@ -91,6 +95,7 @@ fun AdhkarScreen(
     config: MiadConfig,
     focusReaderRequestId: Int = 0,
     postPrayerAdhkarRequestId: Int = 0,
+    openDuaVaultRequestId: Int = 0,
     embeddedInHub: Boolean = false,
     externalOpenAlerts: Boolean = false,
     onExternalAlertsHandled: () -> Unit = {},
@@ -104,8 +109,9 @@ fun AdhkarScreen(
     val density = LocalDensity.current.density
     val repo = remember { AdhkarRepository.getInstance(context) }
     val ayahRepo = remember { app.miad.countdown.data.QuranAyahRepository.getInstance(context) }
-    val structuredRepo = remember { app.miad.countdown.data.StructuredAdhkarRepository.getInstance(context) }
+    val structuredRepo = remember { StructuredAdhkarRepository.getInstance(context) }
     val duaVaultRepo = remember { DuaVaultRepository.getInstance(context) }
+    val weatherRepo = remember { WeatherRepository.getInstance(context) }
 
     var selectedCategory by remember { mutableStateOf(repo.readCategory()) }
     var shuffleTick by remember { mutableIntStateOf(repo.readShuffleOffset()) }
@@ -125,6 +131,7 @@ fun AdhkarScreen(
     var duaVaultVersion by remember { mutableIntStateOf(0) }
     var showDuaVaultDialog by remember { mutableStateOf(false) }
     var duaVaultInitialTag by remember { mutableStateOf<BlessedMomentTag?>(null) }
+    var showWeatherSunnahDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(externalOpenAlerts) {
         if (externalOpenAlerts) {
@@ -143,6 +150,12 @@ fun AdhkarScreen(
     val personalDuas = remember(duaVaultVersion) { duaVaultRepo.readAll() }
     val vaultBiometricLocked = remember(duaVaultVersion) { duaVaultRepo.isBiometricLockEnabled() }
     val activeBlessedMoment = remember(duaVaultVersion) { duaVaultRepo.detectActiveBlessedMoment(context) }
+    val cachedWeatherReport = remember(duaVaultVersion) {
+        runCatching { weatherRepo.readCachedReport() }.getOrNull()
+    }
+    val activeWeatherDuas = remember(cachedWeatherReport) {
+        StructuredAdhkarRepository.resolveActiveWeatherSunnahDuas(cachedWeatherReport)
+    }
 
     val isArabic = config.isArabic
     fun openDuaVault(initialTag: BlessedMomentTag? = null) {
@@ -171,6 +184,18 @@ fun AdhkarScreen(
     var adhkarTab by remember { mutableIntStateOf(0) }
     var localAfterPrayerReq by remember { mutableIntStateOf(0) }
     val effectiveAfterPrayerReq = postPrayerAdhkarRequestId + localAfterPrayerReq
+
+    LaunchedEffect(openDuaVaultRequestId) {
+        if (openDuaVaultRequestId > 0) {
+            adhkarTab = 0
+            val rainTag = if (duaVaultRepo.isActiveRainBlessedMoment(context)) {
+                BlessedMomentTag.RAIN
+            } else {
+                duaVaultRepo.detectActiveBlessedMoment(context)
+            }
+            openDuaVault(rainTag)
+        }
+    }
 
     LaunchedEffect(focusReaderRequestId, effectiveAfterPrayerReq) {
         if (focusReaderRequestId > 0 || effectiveAfterPrayerReq > 0) {
@@ -415,9 +440,18 @@ fun AdhkarScreen(
                 ) {
                     when (activeTab) {
                         0 -> {
-                            // Luminous golden Blessed-Time Surfacing Banner (Friday Hour / Pre-Iftar / Last Third)
-                            if (activeBlessedMoment != null && personalDuas.isNotEmpty()) {
-                                val matchingUnanswered = personalDuas.count { !it.isAnswered && it.tag == activeBlessedMoment }
+                            // Luminous golden Blessed-Time Surfacing Banner (Friday Hour / Pre-Iftar / Last Third / Rain fallback)
+                            val showStandaloneBlessedBanner = activeBlessedMoment != null &&
+                                personalDuas.isNotEmpty() &&
+                                !(activeBlessedMoment == BlessedMomentTag.RAIN && activeWeatherDuas.isNotEmpty())
+                            if (showStandaloneBlessedBanner && activeBlessedMoment != null) {
+                                val matchingUnanswered = if (activeBlessedMoment == BlessedMomentTag.RAIN) {
+                                    personalDuas.count {
+                                        !it.isAnswered && (it.tag == BlessedMomentTag.RAIN || it.tag == BlessedMomentTag.GENERAL)
+                                    }
+                                } else {
+                                    personalDuas.count { !it.isAnswered && it.tag == activeBlessedMoment }
+                                }
                                 val unansweredTotal = personalDuas.count { !it.isAnswered }
                                 val displayCount = when {
                                     matchingUnanswered > 0 -> matchingUnanswered
@@ -443,6 +477,11 @@ fun AdhkarScreen(
                                         "✨ الثلث الأخير الآن · لديك $countStr أدعية محفوظة ←"
                                     } else {
                                         "✨ Last Third of Night · $countStr saved Du'as →"
+                                    }
+                                    BlessedMomentTag.RAIN -> if (isArabic) {
+                                        "🌧 وقت نزول المطر الآن · لديك $countStr أدعية محفوظة ←"
+                                    } else {
+                                        "🌧 Rainfall Blessed Moment · $countStr saved Du'as →"
                                     }
                                     else -> if (isArabic) {
                                         "✨ وقت مبارك للدعاء · لديك $countStr أدعية محفوظة ←"
@@ -503,6 +542,26 @@ fun AdhkarScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            // Serene frosted Weather Sunnah Du'a Card (shown ONLY during active rain/thunder/strong wind)
+                            if (activeWeatherDuas.isNotEmpty()) {
+                                WeatherSunnahDuaCard(
+                                    duas = activeWeatherDuas,
+                                    cityName = cachedWeatherReport?.cityName?.takeIf { it.isNotBlank() },
+                                    isLight = palette.isLight,
+                                    isArabic = isArabic,
+                                    primaryText = primaryText,
+                                    secondaryText = secondaryText,
+                                    accent = accent,
+                                    cardBg = cardBg,
+                                    cardBorder = cardBorder,
+                                    vaultBiometricLocked = vaultBiometricLocked,
+                                    onOpenDuaVault = { openDuaVault(BlessedMomentTag.RAIN) },
+                                    onShareDua = { dua ->
+                                        shareWeatherSunnahCard(dua = dua, isArabic = isArabic)
+                                    }
+                                )
                             }
 
                             // Quick 1-tap shortcut to Post-Prayer Adhkar pack
@@ -1166,6 +1225,79 @@ fun AdhkarScreen(
                                 }
                             }
 
+                            // Calm Weather Sunnah Du'as Library Entry Card (browsable anytime without cluttering Tab 0)
+                            val weatherSunnahCountStr = CountdownCalculator.applyNumeralStyle(
+                                StructuredAdhkarRepository.allWeatherSunnahDuas().size.toString(),
+                                config.numeralStyle
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .miadPressable { showWeatherSunnahDialog = true }
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(cardBg)
+                                    .border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(listOf(specularTop, specularBottom)),
+                                        shape = RoundedCornerShape(22.dp)
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(accent.copy(alpha = 0.16f))
+                                        .border(1.dp, accent.copy(alpha = 0.42f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Cloud,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "سنن المطر والرياح والرعد" else "Weather Sunnah Du'as",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = primaryText
+                                    )
+                                    Text(
+                                        text = if (isArabic) {
+                                            "$weatherSunnahCountStr أدعية نبوية مأثورة عند تغيّر الأحوال الجوية"
+                                        } else {
+                                            "$weatherSunnahCountStr authentic Prophetic du'as for rain, thunder & wind"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = secondaryText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(accent.copy(alpha = 0.14f))
+                                        .border(1.dp, accent.copy(alpha = 0.40f), RoundedCornerShape(100.dp))
+                                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "تصفّح ←" else "Browse →",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = accent
+                                    )
+                                }
+                            }
+
                             // Category Filter Pills + Add Custom Dhikr + Curated & Personal List
                             Row(
                                 modifier = Modifier
@@ -1510,6 +1642,415 @@ fun AdhkarScreen(
             onVaultChanged = { duaVaultVersion++ },
             onDismiss = { showDuaVaultDialog = false }
         )
+    }
+
+    if (showWeatherSunnahDialog) {
+        WeatherSunnahLibraryDialog(
+            isArabic = isArabic,
+            accent = accent,
+            activeIds = activeWeatherDuas.map { it.id }.toSet(),
+            onOpenDuaVault = {
+                showWeatherSunnahDialog = false
+                openDuaVault(BlessedMomentTag.RAIN)
+            },
+            onShareDua = { dua ->
+                shareWeatherSunnahCard(dua = dua, isArabic = isArabic)
+            },
+            onDismiss = { showWeatherSunnahDialog = false }
+        )
+    }
+}
+
+private fun shareWeatherSunnahCard(
+    dua: WeatherSunnahDua,
+    isArabic: Boolean
+) {
+    PosterCardExporter.openEditorialPreview(
+        fileName = "miad_sunnah_${dua.id}.png",
+        chooserTitle = if (isArabic) "مشاركة بطاقة سنة نبوية" else "Share Sunnah Du'a Card",
+        eyebrow = if (isArabic) {
+            "${dua.titleAr} · سنة نبوية"
+        } else {
+            "${dua.title(false).uppercase()} · SUNNAH"
+        },
+        bodyText = dua.arabicText,
+        reference = dua.source(isArabic),
+        footnote = if (dua.isBlessedRainMoment) {
+            if (isArabic) "وقت نزول المطر من أوقات إجابة الدعاء"
+            else "Rainfall is a blessed moment for accepted Du'a"
+        } else {
+            null
+        },
+        footerBrand = if (isArabic) "ميعاد · سنن الأحوال الجوية" else "Miad · Weather Sunnah",
+        isArabic = isArabic,
+        bodyFontSize = 52f
+    )
+}
+
+@Composable
+private fun WeatherSunnahDuaCard(
+    duas: List<WeatherSunnahDua>,
+    cityName: String?,
+    isLight: Boolean,
+    isArabic: Boolean,
+    primaryText: Color,
+    secondaryText: Color,
+    accent: Color,
+    cardBg: Color,
+    cardBorder: Color,
+    vaultBiometricLocked: Boolean,
+    onOpenDuaVault: () -> Unit,
+    onShareDua: (WeatherSunnahDua) -> Unit
+) {
+    var selectedIdx by remember(duas) { mutableIntStateOf(0) }
+    val activeDua = duas.getOrNull(selectedIdx) ?: duas.firstOrNull() ?: return
+    val gold = MiadStudioGold
+    val hasRainMoment = activeDua.isBlessedRainMoment || duas.any { it.isBlessedRainMoment }
+    val badgeAccent = if (activeDua.isBlessedRainMoment) gold else accent
+    val topEdge = if (hasRainMoment) gold.copy(alpha = 0.68f) else accent.copy(alpha = 0.56f)
+    val bottomEdge = if (hasRainMoment) gold.copy(alpha = 0.18f) else accent.copy(alpha = 0.16f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.verticalGradient(
+                    if (isLight) {
+                        listOf(
+                            Color.White.copy(alpha = 0.80f),
+                            badgeAccent.copy(alpha = 0.10f)
+                        )
+                    } else {
+                        listOf(
+                            Color(0xFF111827).copy(alpha = 0.82f),
+                            Color(0xFF0E131F).copy(alpha = 0.66f)
+                        )
+                    }
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(listOf(topEdge, bottomEdge)),
+                shape = RoundedCornerShape(22.dp)
+            )
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Active weather badge row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(badgeAccent.copy(alpha = if (isLight) 0.20f else 0.16f))
+                    .border(0.9.dp, badgeAccent.copy(alpha = 0.50f), RoundedCornerShape(100.dp))
+                    .padding(horizontal = 11.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = if (isArabic) {
+                        "${activeDua.glyph()} ${activeDua.conditionAr} · سنة نبوية"
+                    } else {
+                        "${activeDua.glyph()} ${activeDua.condition(false)} · Sunnah"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isLight && activeDua.isBlessedRainMoment) Color(0xFF6B4D18) else badgeAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (!cityName.isNullOrBlank()) {
+                Text(
+                    text = cityName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Switcher pills when multiple weather Sunnah du'as apply simultaneously (e.g. storm + rain / wind)
+        if (duas.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                duas.forEachIndexed { idx, dua ->
+                    val selected = idx == selectedIdx
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(if (selected) badgeAccent.copy(alpha = 0.22f) else cardBg)
+                            .border(
+                                width = 0.9.dp,
+                                color = if (selected) badgeAccent.copy(alpha = 0.60f) else cardBorder,
+                                shape = RoundedCornerShape(100.dp)
+                            )
+                            .miadPressable { selectedIdx = idx }
+                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "${dua.glyph()} ${dua.title(isArabic)}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) primaryText else secondaryText,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        // Title + Authentic Arabic Du'a Text + Source Attribution
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = activeDua.title(isArabic),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = secondaryText,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = activeDua.arabicText,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 20.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = primaryText,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = activeDua.source(isArabic),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (isLight && activeDua.isBlessedRainMoment) Color(0xFF7A591E) else badgeAccent,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        // Action pills: 1-tap gold Rain Blessed Moment pill + Quick Share Card
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (hasRainMoment) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 42.dp)
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    gold.copy(alpha = if (isLight) 0.30f else 0.24f),
+                                    gold.copy(alpha = if (isLight) 0.18f else 0.14f)
+                                )
+                            )
+                        )
+                        .border(1.dp, gold.copy(alpha = 0.68f), RoundedCornerShape(100.dp))
+                        .miadPressable(onClick = onOpenDuaVault)
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (vaultBiometricLocked) Icons.Rounded.Lock else Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = if (isLight) Color(0xFF6B4D18) else gold,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.size(7.dp))
+                    Text(
+                        text = if (isArabic) {
+                            "وقت إجابة · افتح خزنة الدعاء"
+                        } else {
+                            "Blessed Moment · Open Du'a Vault"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (isLight) Color(0xFF4A3510) else Color(0xFFFDF3DC),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            NavPill(
+                icon = Icons.Rounded.Share,
+                label = if (isArabic) "مشاركة بطاقة" else "Share Card",
+                bg = cardBg,
+                border = cardBorder,
+                tint = primaryText,
+                onClick = { onShareDua(activeDua) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeatherSunnahLibraryDialog(
+    isArabic: Boolean,
+    accent: Color,
+    activeIds: Set<String>,
+    onOpenDuaVault: () -> Unit,
+    onShareDua: (WeatherSunnahDua) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val gold = MiadStudioGold
+    val allDuas = remember { StructuredAdhkarRepository.allWeatherSunnahDuas() }
+
+    MiadStudioDialog(
+        title = if (isArabic) "سنن المطر والرياح والرعد" else "Weather Sunnah Du'as",
+        subtitle = if (isArabic) {
+            "أدعية نبوية صحيحة عند نزول المطر وسماع الرعد وهبوب الريح"
+        } else {
+            "Authentic Prophetic supplications for rain, thunder & strong wind"
+        },
+        isArabic = isArabic,
+        accent = gold,
+        maxWidthFraction = 0.94f,
+        onDismiss = onDismiss,
+        footer = {
+            MiadStudioPrimaryButton(
+                label = if (isArabic) "تم" else "Done",
+                accent = gold,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onDismiss
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            allDuas.forEach { dua ->
+                val isLiveNow = dua.id in activeIds
+                val itemAccent = if (dua.isBlessedRainMoment) gold else accent
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MiadStudioCard)
+                        .border(
+                            width = 1.dp,
+                            color = if (isLiveNow) itemAccent.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${dua.glyph()} ${dua.title(isArabic)}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = itemAccent,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isLiveNow) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(itemAccent.copy(alpha = 0.18f))
+                                    .border(0.8.dp, itemAccent.copy(alpha = 0.50f), RoundedCornerShape(100.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = if (isArabic) "الآن" else "Now",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = itemAccent
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = dua.arabicText,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 17.sp,
+                            lineHeight = 31.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MiadStudioInk
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = dua.source(isArabic),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MiadStudioMuted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (dua.isBlessedRainMoment) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(gold.copy(alpha = 0.16f))
+                                        .border(0.9.dp, gold.copy(alpha = 0.50f), RoundedCornerShape(100.dp))
+                                        .miadPressable(onClick = onOpenDuaVault)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = gold,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = if (isArabic) "خزنة الدعاء" else "Du'a Vault",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = gold
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(itemAccent.copy(alpha = 0.14f))
+                                    .border(1.dp, itemAccent.copy(alpha = 0.38f), CircleShape)
+                                    .miadPressable { onShareDua(dua) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = if (isArabic) "مشاركة بطاقة" else "Share Card",
+                                    tint = itemAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
